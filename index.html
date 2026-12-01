@@ -477,7 +477,7 @@ const indicator=document.createElement('div');indicator.setAttribute('role','sta
 write.textContent='Ponovno preveri sinhronizacijo';write.disabled=false;
 syncBox.querySelector('strong').textContent='Samodejna sinhronizacija';
 function remember(){localStorage.setItem(metaKey,JSON.stringify({rev,baseline}));}
-function conflict(){blocked=true;note('Konflikt podatkov – lokalne spremembe ohranjene. Izvozi JSON in preveri oblak.');}
+function conflict(){blocked=true;try{localStorage.setItem(key+'_conflict_'+Date.now(),raw());}catch(e){}note('Konflikt podatkov – lokalne spremembe ohranjene.');if(document.getElementById('zag-conflict-banner'))return;const box=document.createElement('div');box.id='zag-conflict-banner';box.style.cssText='position:fixed;bottom:15px;left:15px;right:15px;z-index:2147483647;background:#fff3cd;color:#533f03;border:1px solid #d6b656;border-radius:10px;padding:15px;box-shadow:0 3px 15px #0003';const msg=document.createElement('div');msg.textContent='Sočasno urejanje: sprememb ni mogoče varno združiti. Vaši lokalni podatki so ohranjeni. Ne izdajajte ali pošiljajte računov, dokler konflikta ne razrešite.';box.append(msg);const btn=document.createElement('button');btn.textContent='Izvozi lokalne podatke';btn.onclick=()=>{const u=URL.createObjectURL(new Blob([raw()],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='kamenZAGI-konflikt-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);};box.append(btn);document.body.append(box);}
 async function inspectCloud(navPage=null,navVersion=null){
  if(!authorized||busy||blocked)return;
  busy=true;const g=generation;
@@ -500,7 +500,7 @@ async function inspectCloud(navPage=null,navVersion=null){
  }
  }
  if(data.revision!==rev){
- if(current!==baseline){conflict();return;}
+ if(current!==baseline){note('Čakajoče lokalne spremembe – sledi združitev.');return;}
  if((page!=='home'&&(page!==navPage||navVersion!==navSyncVersion))||modal||document.activeElement?.matches('input,textarea,select')||document.getElementById('zg-compose')?.hidden===false){note('Novejši podatki v oblaku – odpri Domov za osvežitev.');return;}
  localStorage.setItem(key+'_before_remote',current);db=data.data;localStorage.setItem(key,raw());rev=data.revision;baseline=raw();remember();render();
  }
@@ -515,7 +515,7 @@ function mergeBusiness(base,local,remote){
  for(const k of new Set([...Object.keys(base),...Object.keys(local),...Object.keys(remote)])){
  const b=base[k],l=local[k],r=remote[k];
  if(eq(l,b)||eq(r,b)||eq(l,r)){const v=merge(b,l,r);if(v===undefined)delete out[k];else out[k]=v;continue;}
- if(!['projects','clients','offers','invoices','expenses','calendarTasks'].includes(k)||![b,l,r].every(a=>Array.isArray(a)&&a.every(x=>x&&typeof x.id==='string')&&new Set(a.map(x=>x.id)).size===a.length))fail();
+ if(!['projects','clients','offers','invoices','expenses','calendarTasks','shoppingList'].includes(k)||![b,l,r].every(a=>Array.isArray(a)&&a.every(x=>x&&typeof x.id==='string')&&new Set(a.map(x=>x.id)).size===a.length))fail();
  const bm=new Map(b.map(x=>[x.id,x])),lm=new Map(l.map(x=>[x.id,x])),rm=new Map(r.map(x=>[x.id,x]));
  out[k]=[];for(const id of new Set([...rm.keys(),...lm.keys(),...bm.keys()])){const v=merge(bm.get(id),lm.get(id),rm.get(id));if(v!==undefined)out[k].push(v);}
  }
@@ -534,7 +534,7 @@ async function push(){
  if(modal||document.activeElement?.matches('input,textarea,select')||document.getElementById('zg-compose')?.hidden===false){note('Novejši podatki v oblaku – zaključite urejanje za združitev.');return;}
  let merged;try{merged=mergeBusiness(JSON.parse(baseline),JSON.parse(raw()),latest.data.data);}catch(e){conflict();return;}
  const previous=raw();localStorage.setItem(key+'_before_merge',previous);
- db=merged;rev=latest.data.revision;baseline=JSON.stringify(latest.data.data);localStorage.setItem(key,raw());remember();render();note('Spremembe združene – čaka shranjevanje.');return;
+ db=merged;rev=latest.data.revision;baseline=JSON.stringify(latest.data.data);localStorage.setItem(key,raw());remember();render();note('Spremembe združene – čaka shranjevanje.');setTimeout(()=>void push(),0);return;
  }throw error;}
  if(!Number.isSafeInteger(Number(data))||Number(data)!==rev+1)throw Error('revision');
  rev=Number(data);baseline=snapshot;remember();note(raw()===baseline?'Sinhronizirano – različica '+rev:'Čakajoče lokalne spremembe');
