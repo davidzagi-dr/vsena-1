@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
+import { PDFDocument, StandardFonts } from "npm:pdf-lib@1.17.1";
 
 const api = "https://www.googleapis.com/drive/v3";
 const uploads = "https://www.googleapis.com/upload/drive/v3";
@@ -17,6 +18,7 @@ type Snapshot = {
   attachments: Attachment[];
 };
 type StoredFile = { key: string; driveId: string };
+type Row = Record<string, unknown>;
 
 export class BackupError extends Error {}
 
@@ -66,6 +68,71 @@ export async function backup(
     });
   }
 
+  async function findOrCreateFolder(name: string, parent: string) {
+    const q = new URLSearchParams({
+      q: `name='${
+        name.replaceAll("'", "\\'")
+      }' and mimeType='application/vnd.google-apps.folder' and '${parent}' in parents and trashed=false`,
+      fields: "files(id)",
+      pageSize: "1",
+    });
+    const found = await drive(`${api}/files?${q}`);
+    const matches = await found.json();
+    if (matches.files?.[0]?.id) return matches.files[0].id as string;
+    const created = await fileMetadata(api + "/files?fields=id", {
+      name,
+      mimeType: "application/vnd.google-apps.folder",
+      parents: [parent],
+    });
+    return (await created.json()).id as string;
+  }
+
+  async function makePdf(title: string, rows: Row[]) {
+    const pdf = await PDFDocument.create();
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    let page = pdf.addPage([595, 842]);
+    let y = 800;
+    const line = (text: string, size = 10) => {
+      if (y < 45) {
+        page = pdf.addPage([595, 842]);
+        y = 800;
+      }
+      page.drawText(text.slice(0, 115), { x: 42, y, size, font });
+      y -= size + 8;
+    };
+    line(title, 18);
+    line(
+      "Izpis varnostne kopije kamenZAGI • " +
+        new Date().toLocaleDateString("sl-SI"),
+      9,
+    );
+    y -= 10;
+    for (const [index, row] of rows.entries()) {
+      if (rows.length > 1) {
+        line(
+          `${index + 1}. ${
+            String(row.name || row.number || row.id || "Zapis")
+          }`,
+          13,
+        );
+      }
+      for (const [key, value] of Object.entries(row)) {
+        if (
+          value === null || value === undefined || value === "" || key === "id"
+        ) continue;
+        const label = key.replace(/([A-Z])/g, " $1");
+        const text = typeof value === "object"
+          ? JSON.stringify(value)
+          : String(value);
+        for (let i = 0; i < text.length; i += 100) {
+          line(`${label}: ${text.slice(i, i + 100)}`);
+        }
+      }
+      y -= 12;
+    }
+    return new Blob([await pdf.save()], { type: "application/pdf" });
+  }
+
   let { folder_id: folder } = checked(
     await db.from("zagorc_drive_connection")
       .select("folder_id").eq("id", "zagorc").single(),
@@ -89,6 +156,7 @@ export async function backup(
     type: string,
     size: number,
     body: BodyInit,
+    parent = folder,
   ) {
     const start = await drive(
       uploads + "/files?uploadType=resumable&fields=id,size",
@@ -99,7 +167,7 @@ export async function backup(
           "X-Upload-Content-Type": type,
           "X-Upload-Content-Length": String(size),
         },
-        body: JSON.stringify({ name, parents: [folder] }),
+        body: JSON.stringify({ name, parents: [parent] }),
       },
     );
     const location = start.headers.get("Location");
@@ -128,6 +196,7 @@ export async function backup(
     type: string,
     size: number,
     read: () => Promise<BodyInit>,
+    parent = folder,
   ): Promise<StoredFile> {
     const existing = checked(
       await db.from("zagorc_drive_objects").select("drive_id")
@@ -135,7 +204,7 @@ export async function backup(
       "existing file",
     );
     if (existing) return { key, driveId: existing.drive_id };
-    const driveId = await upload(name, type, size, await read());
+    const driveId = await upload(name, type, size, await read(), parent);
     checked(
       await db.from("zagorc_drive_objects").insert({
         object_key: key,
@@ -170,6 +239,7 @@ export async function backup(
     })),
   );
   const fingerprint = await digest(JSON.stringify([
+    "readable-drive-v2",
     collections.map(({ name, key }) => [name, key]),
     files.map(({ key }) => key),
   ]));
@@ -182,24 +252,105 @@ export async function backup(
   const keys = new Set<string>();
   if (current?.fingerprint !== fingerprint) {
     const data: Record<string, string> = {};
+    const rootFolders: Record<string, string> = {};
+    for (
+      const name of ["Stranke", "Ponudbe", "Računi", "Projekti", "Arhiv kopije"]
+    ) {
+      rootFolders[name] = await findOrCreateFolder(name, folder);
+    }
+    const clients = snapshot.data.clients as Row[];
+    const projects = snapshot.data.projects as Row[];
+    const offers = snapshot.data.offers as Row[];
+    const invoices = snapshot.data.invoices as Row[];
+    const clientPdf = await makePdf("Seznam strank", clients);
+    const clientFile = await saveObject(
+      "readable-clients-" + await digest(await clientPdf.text()),
+      "Seznam strank.pdf",
+      clientPdf.type,
+      clientPdf.size,
+      () => Promise.resolve(clientPdf),
+      rootFolders["Stranke"],
+    );
+    keys.add(clientFile.key);
+
+    for (
+      const [section, records] of [["Ponudbe", offers], [
+        "Računi",
+        invoices,
+      ]] as const
+    ) {
+      for (const record of records) {
+        const pdf = await makePdf(
+          `${section} ${String(record.number || "osnutek")}`,
+          [record],
+        );
+        const file = await saveObject(
+          `readable-${section}-${String(record.id)}-${await digest(
+            await pdf.text(),
+          )}`,
+          `${section === "Ponudbe" ? "Ponudba" : "Racun"} ${
+            String(record.number || record.id)
+          }.pdf`,
+          pdf.type,
+          pdf.size,
+          () => Promise.resolve(pdf),
+          rootFolders[section],
+        );
+        keys.add(file.key);
+      }
+    }
+
+    const projectFolders = new Map<string, string>();
+    for (const project of projects) {
+      const projectId = String(project.id);
+      const projectFolder = await findOrCreateFolder(
+        `${String(project.name || "Projekt")} (${projectId})`,
+        rootFolders["Projekti"],
+      );
+      projectFolders.set(projectId, projectFolder);
+      const measurements =
+        project.measurements && typeof project.measurements === "object"
+          ? Object.entries(project.measurements as Row).map((
+            [name, value],
+          ) => ({ name, value }))
+          : [];
+      const pdf = await makePdf(
+        `Mere projekta ${String(project.name || projectId)}`,
+        measurements,
+      );
+      const file = await saveObject(
+        `readable-measures-${projectId}-${await digest(await pdf.text())}`,
+        "Mere projekta.pdf",
+        pdf.type,
+        pdf.size,
+        () => Promise.resolve(pdf),
+        projectFolder,
+      );
+      keys.add(file.key);
+    }
+
     for (const { body, key, name } of collections) {
       const file = await saveObject(
-        key,
+        "archive-" + key,
         key + ".json",
         body.type,
         body.size,
         () => Promise.resolve(body),
+        rootFolders["Arhiv kopije"],
       );
       data[name] = file.driveId;
-      keys.add(key);
+      keys.add(file.key);
     }
     const attachments = [];
-    for (const { path, size, type, key, version } of files) {
+    for (const { path, size, type, key: originalKey, version } of files) {
       if (!Number.isSafeInteger(size) || size < 0) {
         throw new BackupError("Velikost priponke ni znana.");
       }
       const mime = type || "application/octet-stream";
-      const file = await saveObject(key, key, mime, size, async () => {
+      const projectId = path.split("/")[0];
+      const key = `${projectId}-${originalKey}`;
+      const originalName = path.split("/").at(-1) || "Slika";
+      const file = await saveObject(key, originalName, mime, size, async () => {
         const signed = checked(
           await db.storage.from(bucket).createSignedUrl(path, 120),
           "attachment URL",
@@ -210,7 +361,7 @@ export async function backup(
           throw new BackupError("Priponke ni bilo mogoče prebrati.");
         }
         return size === 0 ? await response.arrayBuffer() : response.body;
-      });
+      }, projectFolders.get(projectId) || rootFolders["Projekti"]);
       keys.add(key);
       attachments.push({ path, size, type, version, driveId: file.driveId });
     }
@@ -229,20 +380,24 @@ export async function backup(
       );
     }
     const createdAt = new Date().toISOString();
-    const manifest = new Blob([JSON.stringify(
+    const manifest = await makePdf("Kazalo varnostne kopije", [
+      { ustvarjeno: createdAt, revizijaPodatkov: snapshot.revision },
+      ...Object.entries(snapshot.data).map(([name, rows]) => ({
+        zbirka: name,
+        številoZapisov: rows.length,
+      })),
+      ...attachments.map(({ path, size, type }) => ({
+        projektnaPriponka: path,
+        velikostBajtov: size,
+        vrsta: type,
+      })),
       {
-        format: "kamenzagi-drive-backup-v1",
-        createdAt,
-        revision: snapshot.revision,
-        data,
-        attachmentBucket: bucket,
-        attachments,
+        navodilo:
+          "Stranke, Ponudbe, Računi in Projekti so shranjeni v istoimenskih mapah.",
       },
-      null,
-      2,
-    )], { type: "application/json" });
+    ]);
     manifestId = await upload(
-      "kamenZAGI-" + createdAt.replaceAll(":", "-") + ".json",
+      "Kazalo kopije " + createdAt.replaceAll(":", "-") + ".pdf",
       manifest.type,
       manifest.size,
       manifest,
