@@ -31,6 +31,12 @@ async function digest(value: string) {
     (x) => x.toString(16).padStart(2, "0"),
   ).join("");
 }
+async function digestBytes(value: Uint8Array) {
+  return Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", value)),
+    (x) => x.toString(16).padStart(2, "0"),
+  ).join("");
+}
 
 function checked<T>(result: { data: T; error: unknown }, stage: string): T {
   if (result.error) {
@@ -95,7 +101,7 @@ export async function backup(
         .replace(/[^\x20-\x7E]/g, "?");
     const lines = [
       title,
-      "Izpis varnostne kopije kamenZAGI - " + new Date().toISOString(),
+      "Izpis varnostne kopije kamenZAGI",
       "",
     ];
     for (const [index, row] of rows.entries()) {
@@ -196,17 +202,22 @@ export async function backup(
     size: number,
     body: BodyInit,
     parent = folder,
+    existingId: string | null = null,
   ) {
     const start = await drive(
-      uploads + "/files?uploadType=resumable&fields=id,size",
+      uploads +
+        (existingId ? "/files/" + encodeURIComponent(existingId) : "/files") +
+        "?uploadType=resumable&fields=id,size",
       {
-        method: "POST",
+        method: existingId ? "PATCH" : "POST",
         headers: {
           "Content-Type": "application/json",
           "X-Upload-Content-Type": type,
           "X-Upload-Content-Length": String(size),
         },
-        body: JSON.stringify({ name, parents: [parent] }),
+        body: JSON.stringify(
+          existingId ? { name } : { name, parents: [parent] },
+        ),
       },
     );
     const location = start.headers.get("Location");
@@ -238,19 +249,40 @@ export async function backup(
     parent = folder,
   ): Promise<StoredFile> {
     const existing = checked(
-      await db.from("zagorc_drive_objects").select("drive_id")
+      await db.from("zagorc_drive_objects").select("drive_id,content_hash")
         .eq("object_key", key).maybeSingle(),
       "existing file",
     );
-    if (existing) return { key, driveId: existing.drive_id };
-    const driveId = await upload(name, type, size, await read(), parent);
-    checked(
-      await db.from("zagorc_drive_objects").insert({
+    const body = await read();
+    const bytes = body instanceof Blob
+      ? new Uint8Array(await body.arrayBuffer())
+      : body instanceof ArrayBuffer
+      ? new Uint8Array(body)
+      : body instanceof Uint8Array
+      ? body
+      : new Uint8Array(await new Response(body).arrayBuffer());
+    const contentHash = await digestBytes(bytes);
+    if (existing?.content_hash === contentHash) {
+      return { key, driveId: existing.drive_id };
+    }
+    const driveId = await upload(
+      name,
+      type,
+      bytes.length,
+      bytes,
+      parent,
+      existing?.drive_id || null,
+    );
+    const saved = existing
+      ? await db.from("zagorc_drive_objects").update({
+        content_hash: contentHash,
+      }).eq("object_key", key)
+      : await db.from("zagorc_drive_objects").insert({
         object_key: key,
         drive_id: driveId,
-      }),
-      "index file",
-    );
+        content_hash: contentHash,
+      });
+    checked(saved, "index file");
     return { key, driveId };
   }
 
@@ -278,7 +310,7 @@ export async function backup(
     })),
   );
   const fingerprint = await digest(JSON.stringify([
-    "readable-drive-v2",
+    "readable-drive-v3",
     collections.map(({ name, key }) => [name, key]),
     files.map(({ key }) => key),
   ]));
@@ -303,7 +335,7 @@ export async function backup(
     const invoices = snapshot.data.invoices as Row[];
     const clientPdf = await makePdf("Seznam strank", clients);
     const clientFile = await saveObject(
-      "readable-clients-" + await digest(await clientPdf.text()),
+      "readable-clients",
       "Seznam strank.pdf",
       clientPdf.type,
       clientPdf.size,
@@ -324,9 +356,7 @@ export async function backup(
           [record],
         );
         const file = await saveObject(
-          `readable-${section}-${String(record.id)}-${await digest(
-            await pdf.text(),
-          )}`,
+          `readable-${section}-${String(record.id)}`,
           `${section === "Ponudbe" ? "Ponudba" : "Racun"} ${
             String(record.number || record.id)
           }.pdf`,
@@ -358,7 +388,7 @@ export async function backup(
         measurements,
       );
       const file = await saveObject(
-        `readable-measures-${projectId}-${await digest(await pdf.text())}`,
+        `readable-measures-${projectId}`,
         "Mere projekta.pdf",
         pdf.type,
         pdf.size,
@@ -370,7 +400,7 @@ export async function backup(
 
     for (const { body, key, name } of collections) {
       const file = await saveObject(
-        "archive-" + key,
+        "archive-" + name,
         key + ".json",
         body.type,
         body.size,
@@ -381,13 +411,13 @@ export async function backup(
       keys.add(file.key);
     }
     const attachments = [];
-    for (const { path, size, type, key: originalKey, version } of files) {
+    for (const { path, size, type, version } of files) {
       if (!Number.isSafeInteger(size) || size < 0) {
         throw new BackupError("Velikost priponke ni znana.");
       }
       const mime = type || "application/octet-stream";
       const projectId = path.split("/")[0];
-      const key = `${projectId}-${originalKey}`;
+      const key = `attachment-${path}`;
       const originalName = path.split("/").at(-1) || "Slika";
       const file = await saveObject(key, originalName, mime, size, async () => {
         const signed = checked(
