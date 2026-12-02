@@ -19,6 +19,16 @@ type Snapshot = {
 type StoredFile = { key: string; driveId: string };
 type Row = Record<string, unknown>;
 
+const upnPlain = (value: unknown) =>
+  String(value || "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\x20-\x7E]/g, " ").trim();
+const money = (value: number) =>
+  value.toLocaleString("sl-SI", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
 export class BackupError extends Error {}
 
 async function digest(value: string) {
@@ -178,6 +188,251 @@ export async function backup(
     return new Blob([output], { type: "application/pdf" });
   }
 
+  async function makeDocumentPdf(
+    record: Row,
+    client: Row,
+    company: Row,
+    invoice: boolean,
+  ) {
+    const page: string[] = [];
+    const text = (
+      value: unknown,
+      x: number,
+      y: number,
+      size = 9,
+      bold = false,
+    ) => {
+      const clean = String(value ?? "").normalize("NFD").replace(
+        /[\u0300-\u036f]/g,
+        "",
+      )
+        .replace(/[–—•]/g, "-").replace(/€/g, "EUR").replace(
+          /[^\x20-\x7E]/g,
+          "?",
+        )
+        .replace(/[\\()]/g, "\\$&");
+      page.push(
+        `BT /${bold ? "F2" : "F1"} ${size} Tf 1 0 0 1 ${x} ${y} Tm (${
+          clean.slice(0, 100)
+        }) Tj ET`,
+      );
+    };
+    const line = (
+      x1: number,
+      y1: number,
+      x2: number,
+      y2: number,
+      gray = 0.75,
+    ) => {
+      page.push(`${gray} G ${x1} ${y1} m ${x2} ${y2} l S 0 G`);
+    };
+    const number = String(record.number || "osnutek");
+    const items = Array.isArray(record.items) ? record.items as Row[] : [];
+    const subtotal = items.reduce(
+      (sum, item) => sum + (Number(item.qty) || 0) * (Number(item.price) || 0),
+      0,
+    );
+    const discount = Math.min(100, Math.max(0, Number(record.discount) || 0));
+    const net = subtotal * (1 - discount / 100);
+    const vat = Number(record.vat) || 0;
+    const reverse = invoice && record.taxMode === "reverse";
+    const due = reverse ? net : net * (1 + vat / 100);
+    const companyName = String(
+      company.name || "Kamnoseštvo Zagorc, ZAGI team d.o.o.",
+    );
+    const companyAddress = String(
+      company.address || "Cesta komandanta Staneta 7, 1270 Litija",
+    );
+    const companyTax = String(company.tax || "SI27346650");
+    const companyPhone = String(company.phone || "041 755 150");
+    const companyEmail = String(company.email || "kamenzagi@gmail.com");
+    const iban = String(company.iban || "SI56 0202 3026 2632 358");
+    text("KAMNOSESTVO Zagorc", 42, 790, 18, true);
+    text(companyName, 42, 770, 10, true);
+    text(companyAddress, 42, 755);
+    text("ID za DDV: " + companyTax, 42, 740);
+    text("TRR: " + iban, 350, 770);
+    text("Tel.: " + companyPhone, 350, 755);
+    text(companyEmail, 350, 740);
+    line(42, 726, 553, 726, 0.2);
+    text("Naslovnik:", 42, 697);
+    text(client.name || record.offerClientName || "", 42, 677, 13, true);
+    text(client.address || record.offerClientAddress || "", 42, 660);
+    text(client.phone || record.offerClientPhone || "", 42, 645);
+    text(client.email || record.offerClientEmail || "", 42, 630);
+    if (client.tax || record.offerClientTax) {
+      text("ID za DDV: " + (client.tax || record.offerClientTax), 42, 615);
+    }
+    text(
+      (invoice ? "RACUN ST. " : "PONUDBA ST. ") + number,
+      350,
+      697,
+      15,
+      true,
+    );
+    text("Stevilka: " + number, 350, 675);
+    text("Kraj: " + String(record.issuePlace || "Litija"), 350, 660);
+    text("Referenca: " + number, 350, 645);
+    text("Datum: " + String(record.date || ""), 350, 630);
+    text("Opravljeno: " + String(record.completion || "Po dogovoru"), 350, 615);
+    text(
+      (invoice ? "Rok placila: " : "Veljavnost: ") +
+        String(record.dueDate || record.paymentTerms || "Po dogovoru"),
+      350,
+      600,
+    );
+    const tableTop = 570;
+    page.push(`0.90 g 42 ${tableTop - 8} 511 24 re f 0 G`);
+    text("Vrsta blaga oz. storitev", 48, tableTop, 8, true);
+    text("Enota", 300, tableTop, 8, true);
+    text("Kolicina", 355, tableTop, 8, true);
+    text("Cena", 408, tableTop, 8, true);
+    text("DDV", 455, tableTop, 8, true);
+    text("Vrednost EUR", 495, tableTop, 8, true);
+    let y = tableTop - 24;
+    for (const item of items) {
+      const qty = Number(item.qty) || 0;
+      const price = Number(item.price) || 0;
+      const value = qty * price;
+      const desc = String(item.desc || "");
+      text(desc, 48, y, 8);
+      text(item.unit || "kom", 300, y, 8);
+      text(money(qty), 355, y, 8);
+      text(money(price), 408, y, 8);
+      text(money(value * vat / 100), 455, y, 8);
+      text(money(value), 495, y, 8);
+      line(42, y - 7, 553, y - 7);
+      y -= 25;
+    }
+    y = Math.min(y - 10, 340);
+    const summary = (label: string, value: string, bold = false) => {
+      text(label, 330, y, 9, bold);
+      text(value, 475, y, 9, bold);
+      line(325, y - 6, 553, y - 6);
+      y -= 20;
+    };
+    summary("SKUPAJ brez DDV", money(subtotal), true);
+    if (discount > 0) {
+      summary(`Popust ${money(discount)} %`, "- " + money(subtotal - net));
+      summary("Osnova po popustu", money(net));
+    }
+    summary(
+      reverse ? `DDV ${vat}% (obracuna prejemnik)` : `DDV ${vat}%`,
+      money(net * vat / 100),
+    );
+    page.push(`0.90 g 325 ${y - 6} 228 28 re f 0 G`);
+    text("ZA PLACILO EUR", 333, y + 3, 11, true);
+    text(money(due), 475, y + 3, 11, true);
+    y -= 42;
+    if (reverse) {
+      text(
+        "Obrnjena davcna obveznost po 76.a clenu ZDDV-1. DDV obracuna prejemnik.",
+        42,
+        y,
+        8,
+      );
+      y -= 15;
+    }
+    text("Pri placilu v sklic napisite: SI 00 " + number, 42, y, 9, true);
+    text(invoice ? "Racun izdal:" : "Ponudbo pripravil:", 42, y - 45, 9);
+    text("Zagorc Bostjan", 42, y - 65, 10, true);
+    if (invoice && record.number && record.status !== "Storniran") {
+      const cents = Math.round(due * 100);
+      const cleanIban = iban.replace(/\s/g, "").toUpperCase();
+      if (
+        /^SI[0-9]{17}$/.test(cleanIban) && cents > 0 && cents <= 99999999999
+      ) {
+        const address = String(companyAddress).split(",").map((x) => x.trim());
+        const fields = [
+          "UPNQR",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          String(cents).padStart(11, "0"),
+          "",
+          "",
+          "IVPT",
+          upnPlain("Placilo racuna " + number).slice(0, 42),
+          "",
+          cleanIban,
+          "SI00" + number.replace(/[^0-9-]/g, ""),
+          upnPlain(companyName).slice(0, 33),
+          upnPlain(address[0]).slice(0, 33),
+          upnPlain(address.slice(1).join(" ")).slice(0, 33),
+        ];
+        const payload = fields.join("\n") + "\n";
+        const qr = await import("npm:qrcode-generator@1.4.4");
+        const generator = (qr.default as unknown as (
+          type: number,
+          level: string,
+        ) => {
+          addData(value: string, mode: string): void;
+          make(): void;
+          getModuleCount(): number;
+          isDark(row: number, col: number): boolean;
+        })(15, "M");
+        generator.addData(
+          payload + String(payload.length).padStart(3, "0") + "\n",
+          "Byte",
+        );
+        generator.make();
+        const modules = generator.getModuleCount();
+        const cell = 2.4;
+        const originX = 42;
+        const originY = 75;
+        page.push(
+          `0 g ${originX - 3} ${originY - 3} ${modules * cell + 6} ${
+            modules * cell + 6
+          } re f 1 g`,
+        );
+        for (let row = 0; row < modules; row++) {
+          for (let col = 0; col < modules; col++) {
+            if (generator.isDark(row, col)) {
+              page.push(
+                `${originX + col * cell} ${
+                  originY + (modules - row - 1) * cell
+                } ${cell} ${cell} re f`,
+              );
+            }
+          }
+        }
+        page.push("0 g");
+        text("Skensirajte z mobilno banko", 210, 135, 9, true);
+        text("Placilo: " + money(due) + " EUR", 210, 117, 9);
+        text("Sklic: SI00 " + number, 210, 99, 9);
+        text("Prejemnik: " + companyName, 210, 81, 8);
+      }
+    }
+    const commands = page.join("\n");
+    const objects = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>",
+      `<< /Length ${commands.length} >>\nstream\n${commands}\nendstream`,
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+    ];
+    let output = "%PDF-1.4\n%ASCII\n";
+    const offsets = [0];
+    for (const [i, object] of objects.entries()) {
+      offsets.push(output.length);
+      output += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    }
+    const xref = output.length;
+    output += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    output += offsets.slice(1).map((offset) =>
+      `${String(offset).padStart(10, "0")} 00000 n \n`
+    ).join("");
+    output += `trailer\n<< /Size ${
+      objects.length + 1
+    } /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    return new Blob([output], { type: "application/pdf" });
+  }
+
   let { folder_id: folder } = checked(
     await db.from("zagorc_drive_connection")
       .select("folder_id").eq("id", "zagorc").single(),
@@ -310,7 +565,7 @@ export async function backup(
     })),
   );
   const fingerprint = await digest(JSON.stringify([
-    "readable-drive-v3",
+    "readable-drive-v4",
     collections.map(({ name, key }) => [name, key]),
     files.map(({ key }) => key),
   ]));
@@ -351,9 +606,20 @@ export async function backup(
       ]] as const
     ) {
       for (const record of records) {
-        const pdf = await makePdf(
-          `${section} ${String(record.number || "osnutek")}`,
-          [record],
+        const client = clients.find((item) => item.id === record.client) || {};
+        const documentClient = {
+          ...client,
+          name: record.offerClientName || client.name,
+          address: record.offerClientAddress || client.address,
+          phone: record.offerClientPhone || client.phone,
+          email: record.offerClientEmail || client.email,
+          tax: record.offerClientTax || client.tax,
+        };
+        const pdf = await makeDocumentPdf(
+          record,
+          documentClient,
+          {},
+          section === "Računi",
         );
         const file = await saveObject(
           `readable-${section}-${String(record.id)}`,
