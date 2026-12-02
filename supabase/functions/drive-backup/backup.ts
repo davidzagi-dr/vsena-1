@@ -84,6 +84,20 @@ export async function backup(
     });
   }
 
+  async function driveFileExists(id: string) {
+    const response = await fetch(
+      `${api}/files/${encodeURIComponent(id)}?fields=id,trashed`,
+      { headers: { Authorization: "Bearer " + accessToken }, signal },
+    );
+    if (response.status === 404) return false;
+    if (!response.ok) {
+      console.error("Drive backup file check HTTP status:", response.status);
+      throw new BackupError("Google Drive ni mogel preveriti obstoječe kopije.");
+    }
+    const file = await response.json();
+    return !!file.id && file.trashed !== true;
+  }
+
   async function findOrCreateFolder(name: string, parent: string) {
     const q = new URLSearchParams({
       q: `name='${
@@ -446,7 +460,7 @@ export async function backup(
       .select("folder_id").eq("id", "zagorc").single(),
     "folder",
   );
-  if (!folder) {
+  if (!folder || !(await driveFileExists(folder))) {
     const response = await fileMetadata(api + "/files?fields=id", {
       name: "kamenZAGI – Varnostne kopije",
       mimeType: "application/vnd.google-apps.folder",
@@ -525,7 +539,8 @@ export async function backup(
       ? body
       : new Uint8Array(await new Response(body).arrayBuffer());
     const contentHash = await digestBytes(bytes);
-    if (existing?.content_hash === contentHash) {
+    const targetExists = existing ? await driveFileExists(existing.drive_id) : false;
+    if (existing?.content_hash === contentHash && targetExists) {
       return { key, driveId: existing.drive_id };
     }
     const driveId = await upload(
@@ -534,10 +549,11 @@ export async function backup(
       bytes.length,
       bytes,
       parent,
-      existing?.drive_id || null,
+      targetExists ? existing?.drive_id || null : null,
     );
     const saved = existing
       ? await db.from("zagorc_drive_objects").update({
+        drive_id: driveId,
         content_hash: contentHash,
       }).eq("object_key", key)
       : await db.from("zagorc_drive_objects").insert({
@@ -594,19 +610,43 @@ export async function backup(
   );
   const printPdfs = snapshot.printPdfs || [];
   const fingerprint = await digest(JSON.stringify([
-    "readable-drive-v6",
+    "readable-drive-v7",
     collections.map(({ name, key }) => [name, key]),
     files.map(({ key }) => key),
     printPdfs.map(({ path, version }) => [path, version]),
   ]));
   const current = checked(
-    await db.from("zagorc_drive_versions").select("fingerprint")
+    await db.from("zagorc_drive_versions").select("fingerprint,object_keys,drive_id")
       .is("superseded_at", null).maybeSingle(),
     "current version",
   );
   let manifestId: string | null = null;
   const keys = new Set<string>();
-  if (current?.fingerprint !== fingerprint) {
+  let currentVersionComplete = !!current;
+  if (currentVersionComplete && current) {
+    const currentKeys = Array.isArray(current.object_keys)
+      ? current.object_keys as string[]
+      : [];
+    if (!currentKeys.length || !current.drive_id) currentVersionComplete = false;
+    const stored = currentKeys.length
+      ? checked(
+        await db.from("zagorc_drive_objects").select("object_key,drive_id")
+          .in("object_key", currentKeys),
+        "current objects",
+      ) || []
+      : [];
+    if (stored.length !== currentKeys.length) currentVersionComplete = false;
+    if (currentVersionComplete) {
+      const available = await Promise.all([
+        driveFileExists(String(current.drive_id)),
+        ...stored.map((item: { drive_id: string }) =>
+          driveFileExists(item.drive_id)
+        ),
+      ]);
+      currentVersionComplete = available.every(Boolean);
+    }
+  }
+  if (current?.fingerprint !== fingerprint || !currentVersionComplete) {
     const data: Record<string, string> = {};
     const rootFolders: Record<string, string> = {};
     for (
@@ -673,19 +713,25 @@ export async function backup(
             [name, value],
           ) => ({ name, value }))
           : [];
-      const pdf = await makePdf(
-        `Mere projekta ${String(project.name || projectId)}`,
-        measurements,
-      );
-      const file = await saveObject(
-        `readable-measures-${projectId}`,
-        "Mere projekta.pdf",
-        pdf.type,
-        pdf.size,
-        () => Promise.resolve(pdf),
-        projectFolder,
-      );
-      keys.add(file.key);
+      if (measurements.length) {
+        const path = `backup-prints/projects/${projectId}.pdf`;
+        const cached = printPdfs.find((item) => item.path === path);
+        if (!cached) {
+          throw new BackupError(
+            "Manjka PDF mer projekta, pripravljen po tiskalnem izpisu v aplikaciji. Odpri Nastavitve, zaženi varnostno kopijo in počakaj, da pripravi tiskalne PDF-je.",
+          );
+        }
+        const pdf = await downloadStorageFile(path, cached.size);
+        const file = await saveObject(
+          `print-pdf-project-${projectId}`,
+          "Mere projekta.pdf",
+          pdf.type,
+          pdf.size,
+          () => Promise.resolve(pdf),
+          projectFolder,
+        );
+        keys.add(file.key);
+      }
     }
 
     for (const { body, key, name } of collections) {
