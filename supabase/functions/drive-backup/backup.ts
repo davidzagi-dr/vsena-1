@@ -1,5 +1,4 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
-import { PDFDocument, StandardFonts } from "npm:pdf-lib@1.17.1";
 
 const api = "https://www.googleapis.com/drive/v3";
 const uploads = "https://www.googleapis.com/upload/drive/v3";
@@ -88,32 +87,23 @@ export async function backup(
   }
 
   async function makePdf(title: string, rows: Row[]) {
-    const pdf = await PDFDocument.create();
-    const font = await pdf.embedFont(StandardFonts.Helvetica);
-    let page = pdf.addPage([595, 842]);
-    let y = 800;
-    const line = (text: string, size = 10) => {
-      if (y < 45) {
-        page = pdf.addPage([595, 842]);
-        y = 800;
-      }
-      page.drawText(text.slice(0, 115), { x: 42, y, size, font });
-      y -= size + 8;
-    };
-    line(title, 18);
-    line(
-      "Izpis varnostne kopije kamenZAGI • " +
-        new Date().toLocaleDateString("sl-SI"),
-      9,
-    );
-    y -= 10;
+    const plain = (value: string) =>
+      value.normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[–—•]/g, "-")
+        .replace(/€/g, "EUR")
+        .replace(/[^\x20-\x7E]/g, "?");
+    const lines = [
+      title,
+      "Izpis varnostne kopije kamenZAGI - " + new Date().toISOString(),
+      "",
+    ];
     for (const [index, row] of rows.entries()) {
       if (rows.length > 1) {
-        line(
+        lines.push(
           `${index + 1}. ${
             String(row.name || row.number || row.id || "Zapis")
           }`,
-          13,
         );
       }
       for (const [key, value] of Object.entries(row)) {
@@ -125,12 +115,61 @@ export async function backup(
           ? JSON.stringify(value)
           : String(value);
         for (let i = 0; i < text.length; i += 100) {
-          line(`${label}: ${text.slice(i, i + 100)}`);
+          lines.push(`${label}: ${text.slice(i, i + 100)}`);
         }
       }
-      y -= 12;
+      lines.push("");
     }
-    return new Blob([await pdf.save()], { type: "application/pdf" });
+    const pages = Array.from({
+      length: Math.max(1, Math.ceil(lines.length / 55)),
+    }, (_, i) => lines.slice(i * 55, (i + 1) * 55));
+    const objects = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [" +
+      pages.map((_, i) => `${3 + i * 2} 0 R`).join(" ") + "] /Count " +
+      pages.length + " >>",
+    ];
+    for (const [index, pageLines] of pages.entries()) {
+      const pageId = 3 + index * 2;
+      const contentId = pageId + 1;
+      const stream = [
+        "BT",
+        "/F1 10 Tf",
+        "50 790 Td",
+        ...pageLines.map((value, i) =>
+          `${i ? "0 -13 Td " : ""}(${
+            plain(value).slice(0, 110).replace(/[\\()]/g, "\\$&")
+          }) Tj`
+        ),
+        "ET",
+      ].join("\n");
+      objects.push(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${
+          3 + pages.length * 2
+        } 0 R >> >> /Contents ${contentId} 0 R >>`,
+      );
+      objects.push(
+        `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+      );
+    }
+    objects.push(
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    );
+    let output = "%PDF-1.4\n%ASCII\n";
+    const offsets = [0];
+    for (const [i, object] of objects.entries()) {
+      offsets.push(output.length);
+      output += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    }
+    const xref = output.length;
+    output += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    output += offsets.slice(1).map((offset) =>
+      `${String(offset).padStart(10, "0")} 00000 n \n`
+    ).join("");
+    output += `trailer\n<< /Size ${
+      objects.length + 1
+    } /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    return new Blob([output], { type: "application/pdf" });
   }
 
   let { folder_id: folder } = checked(
