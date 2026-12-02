@@ -254,6 +254,7 @@ export async function backup(
     text("TRR: " + iban, 350, 770);
     text("Tel.: " + companyPhone, 350, 755);
     text(companyEmail, 350, 740);
+    text("www.kamnosestvozagorc.si", 350, 725, 8);
     line(42, 726, 553, 726, 0.2);
     text("Naslovnik:", 42, 697);
     text(client.name || record.offerClientName || "", 42, 677, 13, true);
@@ -407,6 +408,12 @@ export async function backup(
         text("Prejemnik: " + companyName, 210, 81, 8);
       }
     }
+    text(
+      `${companyName} | Osnovni kapital 7.500,00 EUR | Okrozno sodisce v Ljubljani | Maticna stevilka 8150460000`,
+      42,
+      28,
+      7,
+    );
     const commands = page.join("\n");
     const objects = [
       "<< /Type /Catalog /Pages 2 0 R >>",
@@ -565,7 +572,7 @@ export async function backup(
     })),
   );
   const fingerprint = await digest(JSON.stringify([
-    "readable-drive-v4",
+    "readable-drive-v5",
     collections.map(({ name, key }) => [name, key]),
     files.map(({ key }) => key),
   ]));
