@@ -517,9 +517,9 @@ function mergeBusiness(base,local,remote){
  if(eq(l,b)||eq(r,b)||eq(l,r)){const v=merge(b,l,r);if(v===undefined)delete out[k];else out[k]=v;continue;}
  if(!['projects','clients','offers','invoices','expenses','calendarTasks','shoppingList'].includes(k)||![b,l,r].every(a=>Array.isArray(a)&&a.every(x=>x&&typeof x.id==='string')&&new Set(a.map(x=>x.id)).size===a.length))fail();
  const bm=new Map(b.map(x=>[x.id,x])),lm=new Map(l.map(x=>[x.id,x])),rm=new Map(r.map(x=>[x.id,x]));
- out[k]=[];for(const id of new Set([...rm.keys(),...lm.keys(),...bm.keys()])){const v=merge(bm.get(id),lm.get(id),rm.get(id));if(v!==undefined)out[k].push(v);}
+ out[k]=[];for(const id of new Set([...rm.keys(),...lm.keys(),...bm.keys()])){let lv=lm.get(id),rv=rm.get(id);if(k==='offers'&&!bm.has(id)&&lv&&rv&&eq({...lv,number:rv.number},rv))lv=rv;const v=merge(bm.get(id),lv,rv);if(v!==undefined)out[k].push(v);}
  }
- for(const k of ['offers','invoices']){const nums=(out[k]||[]).filter(x=>x.number).map(x=>String(x.number).replace(/^0+(?=\d)/,''));if(new Set(nums).size!==nums.length)fail();}
+ for(const k of ['offers','invoices']){const list=out[k]||[],norm=n=>String(n).replace(/^0+(?=\d)/,'');const used=new Set();const remoteIds=new Set((remote[k]||[]).map(x=>x.id));const baseIds=new Set((base[k]||[]).map(x=>x.id));for(const x of [...list].sort((a,b)=>Number(remoteIds.has(b.id))-Number(remoteIds.has(a.id)))){if(!x.number)continue;let n=norm(x.number);if(used.has(n)){if(k!=='offers'||remoteIds.has(x.id)||baseIds.has(x.id)||!['Osnutek',''].includes(x.status||''))fail();const m=String(x.number).match(/^(\d+)-(\d{2})$/);if(!m)fail();let max=0;for(const y of list){const z=String(y.number||'').match(/^(\d+)-(\d{2})$/);if(z&&z[2]===m[2])max=Math.max(max,Number(z[1]));}x.number=String(max+1).padStart(3,'0')+'-'+m[2];n=norm(x.number);}used.add(n);}}
  return out;
 }
 async function push(){
