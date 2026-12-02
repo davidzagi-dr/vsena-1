@@ -15,6 +15,7 @@ type Snapshot = {
   revision: number;
   data: Record<string, unknown[]>;
   attachments: Attachment[];
+  printPdfs: Attachment[];
 };
 type StoredFile = { key: string; driveId: string };
 type Row = Record<string, unknown>;
@@ -548,6 +549,26 @@ export async function backup(
     return { key, driveId };
   }
 
+  async function downloadStorageFile(
+    path: string,
+    size: number,
+  ): Promise<Blob> {
+    const signed = checked(
+      await db.storage.from(bucket).createSignedUrl(path, 120),
+      "printed PDF URL",
+    );
+    if (!signed) throw new BackupError("Tiskalnega PDF-ja ni mogoče prebrati.");
+    const response = await fetch(signed.signedUrl, { signal });
+    if (!response.ok) {
+      throw new BackupError("Tiskalnega PDF-ja ni mogoče prenesti.");
+    }
+    const file = await response.blob();
+    if (file.size !== size || file.type !== "application/pdf") {
+      throw new BackupError("Tiskalni PDF ni popoln.");
+    }
+    return file;
+  }
+
   const snapshot = checked(await db.rpc("zagorc_drive_snapshot"), "snapshot") as
     | Snapshot
     | null;
@@ -571,10 +592,12 @@ export async function backup(
       key: "file-" + await digest(JSON.stringify(attachment)),
     })),
   );
+  const printPdfs = snapshot.printPdfs || [];
   const fingerprint = await digest(JSON.stringify([
-    "readable-drive-v5",
+    "readable-drive-v6",
     collections.map(({ name, key }) => [name, key]),
     files.map(({ key }) => key),
+    printPdfs.map(({ path, version }) => [path, version]),
   ]));
   const current = checked(
     await db.from("zagorc_drive_versions").select("fingerprint")
@@ -613,23 +636,17 @@ export async function backup(
       ]] as const
     ) {
       for (const record of records) {
-        const client = clients.find((item) => item.id === record.client) || {};
-        const documentClient = {
-          ...client,
-          name: record.offerClientName || client.name,
-          address: record.offerClientAddress || client.address,
-          phone: record.offerClientPhone || client.phone,
-          email: record.offerClientEmail || client.email,
-          tax: record.offerClientTax || client.tax,
-        };
-        const pdf = await makeDocumentPdf(
-          record,
-          documentClient,
-          {},
-          section === "Računi",
-        );
+        const type = section === "Ponudbe" ? "offers" : "invoices";
+        const path = `backup-prints/${type}/${String(record.id)}.pdf`;
+        const cached = printPdfs.find((item) => item.path === path);
+        if (!cached) {
+          throw new BackupError(
+            "Manjka PDF, ki ga ustvari tisk iz aplikacije. Odpri Nastavitve, zaženi varnostno kopijo in počakaj, da pripravi tiskalne PDF-je.",
+          );
+        }
+        const pdf = await downloadStorageFile(path, cached.size);
         const file = await saveObject(
-          `readable-${section}-${String(record.id)}`,
+          `print-pdf-${type}-${String(record.id)}`,
           `${section === "Ponudbe" ? "Ponudba" : "Racun"} ${
             String(record.number || record.id)
           }.pdf`,
@@ -715,7 +732,8 @@ export async function backup(
     ) as Snapshot | null;
     if (
       JSON.stringify(latest?.attachments) !==
-        JSON.stringify(snapshot.attachments)
+        JSON.stringify(snapshot.attachments) ||
+      JSON.stringify(latest?.printPdfs) !== JSON.stringify(snapshot.printPdfs)
     ) {
       throw new BackupError(
         "Priponke so se med kopiranjem spremenile. Poskusi znova.",
