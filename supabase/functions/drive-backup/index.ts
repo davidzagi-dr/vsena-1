@@ -150,8 +150,8 @@ Deno.serve(async (req) => {
         }),
       });
       const token = await t.json();
-      if (!t.ok || !token.refresh_token) {
-        return json({ error: "Google ni izdal trajnega dovoljenja." }, 400);
+      if (!t.ok || !token.access_token) {
+        return json({ error: "Google Drive dovoljenja ni bilo mogoče potrditi." }, 400);
       }
       const u = await fetch(
         "https://openidconnect.googleapis.com/v1/userinfo",
@@ -162,9 +162,22 @@ Deno.serve(async (req) => {
         !u.ok || user.email !== "kamnosestvo.zagorc1@gmail.com" ||
         user.email_verified !== true
       ) return json({ error: "Izberi poslovni Google račun." }, 403);
+      let encryptedRefreshToken: string;
+      if (typeof token.refresh_token === "string" && token.refresh_token) {
+        encryptedRefreshToken = await encrypt(token.refresh_token);
+      } else {
+        const previous = await db.from("zagorc_drive_connection")
+          .select("encrypted_token").eq("id", "zagorc").maybeSingle();
+        if (previous.error || !previous.data?.encrypted_token) {
+          return json({
+            error: "Google ni vrnil novega trajnega dovoljenja. Obstoječa povezava ostaja shranjena; poskusi ponovno povezati Drive."
+          }, 409);
+        }
+        encryptedRefreshToken = previous.data.encrypted_token;
+      }
       const saved = await db.from("zagorc_drive_connection").upsert({
         id: "zagorc",
-        encrypted_token: await encrypt(token.refresh_token),
+        encrypted_token: encryptedRefreshToken,
         connected_at: new Date().toISOString(),
       });
       if (saved.error) throw Error("save");
@@ -219,11 +232,25 @@ Deno.serve(async (req) => {
       if (r.error) throw Error("status");
       const until = r.data?.run_until;
       const running = !!until && Date.parse(until) > Date.now();
+      let needsReconnect = false;
+      let statusError = null;
+      if (r.data) {
+        try {
+          await refreshAccess();
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "";
+          needsReconnect = message.includes("Googlovo dovoljenje je poteklo");
+          statusError = needsReconnect
+            ? "Google je preklical Google Drive dovoljenje. Znova poveži Google Drive."
+            : "Povezave Google Drive trenutno ni mogoče preveriti.";
+        }
+      }
       return json({
-        connected: !!r.data,
+        connected: !!r.data && !needsReconnect,
+        needsReconnect,
         lastSuccessAt: r.data?.last_success_at,
         running,
-        backupError: r.data?.backup_error ||
+        backupError: statusError || r.data?.backup_error ||
           (until && !running ? "Prejšnje kopiranje se ni dokončalo." : null),
       });
     }
