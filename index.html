@@ -624,9 +624,11 @@ function mountDriveBackup(panel) {
    const last=state.lastSuccessAt
     ? new Intl.DateTimeFormat('sl-SI',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Ljubljana'}).format(new Date(state.lastSuccessAt))
     : 'še ni ustvarjena';
-   message.textContent=state.connected
-    ? 'Zadnja uspešna kopija: '+last+'. '+(state.running?'Kopiranje poteka …':state.backupError||'')
-    : 'Potrdi dostop s poslovnim Google računom.';
+   message.textContent=state.needsReconnect
+    ? 'Google je preklical Google Drive dovoljenje. Klikni »Poveži Google Drive« in znova potrdi dostop.'
+    : state.connected
+      ? 'Zadnja uspešna kopija: '+last+'. '+(state.running?'Kopiranje poteka …':state.backupError||'')
+      : 'Potrdi dostop s poslovnim Google računom.';
    if(state.running)timer=setTimeout(status,2500);
   } catch(error) {
    message.textContent=error.message;
