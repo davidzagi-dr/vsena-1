@@ -591,17 +591,6 @@ export async function backup(
   if (!snapshot) {
     throw new BackupError("Podatki aplikacije za kopiranje niso na voljo.");
   }
-  const collections = await Promise.all(
-    Object.entries(snapshot.data).map(async ([name, rows]) => {
-      if (!Array.isArray(rows)) {
-        throw new BackupError("Podatki aplikacije imajo nepričakovano obliko.");
-      }
-      const body = new Blob([JSON.stringify(rows)], {
-        type: "application/json",
-      });
-      return { name, body, key: "json-" + await digest(await body.text()) };
-    }),
-  );
   const files = await Promise.all(
     snapshot.attachments.map(async (attachment) => ({
       ...attachment,
@@ -610,8 +599,11 @@ export async function backup(
   );
   const printPdfs = snapshot.printPdfs || [];
   const fingerprint = await digest(JSON.stringify([
-    "readable-drive-v7",
-    collections.map(({ name, key }) => [name, key]),
+    "readable-drive-v8",
+    snapshot.data.clients,
+    snapshot.data.projects,
+    snapshot.data.offers,
+    snapshot.data.invoices,
     files.map(({ key }) => key),
     printPdfs.map(({ path, version }) => [path, version]),
   ]));
@@ -620,14 +612,14 @@ export async function backup(
       .is("superseded_at", null).maybeSingle(),
     "current version",
   );
-  let manifestId: string | null = null;
   const keys = new Set<string>();
+  let rebuilt = false;
   let currentVersionComplete = !!current;
   if (currentVersionComplete && current) {
     const currentKeys = Array.isArray(current.object_keys)
       ? current.object_keys as string[]
       : [];
-    if (!currentKeys.length || !current.drive_id) currentVersionComplete = false;
+    if (!currentKeys.length) currentVersionComplete = false;
     const stored = currentKeys.length
       ? checked(
         await db.from("zagorc_drive_objects").select("object_key,drive_id")
@@ -637,21 +629,21 @@ export async function backup(
       : [];
     if (stored.length !== currentKeys.length) currentVersionComplete = false;
     if (currentVersionComplete) {
-      const available = await Promise.all([
-        driveFileExists(String(current.drive_id)),
-        ...stored.map((item: { drive_id: string }) =>
+      const available = await Promise.all(
+        stored.map((item: { drive_id: string }) =>
           driveFileExists(item.drive_id)
         ),
-      ]);
+      );
       currentVersionComplete = available.every(Boolean);
     }
   }
   if (current?.fingerprint !== fingerprint || !currentVersionComplete) {
-    const data: Record<string, string> = {};
+    rebuilt = true;
+    for (const key of (current?.object_keys as string[] || [])) {
+      if (key.startsWith("archive-")) keys.add(key);
+    }
     const rootFolders: Record<string, string> = {};
-    for (
-      const name of ["Stranke", "Ponudbe", "Računi", "Projekti", "Arhiv kopije"]
-    ) {
+    for (const name of ["Stranke", "Ponudbe", "Računi", "Projekti"]) {
       rootFolders[name] = await findOrCreateFolder(name, folder);
     }
     const clients = snapshot.data.clients as Row[];
@@ -734,20 +726,7 @@ export async function backup(
       }
     }
 
-    for (const { body, key, name } of collections) {
-      const file = await saveObject(
-        "archive-" + name,
-        key + ".json",
-        body.type,
-        body.size,
-        () => Promise.resolve(body),
-        rootFolders["Arhiv kopije"],
-      );
-      data[name] = file.driveId;
-      keys.add(file.key);
-    }
-    const attachments = [];
-    for (const { path, size, type, version } of files) {
+    for (const { path, size, type } of files) {
       if (!Number.isSafeInteger(size) || size < 0) {
         throw new BackupError("Velikost priponke ni znana.");
       }
@@ -768,7 +747,6 @@ export async function backup(
         return size === 0 ? await response.arrayBuffer() : response.body;
       }, projectFolders.get(projectId) || rootFolders["Projekti"]);
       keys.add(key);
-      attachments.push({ path, size, type, version, driveId: file.driveId });
     }
 
     // Reject a snapshot if an attachment was replaced or deleted during transfer.
@@ -785,36 +763,13 @@ export async function backup(
         "Priponke so se med kopiranjem spremenile. Poskusi znova.",
       );
     }
-    const createdAt = new Date().toISOString();
-    const manifest = await makePdf("Kazalo varnostne kopije", [
-      { ustvarjeno: createdAt, revizijaPodatkov: snapshot.revision },
-      ...Object.entries(snapshot.data).map(([name, rows]) => ({
-        zbirka: name,
-        številoZapisov: rows.length,
-      })),
-      ...attachments.map(({ path, size, type }) => ({
-        projektnaPriponka: path,
-        velikostBajtov: size,
-        vrsta: type,
-      })),
-      {
-        navodilo:
-          "Stranke, Ponudbe, Računi in Projekti so shranjeni v istoimenskih mapah.",
-      },
-    ]);
-    manifestId = await upload(
-      "Kazalo kopije " + createdAt.replaceAll(":", "-") + ".pdf",
-      manifest.type,
-      manifest.size,
-      manifest,
-    );
   }
   checked(
     await db.rpc("zagorc_drive_commit", {
       p_run: runId,
-      p_drive_id: manifestId,
+      p_drive_id: null,
       p_fingerprint: fingerprint,
-      p_keys: [...keys],
+      p_keys: rebuilt ? [...keys] : (current?.object_keys as string[] || []),
     }),
     "commit",
   );
