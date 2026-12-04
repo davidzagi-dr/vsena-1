@@ -15,7 +15,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  await page.locator('#editor [name=objectLocation]').fill('Test location');
  await page.locator('#editor [name=status]').selectOption('V izdelavi');
  await page.getByRole('button',{name:'Shrani projekt',exact:true}).click();
- await page.getByRole('heading',{name:'Synthetic UI project',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Synthetic UI project',exact:true,level:2}).waitFor();
  await page.getByRole('button',{name:'Naredi ponudbo',exact:false}).click();
  await page.getByRole('button',{name:'Naredi račun',exact:false}).click();
  await page.evaluate(()=>window.zagPreviewFlush());
