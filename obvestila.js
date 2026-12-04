@@ -46,7 +46,20 @@ window.kamenPush = (() => {
       if(!supported){message.textContent="Na iPhonu dodaj aplikacijo na domači zaslon in jo odpri z ikono. Na računalniku uporabi brskalnik s podporo za potisna obvestila.";return;}
       let active=config.active;
       const toggle=document.createElement("button");toggle.type="button";toggle.className="btn primary";
-      const label=()=>toggle.textContent=active?"Izključi obvestila na tej napravi":"Vključi obvestila na tej napravi";
+      const test=Object.assign(document.createElement("button"),{type:"button",className:"btn",textContent:"Pošlji testno obvestilo"});
+      test.onclick=async()=>{
+        test.disabled=true;
+        try{
+          await call({action:"test",endpoint:sub?.endpoint});
+          message.textContent="Zahteva za testno obvestilo je sprejeta. Preveri obvestila na tej napravi.";
+        }catch(e){message.textContent=e.message||"Pošiljanje testnega obvestila ni uspelo.";}
+        finally{test.disabled=false;}
+      };
+      panel.insertBefore(test,form);
+      const label=()=>{
+        toggle.textContent=active?"Izključi obvestila na tej napravi":"Vključi obvestila na tej napravi";
+        test.hidden=!active;
+      };
       label();panel.insertBefore(toggle,form);
       toggle.onclick=async()=>{
         toggle.disabled=true;
@@ -75,7 +88,7 @@ window.kamenPush = (() => {
     if(["project","deadline"].includes(kind)&&db.projects.some(x=>x.id===id))openProject(id);
     else if(kind==="invoice"&&db.invoices.some(x=>x.id===id))openForm("invoices",id);
     else if(["task","important"].includes(kind)&&db.calendarTasks.some(x=>x.id===id)){go("calendar");editCalendarTask(id);}
-    else if(kind==="backup")go("settings");
+    else if(kind==="backup"||kind==="test")go("settings");
     else toast("Zapis ni več na voljo.");
   }
   return {mount,openTarget};
