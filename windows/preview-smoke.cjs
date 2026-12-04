@@ -5,7 +5,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zag-smoke-'));
  let app;
  const deadline=setTimeout(()=>{console.error('Smoke exceeded 120 seconds');try{app?.process().kill();}finally{process.exit(1);}},120000);
- async function launch(){app=await _electron.launch({args:['.', '--business-preview','--user-data-dir='+profile]});const page=await app.firstWindow();page.setDefaultTimeout(15000);page.on('response',r=>{if(r.status()>=400)console.error('HTTP',r.status(),r.url());});page.on('dialog',async d=>{console.error('Unexpected dialog:',d.message());await d.dismiss();});page.on('pageerror',e=>console.error('Renderer:',e.message));page.on('console',m=>{if(m.type()==='error')console.error('Console:',m.text());});console.log('Preview URL:',page.url());console.log('Waiting for unlock');await page.locator('dialog input[type=password]').fill('synthetic-password-123');await page.locator('dialog button').click();await page.waitForFunction(()=>typeof window.zagPreviewPhotoSave==='function'&&!document.querySelector('dialog[open]'),null,{timeout:15000}).catch(async e=>{console.error('Unlock status:',await page.locator('dialog [role=status]').textContent().catch(()=>''));throw e;});console.log('Unlocked');return page;}
+ async function launch(){app=await _electron.launch({args:['.', '--business-preview','--user-data-dir='+profile]});const page=await app.firstWindow();page.setDefaultTimeout(15000);page.on('response',r=>{if(r.status()>=400)console.error('HTTP',r.status(),r.url());});page.on('dialog',async d=>{if(d.type()==='confirm'&&d.message()==='Trajno izbrišem testno fotografijo?'){await d.accept();return;}console.error('Unexpected dialog:',d.message());await d.dismiss();});page.on('pageerror',e=>console.error('Renderer:',e.message));page.on('console',m=>{if(m.type()==='error')console.error('Console:',m.text());});console.log('Preview URL:',page.url());console.log('Waiting for unlock');await page.locator('dialog input[type=password]').fill('synthetic-password-123');await page.locator('dialog button').click();await page.waitForFunction(()=>typeof window.zagPreviewPhotoSave==='function'&&!document.querySelector('dialog[open]'),null,{timeout:15000}).catch(async e=>{console.error('Unlock status:',await page.locator('dialog [role=status]').textContent().catch(()=>''));throw e;});console.log('Unlocked');return page;}
  try{
  let page=await launch();
  console.log('Creating project through UI');
@@ -23,6 +23,15 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  await page.locator('.project-attachment-list img[alt="ui-photo.png"]').waitFor();
  await page.evaluate(()=>window.zagPreviewFlush());
  assert.equal(await page.evaluate(async id=>(await window.zagPreviewPhotoList(id)).length,projectId),1);
+ await page.getByLabel('Dodaj slike ali datoteke',{exact:true}).setInputFiles({name:'delete-photo.png',mimeType:'image/png',buffer:png});
+ const deleteImage=page.locator('.project-attachment-list img[alt="delete-photo.png"]');
+ await deleteImage.waitFor();
+ const deletedId=await page.evaluate(async id=>(await window.zagPreviewPhotoList(id)).find(f=>f.name==='delete-photo.png').id,projectId);
+ await page.locator('.project-attachment-list div').filter({has:deleteImage}).filter({has:page.locator('button[title="Izbriši prilogo"]')}).last().locator('button[title="Izbriši prilogo"]').click();
+ await deleteImage.waitFor({state:'detached'});
+ await page.evaluate(()=>window.zagPreviewFlush());
+ assert.equal(await page.evaluate(async id=>await window.zagPreviewPhotoLoad(id),deletedId),null);
+ console.log('PASS: photo deleted through project UI');
  await page.getByRole('button',{name:'Osnovni podatki',exact:true}).click();
  console.log('PASS: photo uploaded through project UI');
  await page.getByRole('button',{name:'Naredi ponudbo',exact:false}).click();
@@ -39,6 +48,9 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  assert.equal(await page.evaluate(ids=>db.projects.some(x=>x.id===ids.p)&&db.clients.some(x=>x.id===ids.c)&&db.offers.some(x=>x.id===ids.o)&&db.invoices.some(x=>x.id===ids.i&&x.number===''),ids),true);
  console.log('PASS: UI-created business records survive restart');
  assert.equal(await page.evaluate(async id=>{const f=(await window.zagPreviewPhotoList(id))[0];return f.name==='ui-photo.png'&&f.blob.size>0;},projectId),true);
+ assert.equal(await page.evaluate(async id=>await window.zagPreviewPhotoLoad(id),deletedId),null);
+ assert.equal(await page.evaluate(async id=>(await window.zagPreviewPhotoList(id)).length,projectId),1);
+ console.log('PASS: deleted photo stays deleted after restart');
  console.log('PASS: UI-uploaded project photo survives restart');
  assert.equal(await page.evaluate(async()=> (await (await window.zagPreviewPhotoList('smoke-project'))[0].blob.text())),'test-photo');
  console.log('PASS: Electron unlock, encrypted snapshot and photo survive restart');
