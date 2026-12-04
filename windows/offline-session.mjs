@@ -20,7 +20,7 @@ export async function createOfflineSession(owner,password,openStorage=openOfflin
   configureAttachments({send,canUpload,isOnline}){
    check();if(pipeline)throw Error("Priponke so že nastavljene.");
    pipeline=attachmentPipeline({storage,owner,password,pending:pendingIndex(storage,owner,password),send,canUpload,isOnline});
-   return {enqueue:(metadata,blob)=>runAttachment(async()=>{try{await pipeline.enqueue(metadata,blob);failedWrites.delete(metadata?.id);}catch(error){failedWrites.set(metadata?.id,error);throw error;}}),load:id=>runAttachment(()=>pipeline.load(id)),drain:()=>runAttachment(()=>pipeline.drain())};
+   return {enqueue:(metadata,blob)=>runAttachment(async()=>{try{await pipeline.enqueue(metadata,blob);failedWrites.delete(metadata?.id);}catch(error){failedWrites.set(metadata?.id,error);throw error;}}),remove:id=>runAttachment(()=>pipeline.remove(id)),load:id=>runAttachment(()=>pipeline.load(id)),drain:()=>runAttachment(()=>pipeline.drain())};
   },
   async restore(){check();await pending;return store.load();},
   persist(data,baseline,revision){
