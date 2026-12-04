@@ -5,6 +5,12 @@ on:
     branches: [windows-development]
     paths:
       - '.github/workflows/windows-installer-development.yml'
+      - 'windows/**'
+      - 'index.html'
+      - 'iskanje.js'
+      - 'obvestila.js'
+      - 'kamen.webmanifest'
+      - 'logo kam.jpg'
 permissions:
   contents: read
 jobs:
