@@ -18,6 +18,19 @@ function endpointOK(raw:string){
        u.hostname.endsWith(".push.apple.com") || u.hostname.endsWith(".notify.windows.com"));
   }catch{return false;}
 }
+async function deliver(device:any, payload:Record<string,string>, vapid:any){
+  if(!endpointOK(device.endpoint))throw Error("endpoint");
+  const request=webpush.generateRequestDetails({endpoint:device.endpoint,keys:device.keys},JSON.stringify(payload),
+    {TTL:43200,vapidDetails:{subject:"mailto:kamnosestvo.zagorc1@gmail.com",...vapid}});
+  const response=await fetch(device.endpoint,{method:"POST",headers:request.headers,body:request.body,
+    redirect:"error",signal:AbortSignal.timeout(6000)});
+  if(response.status===404||response.status===410){
+    read(await db.from("zagorc_push_devices").update({active:false}).eq("id",device.id));
+    return false;
+  }
+  if(!response.ok)throw Error("push");
+  return true;
+}
 async function tick(){
   const devices=read(await db.from("zagorc_push_devices").select("*").eq("active",true));
   if(!devices.length)return {accepted:0,failed:0};
@@ -31,15 +44,7 @@ async function tick(){
       const eventKey=due(ev,rules,clock);
       if(!eventKey || !read(await db.rpc("zagorc_push_claim",{p_device:device.id,p_key:eventKey})))continue;
       try{
-        if(!endpointOK(device.endpoint))throw Error("endpoint");
-        const req=webpush.generateRequestDetails({endpoint:device.endpoint,keys:device.keys},
-          JSON.stringify({title:labels[ev.kind],kind:ev.kind,id:ev.id,owner:device.user_id,tag:eventKey}),
-          {TTL:43200,vapidDetails:{subject:"mailto:kamnosestvo.zagorc1@gmail.com",...vapid}});
-        const res=await fetch(device.endpoint,{method:"POST",headers:req.headers,body:req.body,redirect:"error",signal:AbortSignal.timeout(6000)});
-        if(res.status===404||res.status===410){
-          read(await db.from("zagorc_push_devices").update({active:false}).eq("id",device.id));break;
-        }
-        if(!res.ok)throw Error("push");
+        if(!await deliver(device,{title:labels[ev.kind],kind:ev.kind,id:ev.id,owner:device.user_id,tag:eventKey},vapid))break;
         read(await db.from("zagorc_push_receipts").update({delivered:true}).match({device_id:device.id,event_key:eventKey}));
         accepted++;
       }catch{failed++;}
@@ -69,6 +74,17 @@ Deno.serve(async req=>{
     if(body.action==="preferences" && validRules(body.rules)){
       const rules=Object.fromEntries(Object.keys(defaults).map(k=>[k,{enabled:body.rules[k].enabled,days:body.rules[k].days,time:body.rules[k].time}]));
       read(await db.from("zagorc_push_preferences").upsert({user_id:user.id,rules}));return json({ok:true});
+    }
+    if(body.action==="test"){
+      if(typeof body.endpoint!=="string"||!endpointOK(body.endpoint))return json({error:"Najprej vključi obvestila na tej napravi."},400);
+      const device=read(await db.from("zagorc_push_devices").select("*").match({user_id:user.id,endpoint:body.endpoint,active:true}).maybeSingle());
+      if(!device)return json({error:"Najprej vključi obvestila na tej napravi."},409);
+      const key="test/"+Math.floor(Date.now()/60000);
+      if(!read(await db.rpc("zagorc_push_claim",{p_device:device.id,p_key:key})))return json({error:"Preizkus lahko ponoviš čez minuto."},429);
+      const ok=await deliver(device,{title:"Preizkus obvestil kamenZAGI",kind:"test",id:"",owner:user.id,tag:key},await keys());
+      if(!ok)return json({error:"Naročnina je potekla. Ponovno vključi obvestila na tej napravi."},409);
+      read(await db.from("zagorc_push_receipts").update({delivered:true}).match({device_id:device.id,event_key:key}));
+      return json({ok:true});
     }
     if(body.action==="disable"){
       read(await db.from("zagorc_push_devices").update({active:false}).match({user_id:user.id,endpoint:body.endpoint}));return json({ok:true});
