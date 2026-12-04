@@ -5,6 +5,10 @@ export function offlineStore(storage,owner,password){
  if(typeof owner!=="string"||!owner||!storage||typeof storage.getItem!=="function"||typeof storage.setItem!=="function")throw Error("Neveljavna shramba.");
  const key="kamenzagi:offline:v1:"+encodeURIComponent(owner);
  let queue=Promise.resolve(),lastError=null;
+ async function flush(){
+  await queue;
+  if(lastError)throw lastError;
+ }
  return {
   save(snapshot){
    // Capture at invocation time, not when the queued write eventually starts.
@@ -20,12 +24,9 @@ export function offlineStore(storage,owner,password){
    queue=task.catch(()=>{});
    return task;
   },
-  async flush(){
-   await queue;
-   if(lastError)throw lastError;
-  },
+  flush,
   async load(){
-   await this.flush();
+   await flush();
    const raw=await storage.getItem(key);
    return raw===null||raw===undefined?null:open(owner,password,JSON.parse(raw));
   }
