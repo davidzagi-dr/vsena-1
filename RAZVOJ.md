@@ -27,3 +27,17 @@
 3. Pripraviti lokalno kopijo spletne aplikacije in jo povezati z Electron ovojnico; šele nato izdelati Windows paket.
 4. Preveriti Gmail/OAuth in Drive varnostne kopije z dejanskimi postopki brez poseganja v poslovne zapise.
 5. Nadaljevati z Android in iOS ovojnicama ter testiranjem na napravah.
+
+## 2026-12-04 – zanesljivost šifriranega lokalnega shranjevanja
+
+- V `windows/offline-store.mjs` odpravljena napaka, zaradi katere je `flush()` po neuspešnem `setItem()` lahko poročal uspeh: napaka ostane vidna tudi ob poznejšem `flush()` in `load()`.
+- Zaporedni zapisi se še naprej izvajajo po vrstnem redu; po neuspelem zapisu lahko naslednji uspešen zapis odpravi stanje napake.
+- Dodani `windows/offline-store-failures.test.mjs`: napaka shranjevanja, obnova po napaki, pravilno vrstni red čakajočih zapisov in preverjanje odvezane metode `flush`.
+- GitHub Actions je za commit `72cb93a` poročal uspeh; preverjanje za `f6636d5` je bilo ob zadnjem vpogledu še v teku.
+- Opozorilo: to je še vedno **razvojni prototip**, ne varna offline prijava ali končna poslovna shramba. `main` ni spremenjen in poslovnih podatkov nismo spreminjali.
+
+### Pomembna odprta tveganja
+
+- Obstoječi `index.html` še vedno zapisuje nešifrirane podatke v `localStorage`; šifrirani odsev ne odpravlja tega tveganja.
+- Obstoječe priponke v IndexedDB še vedno zahtevajo ločeno šifrirano shranjevanje in offline vrsto.
+- Testi se izvajajo na testnih podatkih, ne v pravem brskalniku ali na napravah.
