@@ -14,8 +14,8 @@
     "electron-builder": "^26.0.0"
   },
   "build": {
-    "appId": "si.zagorc.kamenzagi",
-    "productName": "kamenZAGI",
+    "appId": "si.zagorc.kamenzagi.dev",
+    "productName": "kamenZAGI razvoj",
     "win": {
       "target": "nsis"
     },
@@ -25,7 +25,10 @@
     },
     "files": [
       "main.cjs",
-      "package.json"
+      "package.json",
+      "offline-*.mjs",
+      "offline-demo.html",
+      "!*.test.mjs"
     ]
   }
 }
