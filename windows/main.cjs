@@ -4,7 +4,7 @@ const {pathToFileURL}=require("node:url");
 protocol.registerSchemesAsPrivileged([{scheme:"kamenzagi-dev",privileges:{standard:true,secure:true,supportFetchAPI:true,codeCache:true}}]);
 app.whenReady().then(()=>{
  const preview=process.argv.includes("--business-preview");
- const ses=session.fromPartition(preview?"business-preview-isolated":"persist:offline-development");
+ const ses=session.fromPartition(preview?"persist:business-preview-isolated":"persist:offline-development");
  ses.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!details.url.startsWith("kamenzagi-dev://local/")&&!details.url.startsWith("data:")&&!details.url.startsWith("blob:kamenzagi-dev://local/")}));
  ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
  ses.protocol.handle("kamenzagi-dev",request=>{
@@ -17,10 +17,13 @@ app.whenReady().then(()=>{
   if(u.hostname!=="local"||request.method!=="GET"||!/^offline-[a-z-]+\.(mjs|html)$/.test(name)||name.endsWith(".test.mjs"))return new Response("Not found",{status:404});
   return net.fetch(pathToFileURL(path.join(__dirname,name)).href);
  });
+ if(preview)ses.clearStorageData({storages:["localstorage","serviceworkers","cachestorage"]}).then(()=>openWindow());else openWindow();
+ function openWindow(){
  const win=new BrowserWindow({width:1280,height:850,minWidth:800,minHeight:600,webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
  win.webContents.setWindowOpenHandler(()=>({action:"deny"}));
  const entry=preview?"kamenzagi-dev://local/index.html":"kamenzagi-dev://local/offline-demo.html";
  win.webContents.on("will-navigate",(event,target)=>{if(target!==entry)event.preventDefault();});
  win.loadURL(entry);
+ }
 });
 app.on("window-all-closed",()=>app.quit());
