@@ -13,13 +13,14 @@ export async function createOfflineSession(owner,password,openStorage=openOfflin
  try{store=offlineStore(storage,owner,password);}catch(error){try{storage.close();}finally{await release();}throw error;}
  let closed=false,closing=null;
  let pending=Promise.resolve(),pipeline=null,attachmentTail=Promise.resolve();
+ const failedWrites=new Map();
  function runAttachment(fn){check();const task=attachmentTail.then(fn);attachmentTail=task.catch(()=>{});return task;}
  const check=()=>{if(closed)throw Error("Lokalna seja je zaprta.");};
  return {
   configureAttachments({send,canUpload,isOnline}){
    check();if(pipeline)throw Error("Priponke so že nastavljene.");
    pipeline=attachmentPipeline({storage,owner,password,pending:pendingIndex(storage,owner,password),send,canUpload,isOnline});
-   return {enqueue:(metadata,blob)=>runAttachment(()=>pipeline.enqueue(metadata,blob)),load:id=>runAttachment(()=>pipeline.load(id)),drain:()=>runAttachment(()=>pipeline.drain())};
+   return {enqueue:(metadata,blob)=>runAttachment(async()=>{try{await pipeline.enqueue(metadata,blob);failedWrites.delete(metadata?.id);}catch(error){failedWrites.set(metadata?.id,error);throw error;}}),load:id=>runAttachment(()=>pipeline.load(id)),drain:()=>runAttachment(()=>pipeline.drain())};
   },
   async restore(){check();await pending;return store.load();},
   persist(data,baseline,revision){
@@ -29,6 +30,6 @@ export async function createOfflineSession(owner,password,openStorage=openOfflin
    pending=store.save(snapshot);
    return pending;
   },
-  close(){if(closing)return closing;closed=true;closing=(async()=>{try{await attachmentTail;await pending;await store.flush();}finally{try{storage.close();}finally{await release();}}})();return closing;}
+  close(){if(closing)return closing;closed=true;closing=(async()=>{try{await attachmentTail;await pending;await store.flush();if(failedWrites.size)throw new AggregateError([...failedWrites.values()],"Nekatere priponke niso shranjene.");}finally{try{storage.close();}finally{await release();}}})();return closing;}
  };
 }
