@@ -63,6 +63,6 @@ for(const [source,name] of sources) fs.copyFileSync(source,path.join(out,'vendor
 for(const name of assets) fs.copyFileSync(path.join(root,name),path.join(out,name));
 // Escape embedded image markup in inline JS strings to prevent speculative HTML requests.
 // The JS runtime still produces the original image tags when rendering actual photos.
-html=html.replace(/(<script\\b[^>]*>)([\\s\\S]*?)(<\\/script>)/gi,(_all,start,code,end)=>start+code.replace(/<img(?=\\s)/gi,()=>String.raw\x60\\x3cimg\x60)+end);
+html=html.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,(_all,start,code,end)=>start+code.replace(/<img(?=\s)/gi,()=>String.fromCharCode(92)+'x3cimg')+end);
 fs.writeFileSync(path.join(out,'index.html'),html);
 console.log('Prepared isolated business preview; not enabled for production data.');
