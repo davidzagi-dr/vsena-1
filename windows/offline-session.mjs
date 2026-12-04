@@ -2,10 +2,11 @@ import {offlineStore} from "./offline-store.mjs";
 import {openOfflineDatabase} from "./offline-indexeddb.mjs";
 // Only call after verified online authorization or explicit local unlock.
 // Does not grant server authorization or enable offline login by itself.
-export async function createOfflineSession(owner,password){
- const storage=await openOfflineDatabase();
- const store=offlineStore(storage,owner,password);
- let closed=false;
+export async function createOfflineSession(owner,password,openStorage=openOfflineDatabase){
+ const storage=await openStorage();
+ let store;
+ try{store=offlineStore(storage,owner,password);}catch(error){storage.close();throw error;}
+ let closed=false,closing=null;
  let pending=Promise.resolve();
  const check=()=>{if(closed)throw Error("Lokalna seja je zaprta.");};
  return {
@@ -17,6 +18,6 @@ export async function createOfflineSession(owner,password){
    pending=store.save(snapshot);
    return pending;
   },
-  async close(){closed=true;try{await pending;}finally{storage.close();}}
+  close(){if(closing)return closing;closed=true;closing=(async()=>{try{await pending;await store.flush();}finally{storage.close();}})();return closing;}
  };
 }
