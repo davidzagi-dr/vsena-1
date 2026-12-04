@@ -1,0 +1,22 @@
+name: Windows business preview smoke
+on:
+  push:
+    branches: [windows-development]
+    paths: ['windows/**', '.github/workflows/windows-preview-smoke.yml', 'index.html']
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run prepare:preview
+      - run: npx --yes --package=playwright -c "node --check main.cjs"
+      - run: npm install --no-save playwright
+      - run: node preview-smoke.cjs
