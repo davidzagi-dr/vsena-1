@@ -47,3 +47,9 @@
 - Zapiranje lokalne seje je idempotentno in počaka na čakajoče zapise; neuspešen zapis se sporoči klicatelju.
 - Dodana dva testa lokalne seje (8871048); rezultat novega CI še ni potrjen.
 - Pregled index.html potrjuje, da nešifrirani localStorage še vedno vsebuje poslovne podatke, baseline in konfliktne kopije. Odstranitev zahteva celovito migracijo, ne samo zamenjave posameznega zapisa. Produkcija nespremenjena.
+
+## Zaščita pred sočasnimi lokalnimi zapisi
+- CI 47409946221: uspešen.
+- Dodan Web Locks ekskluzivni zaklep po uporabniku in originu za razvojno šifrirano sejo; ob nedostopnem API se seja ne odpre.
+- Dodana testa zaklepa, posodobljen predpomnilnik razvojnega zaslona. Dejanski brskalniki in mobilni WebView še niso preverjeni.
+- Produkcijska shramba in prijava ostajata nespremenjeni; celovita migracija še ni izvedena.
