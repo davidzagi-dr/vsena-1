@@ -1,0 +1,30 @@
+{
+  "name": "kamenzagi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "kamenZAGI Windows development",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "si.zagorc.kamenzagi",
+    "productName": "kamenZAGI",
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "files": [
+      "main.cjs",
+      "package.json"
+    ]
+  }
+}
