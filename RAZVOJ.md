@@ -41,3 +41,9 @@
 - Obstoječi `index.html` še vedno zapisuje nešifrirane podatke v `localStorage`; šifrirani odsev ne odpravlja tega tveganja.
 - Obstoječe priponke v IndexedDB še vedno zahtevajo ločeno šifrirano shranjevanje in offline vrsto.
 - Testi se izvajajo na testnih podatkih, ne v pravem brskalniku ali na napravah.
+
+## Lokalna seja – nadaljevanje
+- Prejšnji testni zagon 47409639286 je uspešen.
+- Zapiranje lokalne seje je idempotentno in počaka na čakajoče zapise; neuspešen zapis se sporoči klicatelju.
+- Dodana dva testa lokalne seje (8871048); rezultat novega CI še ni potrjen.
+- Pregled index.html potrjuje, da nešifrirani localStorage še vedno vsebuje poslovne podatke, baseline in konfliktne kopije. Odstranitev zahteva celovito migracijo, ne samo zamenjave posameznega zapisa. Produkcija nespremenjena.
