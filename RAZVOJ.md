@@ -3,10 +3,11 @@
 ## 2026-12-04 – pregled razvojne veje
 
 - Pregledani sta bili veji `main` in `windows-development` repozitorija `davidzagi-dr/vsena-1`.
-- `windows-development` temelji na najnovejšem produkcijskem commitu `cc479eb` (globalni iskalnik) in ga vsebuje; razvojna veja je 16 commitov pred tem stanjem.
+- `windows-development` temelji na najnovejšem produkcijskem commitu `cc479eb` (globalni iskalnik) in ga vsebuje; pred tem dnevnikom je bila razvojna veja 16 commitov pred produkcijsko.
 - Pregledani so bili prototipi v mapi `windows/` in razvojne spremembe v `index.html`.
 - Dodan je ukaz `npm test`, da se pripravljeni testni sklopi lahko ponovijo enotno.
-- Izvedba: `node --test windows/*.test.*` – uspešno, 3 datoteke, 15 trditev skupaj.
+- Izvedba: `npm test` – uspešno, 3 datoteke, 15 trditev skupaj.
+- Poskus `npm run build` – neuspešen, ker v okolju ni nameščen `electron-builder`; namestitvenega programa še ni mogoče izdelati.
 
 ### Trenutne omejitve in tveganja
 
