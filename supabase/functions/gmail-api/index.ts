@@ -11,7 +11,7 @@ const headers = {
 const reply = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers });
 
-const accessTokenCache = new Map<string, { token: string; expiresAt: number }>();
+const accessTokenCache = new Map<string, { token: string; expiresAt: number; credential: string }>();
 class GmailReauthorizationRequired extends Error {}
 
 const base64url = (bytes: Uint8Array) =>
@@ -259,7 +259,7 @@ Deno.serve(async (req) => {
         client_id: clientId,
         redirect_uri: url + "/functions/v1/gmail-api",
         response_type: "code",
-        scope: "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.settings.basic",
+        scope: "https://www.googleapis.com/auth/gmail.modify",
         access_type: "offline",
         prompt: "consent select_account",
         state,
@@ -309,7 +309,7 @@ Deno.serve(async (req) => {
 
       const getAccessToken = async (force = false): Promise<string> => {
         const cached = accessTokenCache.get(user.id);
-        if (!force && cached && cached.expiresAt > Date.now() + 60_000) {
+        if (!force && cached && cached.credential === connection.encrypted_refresh_token && cached.expiresAt > Date.now() + 60_000) {
           return cached.token;
         }
         const [iv, encrypted] =
@@ -350,6 +350,7 @@ Deno.serve(async (req) => {
         }
         const expiresIn = Number(tokens.expires_in) || 3600;
         accessTokenCache.set(user.id, {
+          credential: connection.encrypted_refresh_token,
           token: tokens.access_token,
           expiresAt: Date.now() + expiresIn * 1000
         });
