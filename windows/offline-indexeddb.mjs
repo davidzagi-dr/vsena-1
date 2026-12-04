@@ -17,5 +17,5 @@ export async function openOfflineDatabase(){
    tx.onerror=()=>reject(tx.error||Error("Napaka shrambe."));
   });
  }
- return {getItem:key=>run("readonly",s=>s.get(key)),setItem:(key,value)=>run("readwrite",s=>s.put(value,key)),close:()=>db.close()};
+ return {getItem:key=>run("readonly",s=>s.get(key)),setItem:(key,value)=>run("readwrite",s=>s.put(value,key)),removeItem:key=>run("readwrite",s=>s.delete(key)),close:()=>db.close()};
 }
