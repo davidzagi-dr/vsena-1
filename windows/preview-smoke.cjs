@@ -27,7 +27,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  const deleteImage=page.locator('.project-attachment-list img[alt="delete-photo.png"]');
  await deleteImage.waitFor();
  const deletedId=await page.evaluate(async id=>(await window.zagPreviewPhotoList(id)).find(f=>f.name==='delete-photo.png').id,projectId);
- await page.locator('.project-attachment-list div').filter({has:deleteImage}).filter({has:page.locator('button[title="Izbriši prilogo"]')}).last().locator('button[title="Izbriši prilogo"]').click();
+ await deleteImage.locator('../..').locator('button[title="Izbriši prilogo"]').click();
  await deleteImage.waitFor({state:'detached'});
  await page.evaluate(()=>window.zagPreviewFlush());
  assert.equal(await page.evaluate(async id=>await window.zagPreviewPhotoLoad(id),deletedId),null);
