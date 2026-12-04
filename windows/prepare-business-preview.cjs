@@ -1,0 +1,20 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const out = path.join(__dirname, 'generated-business-preview');
+const assets = ['iskanje.js','obvestila.js','kamen.webmanifest','logo kam.jpg'];
+const dependencies = [
+ ['https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js','qrcode-generator/qrcode.js','qrcode.js'],
+ ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2','@supabase/supabase-js/dist/umd/supabase.js','supabase.js']
+];
+let html = fs.readFileSync(path.join(root,'index.html'),'utf8');
+const sources = dependencies.map(([url,relative,name])=>{
+ if (!html.includes(url)) throw new Error('Missing expected script: '+url);
+ html = html.replace(url,'./vendor/'+name);
+ return [path.join(__dirname,'node_modules',relative),name];
+});
+fs.mkdirSync(path.join(out,'vendor'),{recursive:true});
+for(const [source,name] of sources) fs.copyFileSync(source,path.join(out,'vendor',name));
+for(const name of assets) fs.copyFileSync(path.join(root,name),path.join(out,name));
+fs.writeFileSync(path.join(out,'index.html'),html);
+console.log('Prepared isolated business preview; not enabled for production data.');
