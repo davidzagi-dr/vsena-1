@@ -117,6 +117,46 @@ export async function backup(
     return (await created.json()).id as string;
   }
 
+  // Match the stable ID already present in project folder names.
+  async function projectFolderIndex(parent: string) {
+    type Folder = { id: string; name: string };
+    const byProject = new Map<string, Folder[]>();
+    let pageToken = "";
+    do {
+      const query = new URLSearchParams({
+        q: "'" + parent + "' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false",
+        fields: "nextPageToken,files(id,name,appProperties)", pageSize: "1000",
+      });
+      if (pageToken) query.set("pageToken", pageToken);
+      const page = await (await drive(api + "/files?" + query)).json();
+      for (const file of page.files || []) {
+        const id = file.appProperties?.zagorcProject || file.name.match(/ \(([^()]+)\)$/)?.[1];
+        if (id) byProject.set(id, [...(byProject.get(id) || []), file]);
+      }
+      pageToken = page.nextPageToken || "";
+    } while (pageToken);
+    return async (id: string, name: string) => {
+      const matches = byProject.get(id) || [];
+      if (matches.length > 1) throw new BackupError("Na Driveu je več map za isti projekt. Pred nadaljevanjem preveri podvojene mape.");
+      const previous = matches[0];
+      if (!previous) return findOrCreateFolder(name, parent);
+      if (previous.name !== name) await fileMetadata(api + "/files/" + encodeURIComponent(previous.id), {
+        name, appProperties: { zagorcProject: id },
+      }, "PATCH");
+      return previous.id;
+    };
+  }
+
+  function readableAttachmentName(basename: string) {
+    const hex = basename.match(/^.+_\d+_((?:[a-fA-F0-9]{2})+)$/)?.[1];
+    if (!hex) return basename;
+    try {
+      const bytes = Uint8Array.from(hex.match(/../g)!, pair => parseInt(pair, 16));
+      const name = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      return name && !/[\u0000-\u001f/\\]/.test(name) ? name : basename;
+    } catch { return basename; }
+  }
+
   async function makePdf(title: string, rows: Row[]) {
     const plain = (value: string) =>
       value.normalize("NFD")
@@ -544,6 +584,7 @@ export async function backup(
     size: number,
     read: () => Promise<BodyInit>,
     parent = folder,
+    previousGeneratedName?: string,
   ): Promise<StoredFile> {
     const existing = checked(
       await db.from("zagorc_drive_objects").select("drive_id,content_hash")
@@ -562,6 +603,11 @@ export async function backup(
     const contentHash = await digestBytes(bytes);
     const targetExists = existing ? await driveFileExists(existing.drive_id) : false;
     if (existing?.content_hash === contentHash && targetExists) {
+      if (previousGeneratedName && previousGeneratedName !== name) {
+        const metaUrl = api + "/files/" + encodeURIComponent(existing.drive_id) + "?fields=name";
+        const metadata = await (await drive(metaUrl)).json();
+        if (metadata.name === previousGeneratedName) await fileMetadata(metaUrl, { name }, "PATCH");
+      }
       return { key, driveId: existing.drive_id };
     }
     if (targetExists && existing) await pinPreviousRevision(existing.drive_id);
@@ -621,7 +667,7 @@ export async function backup(
   );
   const printPdfs = snapshot.printPdfs || [];
   const fingerprint = await digest(JSON.stringify([
-    "readable-drive-v8",
+    "readable-drive-v9",
     snapshot.data.clients,
     snapshot.data.projects,
     snapshot.data.offers,
@@ -714,11 +760,11 @@ export async function backup(
     }
 
     const projectFolders = new Map<string, string>();
+    const resolveProjectFolder = await projectFolderIndex(rootFolders["Projekti"]);
     for (const project of projects) {
       const projectId = String(project.id);
-      const projectFolder = await findOrCreateFolder(
-        `${String(project.name || "Projekt")} (${projectId})`,
-        rootFolders["Projekti"],
+      const projectFolder = await resolveProjectFolder(
+        projectId, `${String(project.name || "Projekt")} (${projectId})`,
       );
       projectFolders.set(projectId, projectFolder);
       const measurements =
@@ -755,7 +801,8 @@ export async function backup(
       const mime = type || "application/octet-stream";
       const projectId = path.split("/")[0];
       const key = `attachment-${path}`;
-      const originalName = path.split("/").at(-1) || "Slika";
+      const storedName = path.split("/").at(-1) || "Slika";
+      const originalName = readableAttachmentName(storedName);
       const file = await saveObject(key, originalName, mime, size, async () => {
         const signed = checked(
           await db.storage.from(bucket).createSignedUrl(path, 120),
@@ -767,7 +814,7 @@ export async function backup(
           throw new BackupError("Priponke ni bilo mogoče prebrati.");
         }
         return size === 0 ? await response.arrayBuffer() : response.body;
-      }, projectFolders.get(projectId) || rootFolders["Projekti"]);
+      }, projectFolders.get(projectId) || rootFolders["Projekti"], storedName);
       keys.add(key);
     }
 
