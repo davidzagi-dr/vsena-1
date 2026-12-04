@@ -10,7 +10,7 @@ export async function openBusinessAdapter(session, initialData){
   save(next){
    const captured=JSON.parse(JSON.stringify(next));
    const task=tail.then(async()=>{
-    try{await session.persist(captured,null,revision+1);revision++;data=captured;lastError=null;}
+    try{await session.persist(captured,{},revision+1);revision++;data=captured;lastError=null;}
     catch(error){lastError=error;throw error;}
    });
    tail=task.catch(()=>{});return task;
