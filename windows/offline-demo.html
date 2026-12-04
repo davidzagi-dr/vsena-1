@@ -6,6 +6,7 @@
 <section id="editor" hidden><label>Testni projekt<textarea id="project"></textarea></label><button id="save">Shrani lokalno</button><button id="lock">Zakleni</button></section><p id="status" role="status"></p>
 <script type="module">
 import {createOfflineSession} from "./offline-session.mjs";
+if("serviceWorker" in navigator)navigator.serviceWorker.register("./offline-shell-sw.js").catch(()=>{});
 const $=id=>document.getElementById(id);
 let session=null,snapshot=null,busy=false;
 $("unlock").onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;let candidate;try{candidate=await createOfflineSession("demo-only",$("password").value);snapshot=await candidate.restore();if(!snapshot){snapshot={revision:0,baseline:{projects:[]},data:{projects:[]}};await candidate.persist(snapshot.data,snapshot.baseline,snapshot.revision);}session=candidate;candidate=null;$("project").value=snapshot.data.projects[0]?.name||"";$("editor").hidden=false;$("unlock").hidden=true;$("status").textContent="Testna shramba odklenjena.";}catch(err){$("status").textContent="Odklepanje ni uspelo.";}finally{if(candidate)await candidate.close().catch(()=>{});$("password").value="";busy=false;}};
