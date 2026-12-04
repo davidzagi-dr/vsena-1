@@ -94,7 +94,7 @@ async function runBackup(runId: string) {
   } catch (error) {
     console.error(
       "Drive backup failed:",
-      error instanceof Error ? error.name : "unknown",
+      error instanceof Error ? `${error.name}: ${error.message}` : "unknown",
     );
     backupError = error instanceof BackupError
       ? error.message
