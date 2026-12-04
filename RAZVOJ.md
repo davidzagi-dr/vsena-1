@@ -53,3 +53,9 @@
 - Dodan Web Locks ekskluzivni zaklep po uporabniku in originu za razvojno šifrirano sejo; ob nedostopnem API se seja ne odpre.
 - Dodana testa zaklepa, posodobljen predpomnilnik razvojnega zaslona. Dejanski brskalniki in mobilni WebView še niso preverjeni.
 - Produkcijska shramba in prijava ostajata nespremenjeni; celovita migracija še ni izvedena.
+
+## Migracija in priponke
+- Migracijski testi po popravku vrstnega reda JSON polj: CI 47410627908 uspešen.
+- Prva aktivacija razvojnega šifriranega odseva vključuje preverjeno migracijo; legacy podatki ostanejo.
+- Dodan offline-attachment.mjs: AES-GCM šifriranje vsebine in metapodatkov, vezava na uporabnika in ID priponke. Dodani testi napačnega gesla, identitete, spremenjene vsebine in obnove bajtov.
+- Modul še ni povezan z obstoječo IndexedDB shrambo ali prenosom priponk. Velike datoteke zahtevajo preizkus porabe pomnilnika. Produkcija nespremenjena.
