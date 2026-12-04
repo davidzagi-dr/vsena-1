@@ -4,7 +4,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 (async()=>{
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zag-smoke-'));
  let app;
- async function launch(){app=await _electron.launch({args:['.', '--business-preview','--user-data-dir='+profile]});const page=await app.firstWindow();await page.locator('dialog input[type=password]').fill('synthetic-password-123');await page.locator('dialog button').click();await page.waitForFunction(()=>typeof window.zagPreviewPhotoSave==='function'&&!document.querySelector('dialog[open]'));return page;}
+ async function launch(){app=await _electron.launch({args:['.', '--business-preview','--user-data-dir='+profile]});const page=await app.firstWindow();page.on('pageerror',e=>console.error('Renderer:',e.message));page.on('console',m=>{if(m.type()==='error')console.error('Console:',m.text());});console.log('Preview URL:',page.url());await page.locator('dialog input[type=password]').fill('synthetic-password-123');await page.locator('dialog button').click();await page.waitForFunction(()=>typeof window.zagPreviewPhotoSave==='function'&&!document.querySelector('dialog[open]'));return page;}
  try{
  let page=await launch();
  await page.evaluate(async()=>{db.previewSmoke='synthetic';await window.zagPreviewSave(db);await window.zagPreviewPhotoSave('smoke-project',[new File(['test-photo'],'test.png',{type:'image/png'})]);await window.zagPreviewFlush();});
