@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {offlineStore} from "./offline-store.mjs";
+const map=new Map();
+const storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+const pass="test-password-1234";
+const a=offlineStore(storage,"a",pass);
+const snap=n=>({revision:1,data:{projects:[{id:String(n)}]},baseline:{projects:[]}});
+assert.equal(await a.load(),null);
+await Promise.all([a.save(snap(1)),a.save(snap(2))]);
+assert.deepEqual(await offlineStore(storage,"a",pass).load(),snap(2));
+assert.equal(await offlineStore(storage,"b",pass).load(),null);
+await assert.rejects(offlineStore(storage,"a","wrong-password-123").load());
+assert.ok(![...map.values()][0].includes("projects"));
+console.log("5 offline store tests passed");
