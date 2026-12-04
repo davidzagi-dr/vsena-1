@@ -1,11 +1,17 @@
-const {app,BrowserWindow,shell}=require("electron");
-const origin="https://davidzagi-dr.github.io";
-const url=origin+"/vsena-1/";
-function allowed(value){try{const u=new URL(value);return u.origin===origin&&u.pathname.startsWith("/vsena-1/");}catch{return false;}}
+const {app,BrowserWindow,protocol,net}=require("electron");
+const path=require("node:path");
+const {pathToFileURL}=require("node:url");
+protocol.registerSchemesAsPrivileged([{scheme:"kamenzagi-dev",privileges:{standard:true,secure:true,supportFetchAPI:true,codeCache:true}}]);
 app.whenReady().then(()=>{
+ protocol.handle("kamenzagi-dev",request=>{
+  const u=new URL(request.url);
+  const name=u.pathname.slice(1);
+  if(u.hostname!=="local"||request.method!=="GET"||!/^offline-[a-z-]+\.(mjs|html)$/.test(name)||name.endsWith(".test.mjs"))return new Response("Not found",{status:404});
+  return net.fetch(pathToFileURL(path.join(__dirname,name)).href);
+ });
  const win=new BrowserWindow({width:1280,height:850,minWidth:800,minHeight:600,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
- win.webContents.setWindowOpenHandler(({url})=>{if(/^https:\/\//i.test(url))shell.openExternal(url);return {action:"deny"};});
- win.webContents.on("will-navigate",(event,target)=>{if(!allowed(target)){event.preventDefault();if(/^https:\/\//i.test(target))shell.openExternal(target);}});
- win.loadURL(url);
+ win.webContents.setWindowOpenHandler(()=>({action:"deny"}));
+ win.webContents.on("will-navigate",(event,target)=>{if(target!=="kamenzagi-dev://local/offline-demo.html")event.preventDefault();});
+ win.loadURL("kamenzagi-dev://local/offline-demo.html");
 });
 app.on("window-all-closed",()=>app.quit());
