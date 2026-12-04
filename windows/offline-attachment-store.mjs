@@ -8,6 +8,7 @@ export function attachmentStore(storage,owner,password){
   const record=await sealAttachment(owner,id,password,metadata,blob);
   await storage.setItem(key(id),record);
  },
+ async remove(id){await storage.removeItem(key(id));},
  async load(id){
   const record=await storage.getItem(key(id));
   return record==null?null:openAttachment(owner,id,password,record);
