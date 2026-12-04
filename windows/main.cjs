@@ -1,6 +1,8 @@
 const {app,BrowserWindow,protocol,net,session}=require("electron");
 const path=require("node:path");
-const {pathToFileURL}=require("node:url");
+const fs=require("node:fs/promises");
+const mime={".html":"text/html; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".js":"text/javascript; charset=utf-8",".jpg":"image/jpeg",".webmanifest":"application/manifest+json"};
+async function serve(file){try{return new Response(await fs.readFile(file),{headers:{"Content-Type":mime[path.extname(file)]||"application/octet-stream"}});}catch{return new Response("Not found",{status:404});}}
 protocol.registerSchemesAsPrivileged([{scheme:"kamenzagi-dev",privileges:{standard:true,secure:true,supportFetchAPI:true,codeCache:true}}]);
 app.whenReady().then(()=>{
  const preview=process.argv.includes("--business-preview");
@@ -12,10 +14,10 @@ app.whenReady().then(()=>{
   const name=u.pathname.slice(1);
   if(preview && u.hostname==="local" && request.method==="GET" && ["index.html","iskanje.js","obvestila.js","kamen.webmanifest","logo kam.jpg","vendor/qrcode.js","vendor/supabase.js"].includes(decodeURIComponent(name))) {
    const base=app.isPackaged?path.join(process.resourcesPath,"business-preview"):path.join(__dirname,"generated-business-preview");
-   return net.fetch(pathToFileURL(path.join(base,decodeURIComponent(name))).href);
+   return serve(path.join(base,decodeURIComponent(name)));
   }
   if(u.hostname!=="local"||request.method!=="GET"||!/^offline-[a-z-]+\.(mjs|html)$/.test(name)||name.endsWith(".test.mjs"))return new Response("Not found",{status:404});
-  return net.fetch(pathToFileURL(path.join(__dirname,name)).href);
+  return serve(path.join(__dirname,name));
  });
  if(preview)ses.clearStorageData({storages:["localstorage","serviceworkers","cachestorage"]}).then(()=>openWindow());else openWindow();
  function openWindow(){
