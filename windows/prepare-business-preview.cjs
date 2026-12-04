@@ -16,6 +16,9 @@ const policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-s
 if (!html.includes('<head>')) throw Error('Missing document head');
 html = html.replace('<head>', '<head>'+policy);
 html = html.replace('<body>', '<body><div style="position:fixed;bottom:0;right:0;z-index:2147483647;background:#8b2525;color:white;padding:8px;pointer-events:none">TEST – samo izmišljeni podatki</div>');
+const saveMarker = 'const save=()=>{try{localStorage.setItem(key,JSON.stringify(db));window.zagSyncSave?.()}catch(e){toast(\'Shranjevanje ni uspelo – izvozi varnostno kopijo.\')}};';
+if(html.split(saveMarker).length!==2)throw Error('Business save hook changed');
+html=html.replace(saveMarker, "const save=()=>{if(!window.zagPreviewSave){toast('Testna shramba ni odklenjena.');return;}window.zagPreviewSave(JSON.parse(JSON.stringify(db))).catch(()=>toast('Šifrirano shranjevanje ni uspelo.'));};");
 const sources = dependencies.map(([url,relative,name])=>{
  if (!html.includes(url)) throw new Error('Missing expected script: '+url);
  html = html.replace(url,'./vendor/'+name);
