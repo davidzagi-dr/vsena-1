@@ -6,7 +6,8 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win nsis"
+    "build": "electron-builder --win nsis",
+    "test": "node --test *.test.*"
   },
   "devDependencies": {
     "electron": "^39.0.0",

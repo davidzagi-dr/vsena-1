@@ -1,0 +1,27 @@
+# kamenZAGI – evidenca razvoja
+
+## 2026-12-04 – pregled razvojne veje
+
+- Pregledani sta bili veji `main` in `windows-development` repozitorija `davidzagi-dr/vsena-1`.
+- `windows-development` temelji na najnovejšem produkcijskem commitu `cc479eb` (globalni iskalnik) in ga vsebuje; razvojna veja je 16 commitov pred tem stanjem.
+- Pregledani so bili prototipi v mapi `windows/` in razvojne spremembe v `index.html`.
+- Dodan je ukaz `npm test`, da se pripravljeni testni sklopi lahko ponovijo enotno.
+- Izvedba: `node --test windows/*.test.*` – uspešno, 3 datoteke, 15 trditev skupaj.
+
+### Trenutne omejitve in tveganja
+
+- Šifrirana IndexedDB shramba in seja sta prototip. Nista še vključeni v celoten potek urejanja poslovnih podatkov.
+- Obstoječa aplikacija še vedno zapisuje glavno poslovno vsebino, metapodatke in konfliktne kopije v `localStorage` v nešifrirani obliki. Opt-in šifrirani odsev tega ne nadomesti.
+- Fotografije v obstoječi IndexedDB shrambi niso šifrirane in še niso vključene v trajno offline vrsto.
+- `windows/main.cjs` trenutno nalaga produkcijski spletni naslov, zato Electron brez omrežja ne zažene aplikacije. Namestitveni program še ni pripravljen.
+- Testi preverijo kodiranje šifriranega posnetka, osnovno serijsko shranjevanje in izolirano funkcijo združevanja. Ne preverijo dejanskega dela aplikacije, IndexedDB v brskalniku, obnove po izklopu naprave ali sinhronizacije z Supabase.
+- Supabase projekt je aktiven. Varnostni pregled poroča o javno izvršljivi funkciji `rls_auto_enable()`, opozorilih pri več `SECURITY DEFINER` funkcijah, izklopljeni zaščiti pred razkritimi gesli in optimizaciji ene RLS politike. Teh nastavitev nisem spreminjal, ker zahtevajo namenski pregled pooblastil in vpliva na prijavo.
+- Noben poslovni zapis ali varnostna kopija ni bil odprt, spremenjen ali izbrisan. Produkcijska veja in aplikacija nista bili spremenjeni.
+
+### Naslednje naloge
+
+1. Zamenjati `localStorage` kot glavni vir poslovnih podatkov s šifrirano in uporabniško ločeno lokalno shrambo, z varnim uvozom trenutnih podatkov.
+2. Vključiti trajno vrsto sprememb in priponk ter sinhronizacijo, vezano na obstoječi CAS/revision protokol.
+3. Pripraviti lokalno kopijo spletne aplikacije in jo povezati z Electron ovojnico; šele nato izdelati Windows paket.
+4. Preveriti Gmail/OAuth in Drive varnostne kopije z dejanskimi postopki brez poseganja v poslovne zapise.
+5. Nadaljevati z Android in iOS ovojnicama ter testiranjem na napravah.
