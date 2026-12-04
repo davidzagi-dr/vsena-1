@@ -517,6 +517,26 @@ export async function backup(
     return file.id as string;
   }
 
+  // Protect the previous bytes before PATCH replaces the head of a binary file.
+  async function pinPreviousRevision(fileId: string) {
+    const fileUrl = api + "/files/" + encodeURIComponent(fileId);
+    const head = await (await drive(fileUrl + "?fields=headRevisionId")).json();
+    if (!head.headRevisionId) throw new BackupError("Prejšnje različice datoteke ni mogoče določiti.");
+    const revisionUrl = fileUrl + "/revisions/" + encodeURIComponent(head.headRevisionId);
+    const revision = await (await drive(revisionUrl + "?fields=keepForever")).json();
+    const key = { drive_id: fileId, revision_id: head.headRevisionId };
+    const previous = checked(await db.from("zagorc_drive_pins").select("revision_id")
+      .match(key).maybeSingle(), "existing pin");
+    // A pin set by the owner belongs to them.
+    if (revision.keepForever && !previous) return;
+    checked(await db.from("zagorc_drive_pins").upsert({
+      ...key, retain_until: new Date(Date.now() + thirtyDays).toISOString(),
+    }), "revision retention");
+    if (!revision.keepForever) {
+      await fileMetadata(revisionUrl, { keepForever: true }, "PATCH");
+    }
+  }
+
   async function saveObject(
     key: string,
     name: string,
@@ -538,11 +558,13 @@ export async function backup(
       : body instanceof Uint8Array
       ? body
       : new Uint8Array(await new Response(body).arrayBuffer());
+    if (bytes.length !== size) throw new BackupError("Velikost prenesene datoteke se ne ujema z izvirnikom.");
     const contentHash = await digestBytes(bytes);
     const targetExists = existing ? await driveFileExists(existing.drive_id) : false;
     if (existing?.content_hash === contentHash && targetExists) {
       return { key, driveId: existing.drive_id };
     }
+    if (targetExists && existing) await pinPreviousRevision(existing.drive_id);
     const driveId = await upload(
       name,
       type,
@@ -765,9 +787,9 @@ export async function backup(
     }
   }
   checked(
-    await db.rpc("zagorc_drive_commit", {
+    await db.rpc("zagorc_drive_checkpoint", {
       p_run: runId,
-      p_drive_id: null,
+      p_revision: snapshot.revision,
       p_fingerprint: fingerprint,
       p_keys: rebuilt ? [...keys] : (current?.object_keys as string[] || []),
     }),
