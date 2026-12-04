@@ -15,11 +15,14 @@ create table public.zagorc_drive_pins (
 alter table public.zagorc_drive_pins enable row level security;
 revoke all on public.zagorc_drive_pins from public,anon,authenticated;
 grant select,insert,update,delete on public.zagorc_drive_pins to service_role;
+grant usage on schema zagorc_recovery to service_role;
+grant select,insert,update,delete on zagorc_recovery.records to service_role;
 create function public.zagorc_drive_checkpoint(p_run uuid,p_revision bigint,p_fingerprint text,p_keys text[])
-returns void language plpgsql security definer set search_path='' as $$
+returns void language plpgsql security invoker set search_path='' as $$
 declare src jsonb; stamp timestamptz := clock_timestamp(); incoming jsonb;
 begin
- select data into strict src from public.business_data where id='zagorc' and revision=p_revision for share;
+ select snap->'data' into strict src from (select public.zagorc_drive_snapshot() snap) s
+ where (snap->>'revision')::bigint=p_revision;
  perform public.zagorc_drive_commit(p_run,null,p_fingerprint,p_keys);
  select coalesce(jsonb_agg(to_jsonb(x)),'[]') into incoming from (
  select section as kind,item->>'id' as id,item as payload from
