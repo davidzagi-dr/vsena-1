@@ -19,7 +19,7 @@ html = html.replace('<body>', '<body><div style="position:fixed;bottom:0;right:0
 const saveMarker = 'const save=()=>{try{localStorage.setItem(key,JSON.stringify(db));window.zagSyncSave?.()}catch(e){toast(\'Shranjevanje ni uspelo – izvozi varnostno kopijo.\')}};';
 if(html.split(saveMarker).length!==2)throw Error('Business save hook changed');
 html=html.replace(saveMarker, "const save=()=>{if(!window.zagPreviewSave){toast('Testna shramba ni odklenjena.');return;}window.zagPreviewSave(JSON.parse(JSON.stringify(db))).catch(()=>toast('Šifrirano shranjevanje ni uspelo.'));};");
-html=html.replace('</html>', `<script type="module">
+html=html.replace(/<\/body><\/html>\s*$/, `<script type="module">
 import {createOfflineSession} from "./offline-session.mjs";
 import {openBusinessAdapter} from "./offline-business-adapter.mjs";
 import {openBusinessPhotos} from "./offline-business-photos.mjs";
@@ -42,7 +42,7 @@ gate.querySelector('form').onsubmit=async e=>{
  catch(error){if(session)await session.close().catch(()=>{});gate.querySelector('[role=status]').textContent='Odklepanje ni uspelo.';}
  finally{input.value='';button.disabled=false;}
 };
-</script></html>`);
+</script></body></html>`);
 for(const [marker,guard] of [
  ["async function attachmentList(projectId){","return window.zagPreviewPhotoList?window.zagPreviewPhotoList(projectId):[];"],
  ["async function getProjectAttachment(fileId){","return window.zagPreviewPhotoLoad?window.zagPreviewPhotoLoad(fileId):null;"],
