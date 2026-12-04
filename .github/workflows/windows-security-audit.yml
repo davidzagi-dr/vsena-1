@@ -1,0 +1,30 @@
+name: Windows dependency security audit
+on:
+  push:
+    branches: [windows-development]
+    paths: ['windows/package.json', 'windows/package-lock.json', '.github/workflows/windows-security-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts
+      - name: Detailed dependency audit
+        shell: pwsh
+        run: |
+          npm audit --json | Out-File -Encoding utf8 audit.json
+          npm audit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-dependency-audit
+          path: windows/audit.json
