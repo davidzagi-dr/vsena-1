@@ -6,12 +6,15 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win nsis",
-    "test": "node --test *.test.*"
+    "build": "npm run prepare:preview && electron-builder --win nsis",
+    "test": "node --test *.test.*",
+    "prepare:preview": "node prepare-business-preview.cjs"
   },
   "devDependencies": {
     "electron": "^39.0.0",
-    "electron-builder": "^26.0.0"
+    "electron-builder": "^26.0.0",
+    "qrcode-generator": "1.4.4",
+    "@supabase/supabase-js": "2.49.4"
   },
   "build": {
     "appId": "si.zagorc.kamenzagi.dev",
@@ -32,17 +35,8 @@
     ],
     "extraResources": [
       {
-        "from": "..",
-        "to": "business-preview",
-        "filter": [
-          "index.html",
-          "iskanje.js",
-          "obvestila.js",
-          "kamen.webmanifest",
-          "logo kam.jpg",
-          "windows/offline-*.mjs",
-          "!**/*.test.mjs"
-        ]
+        "from": "generated-business-preview",
+        "to": "business-preview"
       }
     ]
   }
