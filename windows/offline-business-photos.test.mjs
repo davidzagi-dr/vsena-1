@@ -4,8 +4,8 @@ import {openBusinessPhotos} from './offline-business-photos.mjs';
 import {attachmentStore} from './offline-attachment-store.mjs';
 function fixture(){
  const records=new Map();let fail=false;
- const storage={setItem:async(k,v)=>{if(fail)throw Error('disk');records.set(k,structuredClone(v));},getItem:async k=>records.get(k)};
- return {records,fail:v=>{fail=v;},session:()=>({configureAttachments(options){assert.equal(options.canUpload(),false);assert.equal(options.isOnline(),false);const store=attachmentStore(storage,'test-owner','test-password-123');return {enqueue:(m,b)=>store.save(m.id,m,b),load:id=>store.load(id)};}})};
+ const storage={setItem:async(k,v)=>{if(fail)throw Error('disk');records.set(k,structuredClone(v));},removeItem:async k=>{if(fail)throw Error('disk');records.delete(k);},getItem:async k=>records.get(k)};
+ return {records,fail:v=>{fail=v;},session:()=>({configureAttachments(options){assert.equal(options.canUpload(),false);assert.equal(options.isOnline(),false);const store=attachmentStore(storage,'test-owner','test-password-123');return {enqueue:(m,b)=>store.save(m.id,m,b),remove:id=>store.remove(id),load:id=>store.load(id)};}})};
 }
 test('photo bytes and project metadata survive reopening encrypted store',async()=>{
  const f=fixture(),a=openBusinessPhotos(f.session()),blob=new Blob(['synthetic-photo'],{type:'image/png'});
@@ -20,3 +20,6 @@ test('failed photo write blocks flush until successful retry',async()=>{
  f.fail(false);await a.save('p',blob,'same-id');await a.flush();assert.equal(f.records.size,1);
 });
 test('invalid file is rejected',()=>{const a=openBusinessPhotos(fixture().session());assert.throws(()=>a.save('p',new Blob(['x'],{type:'text/plain'})),/Neveljavna/);});
+
+test('deleted encrypted photo is absent after reopening',async()=>{const f=fixture(),a=openBusinessPhotos(f.session());await a.save('p',new Blob(['x'],{type:'image/png'}),'photo');await a.remove('photo');await a.flush();assert.equal(f.records.size,0);assert.equal(await openBusinessPhotos(f.session()).load('photo'),null);});
+test('failed deletion can be retried',async()=>{const f=fixture(),a=openBusinessPhotos(f.session());await a.save('p',new Blob(['x'],{type:'image/png'}),'photo');f.fail(true);await assert.rejects(a.remove('photo'),/disk/);await assert.rejects(a.flush());f.fail(false);await a.remove('photo');await a.flush();assert.equal(f.records.size,0);});
