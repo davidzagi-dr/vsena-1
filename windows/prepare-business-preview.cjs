@@ -12,6 +12,10 @@ const marker = 'const localPreview=false;';
 if (html.split(marker).length !== 2) throw new Error('Expected exactly one local preview flag');
 html = html.replace(marker, 'const localPreview=true;');
 html = html.replace('<title>', '<title>TEST – ');
+const policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'\">";
+if (!html.includes('<head>')) throw Error('Missing document head');
+html = html.replace('<head>', '<head>'+policy);
+html = html.replace('<body>', '<body><div style="position:fixed;bottom:0;right:0;z-index:2147483647;background:#8b2525;color:white;padding:8px;pointer-events:none">TEST – samo izmišljeni podatki</div>');
 const sources = dependencies.map(([url,relative,name])=>{
  if (!html.includes(url)) throw new Error('Missing expected script: '+url);
  html = html.replace(url,'./vendor/'+name);
