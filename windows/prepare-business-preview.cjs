@@ -22,6 +22,7 @@ html=html.replace(saveMarker, "const save=()=>{if(!window.zagPreviewSave){toast(
 html=html.replace('</html>', `<script type="module">
 import {createOfflineSession} from "./offline-session.mjs";
 import {openBusinessAdapter} from "./offline-business-adapter.mjs";
+import {openBusinessPhotos} from "./offline-business-photos.mjs";
 const gate=document.createElement('dialog');
 gate.innerHTML='<form><h2>Odkleni testno shrambo</h2><p>Uporabi izmišljeno geslo, ne poslovnega.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
 document.body.append(gate);
@@ -30,12 +31,19 @@ gate.showModal();
 gate.querySelector('form').onsubmit=async e=>{
  e.preventDefault();const input=gate.querySelector('input'),button=gate.querySelector('button');if(button.disabled)return;button.disabled=true;
  let session;
- try{session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();window.zagPreviewSave=next=>adapter.save(next);window.zagPreviewFlush=()=>adapter.flush();gate.close();}
+ try{session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();window.zagPreviewSave=next=>adapter.save(next);const photos=openBusinessPhotos(session);
+ window.zagPreviewPhotoSave=async(projectId,files)=>{try{for(const file of Array.from(files||[])){const metadata=await photos.save(projectId,file);db.previewPhotos??=[];db.previewPhotos.push(metadata);await adapter.save(db);}await refreshProjectAttachments();toast('Fotografije šifrirano shranjene.');}catch(error){alert('Shranjevanje fotografij ni uspelo.');}};
+ window.zagPreviewPhotoList=async projectId=>Promise.all((db.previewPhotos||[]).filter(f=>f.projectId===projectId).map(async f=>({...f,blob:(await photos.load(f.id)).blob})));
+ window.zagPreviewPhotoLoad=async id=>{const f=(db.previewPhotos||[]).find(f=>f.id===id);return f?{...f,blob:(await photos.load(id)).blob}:null;};
+ window.zagPreviewFlush=async()=>{await photos.flush();await adapter.flush();};gate.close();}
  catch(error){if(session)await session.close().catch(()=>{});gate.querySelector('[role=status]').textContent='Odklepanje ni uspelo.';}
  finally{input.value='';button.disabled=false;}
 };
 </script></html>`);
 for(const [marker,guard] of [
+ ["async function attachmentList(projectId){","return window.zagPreviewPhotoList?window.zagPreviewPhotoList(projectId):[];"],
+ ["async function getProjectAttachment(fileId){","return window.zagPreviewPhotoLoad?window.zagPreviewPhotoLoad(fileId):null;"],
+ ["async function removeProjectAttachment(fileId){","toast('Brisanje testnih fotografij še ni omogočeno.');return;"],
  ["async function uploadProjectAttachments(projectId,files){","if(!window.zagPreviewPhotoSave){toast('Testna shramba fotografij ni pripravljena.');return;}return window.zagPreviewPhotoSave(projectId,files);"],
  ["async function migrateProjectAttachments(projectId){","toast('Prenos v oblak je v testni različici izključen.');return;"]
 ]){
