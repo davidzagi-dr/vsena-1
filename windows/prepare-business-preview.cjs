@@ -30,7 +30,7 @@ gate.showModal();
 gate.querySelector('form').onsubmit=async e=>{
  e.preventDefault();const input=gate.querySelector('input'),button=gate.querySelector('button');if(button.disabled)return;button.disabled=true;
  let session;
- try{session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();window.zagPreviewSave=next=>adapter.save(next);gate.close();}
+ try{session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();window.zagPreviewSave=next=>adapter.save(next);window.zagPreviewFlush=()=>adapter.flush();gate.close();}
  catch(error){if(session)await session.close().catch(()=>{});gate.querySelector('[role=status]').textContent='Odklepanje ni uspelo.';}
  finally{input.value='';button.disabled=false;}
 };
