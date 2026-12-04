@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "kamenZAGI",
+  "short_name": "kamenZAGI",
+  "lang": "sl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#121b29",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "./kamenZAGI.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
