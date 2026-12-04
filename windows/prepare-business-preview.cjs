@@ -19,6 +19,22 @@ html = html.replace('<body>', '<body><div style="position:fixed;bottom:0;right:0
 const saveMarker = 'const save=()=>{try{localStorage.setItem(key,JSON.stringify(db));window.zagSyncSave?.()}catch(e){toast(\'Shranjevanje ni uspelo – izvozi varnostno kopijo.\')}};';
 if(html.split(saveMarker).length!==2)throw Error('Business save hook changed');
 html=html.replace(saveMarker, "const save=()=>{if(!window.zagPreviewSave){toast('Testna shramba ni odklenjena.');return;}window.zagPreviewSave(JSON.parse(JSON.stringify(db))).catch(()=>toast('Šifrirano shranjevanje ni uspelo.'));};");
+html=html.replace('</html>', `<script type="module">
+import {createOfflineSession} from "./offline-session.mjs";
+import {openBusinessAdapter} from "./offline-business-adapter.mjs";
+const gate=document.createElement('dialog');
+gate.innerHTML='<form><h2>Odkleni testno shrambo</h2><p>Uporabi izmišljeno geslo, ne poslovnega.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
+document.body.append(gate);
+gate.addEventListener('cancel',e=>e.preventDefault());
+gate.showModal();
+gate.querySelector('form').onsubmit=async e=>{
+ e.preventDefault();const input=gate.querySelector('input'),button=gate.querySelector('button');if(button.disabled)return;button.disabled=true;
+ let session;
+ try{session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();window.zagPreviewSave=next=>adapter.save(next);gate.close();}
+ catch(error){if(session)await session.close().catch(()=>{});gate.querySelector('[role=status]').textContent='Odklepanje ni uspelo.';}
+ finally{input.value='';button.disabled=false;}
+};
+</script></html>`);
 const sources = dependencies.map(([url,relative,name])=>{
  if (!html.includes(url)) throw new Error('Missing expected script: '+url);
  html = html.replace(url,'./vendor/'+name);
