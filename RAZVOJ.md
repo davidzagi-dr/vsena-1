@@ -7,6 +7,7 @@
 - Pregledani so bili prototipi v mapi `windows/` in razvojne spremembe v `index.html`.
 - Dodan je ukaz `npm test`, da se pripravljeni testni sklopi lahko ponovijo enotno.
 - Izvedba: `npm test` – uspešno, 3 datoteke, 15 trditev skupaj.
+- Dodan je GitHub Actions preizkus za spremembe v razvojni veji; prvi zagon (#1) je uspešno prestal vse teste.
 - Poskus `npm run build` – neuspešen, ker v okolju ni nameščen `electron-builder`; namestitvenega programa še ni mogoče izdelati.
 
 ### Trenutne omejitve in tveganja
