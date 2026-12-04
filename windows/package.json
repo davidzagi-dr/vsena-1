@@ -8,7 +8,8 @@
     "start": "electron .",
     "build": "npm run prepare:preview && electron-builder --win nsis",
     "test": "node --test *.test.*",
-    "prepare:preview": "node prepare-business-preview.cjs"
+    "prepare:preview": "node prepare-business-preview.cjs",
+    "start:preview": "npm run prepare:preview && electron . --business-preview"
   },
   "devDependencies": {
     "electron": "^39.0.0",
