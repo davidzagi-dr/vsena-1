@@ -12,10 +12,10 @@
     "start:preview": "npm run prepare:preview && electron . --business-preview"
   },
   "devDependencies": {
-    "electron": "^39.0.0",
+    "electron": "45.6.1",
     "electron-builder": "^26.0.0",
     "qrcode-generator": "1.4.4",
-    "@supabase/supabase-js": "2.49.4"
+    "@supabase/supabase-js": "2.120.0"
   },
   "build": {
     "appId": "si.zagorc.kamenzagi.dev",
