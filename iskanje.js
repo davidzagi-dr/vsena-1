@@ -1,11 +1,11 @@
 // The index contains shared business records from the signed-in app.
 function kamenSearchRows(data, files, rawQuery) {
   const clean = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"");
-  const needle=clean(rawQuery), found=[];
+  const needle=clean(rawQuery), terms=String(rawQuery).trim().split(/\s+/).map(clean).filter(Boolean), found=[];
   if(!needle) return found;
   const clients=new Map((data.clients||[]).map(c=>[c.id,c]));
   function add(section,id,title,detail,fields) {
-    if(fields.some(v=>clean(v).includes(needle))) found.push({section,id,title,detail});
+    const values=fields.map(clean); if(values.some(v=>v.includes(needle))||terms.every(t=>values.some(v=>v.includes(t)))) found.push({section,id,title,detail});
   }
   for(const c of clients.values()){
     add("Stranke",c.id,c.name,c.address,[c.name,c.address,c.email,c.phone,c.tax]);
@@ -15,18 +15,18 @@ function kamenSearchRows(data, files, rawQuery) {
     projects.set(p.id,p);
     const c=clients.get(p.client)||{};
     add(p.status==="Zaključeno"?"Zaključeni projekti":"Aktivni projekti",p.id,p.name,p.objectLocation,
-      [p.name,p.notes,p.description,p.number,p.id,p.objectLocation,p.address,c.name,c.phone,c.email]);
+      [p.name,p.notes,p.description,p.number,p.id,p.objectLocation,p.address,p.status,c.name,c.address,c.phone,c.email]);
   }
   for(const [type,section] of [["offers","Ponudbe"],["invoices","Računi"]]){
     for(const d of data[type]||[]){
       const c=clients.get(d.client)||{}, name=d.offerClientName||c.name||"";
       add(section,d.id,d.number||"Osnutek",name,[d.number,d.desc,d.offerClientAddress,d.offerClientPhone,d.offerClientEmail,
-        name,c.address,c.phone,c.email,...(d.items||[]).map(row=>row.desc)]);
+        name,c.address,c.phone,c.email,d.status,d.date,d.due,...(d.items||[]).map(row=>row.desc)]);
     }
   }
   for(const file of files){
     const p=projects.get(file.projectId);
-    if(p) add("Projektne priponke",p.id,file.name,p.name,[file.name]);
+    if(p) add("Projektne priponke",p.id,file.name,p.name,[file.name,p.name]);
   }
   return found;
 }
@@ -63,8 +63,8 @@ function kamenSearchRows(data, files, rawQuery) {
         for(const name of names)next.push({projectId:p.id,name});
       }
       if(token!==generation)return;
-      files=next;error=incomplete;loadedAt=Date.now();if(input.value)renderResults();
-    })().finally(()=>{if(token===generation)pending=null;});
+      files=next;error=incomplete;loadedAt=Date.now();
+    })().finally(()=>{if(token===generation){pending=null;if(input.value)renderResults();}});
   }
   function close(){input.value="";results.hidden=true;results.replaceChildren();}
   function renderResults(){
@@ -84,11 +84,12 @@ function kamenSearchRows(data, files, rawQuery) {
         };results.append(b);
       }
     }
-    if(!rows.length)results.append("Ni zadetkov.");
+    if(!rows.length)results.append(pending?"Iskanje priponk …":"Ni zadetkov.");
+    else if(pending)results.append(" Iskanje priponk …");
     if(error)results.append(" Seznam priponk je delno dostopen.");
   }
-  input.addEventListener("input",()=>{renderResults();if(input.value.trim())void loadFiles();});
-  box.addEventListener("keydown",e=>{if(e.key==="Escape"){close();input.focus();}else if(e.key==="ArrowDown"&&e.target===input){e.preventDefault();results.querySelector("button")?.focus();}});
+  input.addEventListener("input",()=>{if(input.value.trim())void loadFiles();renderResults();});
+  box.addEventListener("keydown",e=>{if(e.key==="Escape"){close();input.focus();}else if(e.key==="ArrowDown"||e.key==="ArrowUp"){const buttons=[...results.querySelectorAll("button")];if(!buttons.length)return;e.preventDefault();const i=buttons.indexOf(document.activeElement);const next=e.key==="ArrowDown"?i+1:i<0?buttons.length-1:i-1;if(next<0)input.focus();else buttons[Math.min(next,buttons.length-1)]?.focus();}else if(e.key==="Enter"&&e.target===input){const first=results.querySelector("button");if(first){e.preventDefault();first.click();}}});
   document.addEventListener("pointerdown",e=>{if(!box.contains(e.target))close();});
   window.clearKamenSearch=()=>{generation++;pending=null;loadedAt=0;files=[];error=false;close();};
 })();
