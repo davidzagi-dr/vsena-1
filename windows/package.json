@@ -40,5 +40,8 @@
         "to": "business-preview"
       }
     ]
+  },
+  "overrides": {
+    "tar": "^8.0.2"
   }
 }
