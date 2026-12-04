@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="sl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>kamenZAGI – lokalni preizkus</title>
+<style>body{font:16px system-ui;max-width:620px;margin:32px auto;padding:16px;color:#121b29}label,input,textarea,button{display:block;margin:12px 0}input,textarea{width:95%;padding:10px}button{padding:10px}textarea{height:120px}small{color:#555}</style>
+<h1>kamenZAGI – lokalni preizkus</h1><p>Samo izmišljeni testni podatki. Ne uporabljaj poslovnih podatkov ali pravega gesla.</p>
+<form id="unlock"><label>Testno lokalno geslo<input id="password" type="password" minlength="12" required autocomplete="off"></label><button>Odkleni testno shrambo</button></form>
+<section id="editor" hidden><label>Testni projekt<textarea id="project"></textarea></label><button id="save">Shrani lokalno</button><button id="lock">Zakleni</button></section><p id="status" role="status"></p>
+<script type="module">
+import {createOfflineSession} from "./offline-session.mjs";
+const $=id=>document.getElementById(id);
+let session=null,snapshot=null,busy=false;
+$("unlock").onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;let candidate;try{candidate=await createOfflineSession("demo-only",$("password").value);snapshot=await candidate.restore();if(!snapshot){snapshot={revision:0,baseline:{projects:[]},data:{projects:[]}};await candidate.persist(snapshot.data,snapshot.baseline,snapshot.revision);}session=candidate;candidate=null;$("project").value=snapshot.data.projects[0]?.name||"";$("editor").hidden=false;$("unlock").hidden=true;$("status").textContent="Testna shramba odklenjena.";}catch(err){$("status").textContent="Odklepanje ni uspelo.";}finally{if(candidate)await candidate.close().catch(()=>{});$("password").value="";busy=false;}};
+$("save").onclick=async()=>{if(!session||busy)return;busy=true;try{const next={projects:[{id:"demo",name:$("project").value}]};await session.persist(next,snapshot.baseline,snapshot.revision);snapshot.data=next;$("status").textContent="Lokalno shranjeno.";}catch(e){$("status").textContent="Shranjevanje ni uspelo.";}finally{busy=false;}};
+$("lock").onclick=async()=>{if(!session||busy)return;busy=true;try{await session.close();}catch(e){$("status").textContent="Napaka pri zaključku shranjevanja.";}finally{session=null;snapshot=null;$("project").value="";$("editor").hidden=true;$("unlock").hidden=false;busy=false;}};
+</script></html>
