@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [windows-development]
-    paths: ['windows/package.json', 'windows/main.cjs', '.github/workflows/windows-development-installer.yml']
+    paths: ['windows/**', 'index.html', 'iskanje.js', 'obvestila.js', 'kamen.webmanifest', 'logo kam.jpg', '.github/workflows/windows-development-installer.yml']
 permissions:
   contents: read
 jobs:
