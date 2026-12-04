@@ -33,6 +33,7 @@ gate.querySelector('form').onsubmit=async e=>{
  let session;
  try{session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();window.zagPreviewSave=next=>adapter.save(next);const photos=openBusinessPhotos(session);
  window.zagPreviewPhotoSave=async(projectId,files)=>{try{for(const file of Array.from(files||[])){const metadata=await photos.save(projectId,file);db.previewPhotos??=[];db.previewPhotos.push(metadata);await adapter.save(db);}await refreshProjectAttachments();toast('Fotografije šifrirano shranjene.');}catch(error){alert('Shranjevanje fotografij ni uspelo.');}};
+ window.zagPreviewPhotoRemove=async id=>{if(!confirm('Trajno izbrišem testno fotografijo?'))return;try{await photos.remove(id);db.previewPhotos=(db.previewPhotos||[]).filter(f=>f.id!==id);await adapter.save(db);await refreshProjectAttachments();toast('Fotografija izbrisana.');}catch(error){alert('Brisanje ni dokončano. Poskusi ponovno.');}};
  window.zagPreviewPhotoList=async projectId=>Promise.all((db.previewPhotos||[]).filter(f=>f.projectId===projectId).map(async f=>({...f,blob:(await photos.load(f.id)).blob})));
  window.zagPreviewPhotoLoad=async id=>{const f=(db.previewPhotos||[]).find(f=>f.id===id);return f?{...f,blob:(await photos.load(id)).blob}:null;};
  window.zagPreviewFlush=async()=>{await photos.flush();await adapter.flush();};gate.close();}
@@ -43,7 +44,7 @@ gate.querySelector('form').onsubmit=async e=>{
 for(const [marker,guard] of [
  ["async function attachmentList(projectId){","return window.zagPreviewPhotoList?window.zagPreviewPhotoList(projectId):[];"],
  ["async function getProjectAttachment(fileId){","return window.zagPreviewPhotoLoad?window.zagPreviewPhotoLoad(fileId):null;"],
- ["async function removeProjectAttachment(fileId){","toast('Brisanje testnih fotografij še ni omogočeno.');return;"],
+ ["async function removeProjectAttachment(fileId){","if(window.zagPreviewPhotoRemove)return window.zagPreviewPhotoRemove(fileId);return;"],
  ["async function uploadProjectAttachments(projectId,files){","if(!window.zagPreviewPhotoSave){toast('Testna shramba fotografij ni pripravljena.');return;}return window.zagPreviewPhotoSave(projectId,files);"],
  ["async function migrateProjectAttachments(projectId){","toast('Prenos v oblak je v testni različici izključen.');return;"]
 ]){
