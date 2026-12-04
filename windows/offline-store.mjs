@@ -1,16 +1,33 @@
 import {seal,open} from "./offline-vault.mjs";
-// Adapter for an atomic durable store. The caller must await save before acknowledging edits.
+// Development-only adapter for an atomic durable store.
+// Never acknowledge a write until setItem's durable transaction completes.
 export function offlineStore(storage,owner,password){
- if(!owner||!storage||typeof storage.getItem!=="function"||typeof storage.setItem!=="function")throw Error("Neveljavna shramba.");
+ if(typeof owner!=="string"||!owner||!storage||typeof storage.getItem!=="function"||typeof storage.setItem!=="function")throw Error("Neveljavna shramba.");
  const key="kamenzagi:offline:v1:"+encodeURIComponent(owner);
- let queue=Promise.resolve();
+ let queue=Promise.resolve(),lastError=null;
  return {
   save(snapshot){
+   // Capture at invocation time, not when the queued write eventually starts.
    const captured=JSON.parse(JSON.stringify(snapshot));
-   const task=queue.then(async()=>{const record=await seal(owner,password,captured);await storage.setItem(key,JSON.stringify(record));});
-   queue=task.catch(()=>{});return task;
+   const task=queue.then(async()=>{
+    try{
+     const record=await seal(owner,password,captured);
+     await storage.setItem(key,JSON.stringify(record));
+     lastError=null;
+    }catch(error){lastError=error;throw error;}
+   });
+   // Continue accepting later writes, but never silently report a failed flush.
+   queue=task.catch(()=>{});
+   return task;
   },
-  async load(){await queue;const raw=await storage.getItem(key);return raw===null||raw===undefined?null:open(owner,password,JSON.parse(raw));},
-  async flush(){await queue;}
+  async flush(){
+   await queue;
+   if(lastError)throw lastError;
+  },
+  async load(){
+   await this.flush();
+   const raw=await storage.getItem(key);
+   return raw===null||raw===undefined?null:open(owner,password,JSON.parse(raw));
+  }
  };
 }
