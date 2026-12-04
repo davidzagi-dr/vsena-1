@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {seal,open} from "./offline-vault.mjs";
+const snapshot={revision:12,data:{projects:[{id:"a"}]},baseline:{projects:[]}};
+const pass="test-password-1234";
+const record=await seal("user-a",pass,snapshot);
+assert.deepEqual(await open("user-a",pass,record),snapshot);
+await assert.rejects(open("user-b",pass,record));
+await assert.rejects(open("user-a","wrong-password-123",record));
+const changed={...record,ciphertext:(record.ciphertext[0]==="A"?"B":"A")+record.ciphertext.slice(1)};
+await assert.rejects(open("user-a",pass,changed));
+assert.notEqual((await seal("user-a",pass,snapshot)).ciphertext,record.ciphertext);
+console.log("5 vault tests passed");
