@@ -29,6 +29,21 @@
       "offline-*.mjs",
       "offline-demo.html",
       "!*.test.mjs"
+    ],
+    "extraResources": [
+      {
+        "from": "..",
+        "to": "business-preview",
+        "filter": [
+          "index.html",
+          "iskanje.js",
+          "obvestila.js",
+          "kamen.webmanifest",
+          "logo kam.jpg",
+          "windows/offline-*.mjs",
+          "!**/*.test.mjs"
+        ]
+      }
     ]
   }
 }
