@@ -15,6 +15,7 @@ export function attachmentPipeline({storage,owner,password,pending,send,canUploa
    await pending.add(metadata.id);
    await store.save(metadata.id,metadata,blob);
   });},
+  remove:id=>serial(async()=>{await pending.remove(id);await store.remove(id);}),
   load:id=>store.load(id),
   drain(){return serial(async()=>drainUploads({ids:await pending.list(),store,upload,isOnline,acknowledge:id=>pending.remove(id)}));}
  };
