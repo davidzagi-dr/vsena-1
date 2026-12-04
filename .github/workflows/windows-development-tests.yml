@@ -1,0 +1,32 @@
+name: Windows development tests
+
+on:
+  push:
+    branches:
+      - windows-development
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows-development-tests.yml"
+  pull_request:
+    branches:
+      - windows-development
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows-development-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  offline-prototype-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run prepared tests
+        working-directory: windows
+        run: npm test
