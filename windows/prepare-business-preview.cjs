@@ -35,6 +35,13 @@ gate.querySelector('form').onsubmit=async e=>{
  finally{input.value='';button.disabled=false;}
 };
 </script></html>`);
+for(const [marker,guard] of [
+ ["async function uploadProjectAttachments(projectId,files){","if(!window.zagPreviewPhotoSave){toast('Testna shramba fotografij ni pripravljena.');return;}return window.zagPreviewPhotoSave(projectId,files);"],
+ ["async function migrateProjectAttachments(projectId){","toast('Prenos v oblak je v testni različici izključen.');return;"]
+]){
+ if(!html.includes(marker)){if(marker.includes('migrate'))continue;throw Error('Missing photo hook');}
+ html=html.replace(marker,marker+guard);
+}
 const sources = dependencies.map(([url,relative,name])=>{
  if (!html.includes(url)) throw new Error('Missing expected script: '+url);
  html = html.replace(url,'./vendor/'+name);
