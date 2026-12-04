@@ -9,6 +9,7 @@ export function openBusinessPhotos(session){
    const task=tail.then(async()=>{try{await attachments.enqueue(metadata,file);failures.delete(id);return metadata;}catch(error){failures.set(id,error);throw error;}});
    tail=task.catch(()=>{});return task;
   },
+  remove:id=>{const task=tail.then(async()=>{try{await attachments.remove(id);failures.delete(id);}catch(error){failures.set(id,error);throw error;}});tail=task.catch(()=>{});return task;},
   load:id=>attachments.load(id),
   async flush(){await tail;if(failures.size)throw new AggregateError([...failures.values()],'Fotografije niso shranjene.');}
  };
