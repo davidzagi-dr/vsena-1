@@ -8,6 +8,10 @@ const dependencies = [
  ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2','@supabase/supabase-js/dist/umd/supabase.js','supabase.js']
 ];
 let html = fs.readFileSync(path.join(root,'index.html'),'utf8');
+const marker = 'const localPreview=false;';
+if (html.split(marker).length !== 2) throw new Error('Expected exactly one local preview flag');
+html = html.replace(marker, 'const localPreview=true;');
+html = html.replace('<title>', '<title>TEST – ');
 const sources = dependencies.map(([url,relative,name])=>{
  if (!html.includes(url)) throw new Error('Missing expected script: '+url);
  html = html.replace(url,'./vendor/'+name);
