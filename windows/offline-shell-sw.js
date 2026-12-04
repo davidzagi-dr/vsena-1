@@ -1,6 +1,6 @@
 // Development-only service worker, scoped to /windows/ by default.
-const CACHE="kamenzagi-offline-demo-v2";
-const ASSETS=["./offline-demo.html","./offline-session.mjs","./offline-lock.mjs","./offline-store.mjs","./offline-vault.mjs","./offline-indexeddb.mjs"];
+const CACHE="kamenzagi-offline-demo-v3";
+const ASSETS=["./offline-demo.html","./offline-session.mjs","./offline-lock.mjs","./offline-store.mjs","./offline-vault.mjs","./offline-indexeddb.mjs","./offline-pending-index.mjs","./offline-attachment-pipeline.mjs","./offline-attachment-store.mjs","./offline-attachment.mjs","./offline-upload-queue.mjs","./offline-upload-transport.mjs"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS))));
 self.addEventListener("activate",event=>event.waitUntil(self.clients.claim()));
 self.addEventListener("fetch",event=>{
