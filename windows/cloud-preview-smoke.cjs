@@ -44,5 +44,14 @@ const assert=require('node:assert/strict');
   app=null;
   console.log('Close guard waited for local flush before closing');
   console.log('Isolated write screen loaded; project creation locked before login; anonymous test data access denied');
+  app=await _electron.launch({args:['.','--business-cloud-test','--user-data-dir='+profile],cwd:__dirname});
+  const business=await app.firstWindow();
+  await business.getByRole('heading',{name:'TEST – povezava s Supabase'}).waitFor({timeout:15000});
+  assert.equal(await business.locator('dialog').evaluate(el=>el.open),true);
+  assert.equal(await business.locator('dialog input[name=email]').isVisible(),true);
+  assert.equal(await business.locator('dialog input[name=vault]').getAttribute('minlength'),'12');
+  assert.equal(await business.evaluate(()=>typeof window.zagPreviewSave),'undefined');
+  assert.equal(new URL(business.url()).pathname,'/connected-test.html');
+  console.log('Connected business entry loaded with locked login gate');
  }finally{if(app)await app.close();await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
