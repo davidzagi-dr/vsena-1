@@ -39,8 +39,13 @@ gate.querySelector('form').onsubmit=async e=>{
  auth=createDesktopAuth(window.supabase.createClient);
  const identity=await auth.login(gate.querySelector('[name=email]').value,gate.querySelector('[name=loginPassword]').value);
  syncSession=await createOfflineSession('business-cloud-test:'+identity.userId,input.value);
- const bridge=await openAuthenticatedBusinessBridge({...identity,session:syncSession,online:()=>navigator.onLine,events:window,onStatus:s=>{gate.querySelector('[role=status]').textContent=s;}});
- db=bridge.data;window.zagPreviewSave=next=>bridge.save(next);window.zagPreviewFlush=()=>bridge.flush();render();gate.close();return;
+ let incoming=null,ready=false,localVersion=0,incomingVersion=0;
+ const notice=document.createElement('button');notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;notice.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';document.body.append(notice);
+ const bridge=await openAuthenticatedBusinessBridge({...identity,session:syncSession,online:()=>navigator.onLine,events:window,onStatus:s=>{gate.querySelector('[role=status]').textContent=s;},onData:snapshot=>{if(!ready)return;incoming=snapshot;incomingVersion=localVersion;notice.hidden=false;}});
+ db=bridge.data;
+ window.zagPreviewSave=next=>{localVersion++;incoming=null;notice.hidden=true;return bridge.save(next);};
+ notice.onclick=async()=>{if(!incoming||incomingVersion!==localVersion)return;if(!confirm('Osvežim podatke? Nedokončani vnosi v odprtem obrazcu se lahko izgubijo.'))return;await bridge.flush();if(!incoming||incomingVersion!==localVersion)return;db=bridge.data;incoming=null;notice.hidden=true;render();};
+ window.zagPreviewFlush=()=>bridge.flush();render();ready=true;gate.close();return;
  }session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();const syncStatus=document.createElement('p');syncStatus.setAttribute('role','status');syncStatus.textContent='TEST – simulirana sinhronizacija';document.body.append(syncStatus);
  let syncStored;
  const sync=await openPreviewSyncBridge({session:{async restore(){return syncStored;},async persist(data,baseline,revision){syncStored=structuredClone({data,baseline,revision});},async close(){}},initialData:db,online:()=>navigator.onLine,events:window,onStatus:s=>{syncStatus.textContent='TEST – '+s;}});
