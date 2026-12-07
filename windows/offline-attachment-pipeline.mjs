@@ -15,6 +15,7 @@ export function attachmentPipeline({storage,owner,password,pending,send,canUploa
    await pending.add(metadata.id);
    await store.save(metadata.id,metadata,blob);
   });},
+  cache(metadata,blob){return serial(async()=>{if(!metadata?.id||!(blob instanceof Blob))throw Error("Neveljavna priponka.");const existing=await store.load(metadata.id);if(existing){if(existing.metadata.projectId!==metadata.projectId)throw Error("ID priponke že obstaja.");return existing.metadata;}await store.save(metadata.id,metadata,blob);return metadata;});},
   remove:id=>serial(async()=>{await pending.remove(id);await store.remove(id);}),
   load:id=>store.load(id),
   drain(){return serial(async()=>drainUploads({ids:await pending.list(),store,upload,isOnline,acknowledge:id=>pending.remove(id)}));}
