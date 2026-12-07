@@ -8,9 +8,11 @@ export async function openAttachmentCatalog(session){
   tail=task.catch(()=>{});return task;
  }
  return {
-  list(projectId){return structuredClone(entries.filter(e=>e.projectId===projectId));},
-  get(id){return structuredClone(entries.find(e=>e.id===id)??null);},
-  add(metadata){const m=structuredClone(metadata);if(!m.id||!m.projectId)throw Error('Manjka ID priponke ali projekta.');return change(next=>{const old=next.find(e=>e.id===m.id);if(old){if(JSON.stringify(old)!==JSON.stringify(m))throw Error('ID priponke že obstaja.');return next;}return [...next,m];});},
+  list(projectId){return structuredClone(entries.filter(e=>e.projectId===projectId&&!e.deleted));},
+  get(id){return structuredClone(entries.find(e=>e.id===id&&!e.deleted)??null);},
+  isDeleted(id){return entries.some(e=>e.id===id&&e.deleted===true);},
+  markDeleted(id){return change(next=>{const entry=next.find(e=>e.id===id);if(!entry)throw Error('Priponka ne obstaja.');entry.deleted=true;return next;});},
+  add(metadata){const m=structuredClone(metadata);if(!m.id||!m.projectId)throw Error('Manjka ID priponke ali projekta.');return change(next=>{const old=next.find(e=>e.id===m.id);if(old){if(old.deleted)return next;if(JSON.stringify(old)!==JSON.stringify(m))throw Error('ID priponke že obstaja.');return next;}return [...next,m];});},
   async flush(){await tail;},
   async close(){await tail;await session.close();}
  };
