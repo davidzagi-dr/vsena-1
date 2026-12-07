@@ -11,11 +11,13 @@ export function createSupabaseTransport({client,userId,workspaceId,allowWrite=fa
  const transport={
   async issueTestInvoice(id,year){
    if(workspaceId!=='windows-test'||!allowWrite)throw Error('Zahtevano je testno okolje.');
-   const remote=await transport.read();
-   const next=issueTestInvoice(workspaceId,remote.data,id,year);
-   if(remote.data.invoices.find(x=>x.id===id)?.number)return remote;
-   const revision=await transport.write(next,remote.revision);
-   return {data:next,revision};
+   for(let attempt=0;attempt<5;attempt++){
+    const remote=await transport.read();
+    const next=issueTestInvoice(workspaceId,remote.data,id,year);
+    if(remote.data.invoices.find(x=>x.id===id)?.number)return remote;
+    try{const revision=await transport.write(next,remote.revision);return {data:next,revision};}
+    catch(error){if(!String(error.message).includes('SYNC_CONFLICT')||attempt===4)throw error;}
+   }
   },
   async read(){await authorize();const {data,error}=await client.from('business_data').select('data,revision').eq('id',workspaceId).single();if(error)throw Error(error.message);if(!data?.data||!Number.isSafeInteger(data.revision)||data.revision<0)throw Error('Invalid remote state');return data;},
   async write(data,revision){
