@@ -18,3 +18,29 @@ test('failed persistence never publishes an uncommitted attachment',async()=>{
  await assert.rejects(catalog.add({id:'a',projectId:'p'}),/disk full/);
  assert.equal(catalog.get('a'),null);
 });
+
+test('local and remote deletions survive restart and stale downloads',async()=>{
+ let stored;
+ const session={async restore(){return structuredClone(stored);},async persist(data,baseline,revision){stored=structuredClone({data,baseline,revision});},async close(){}};
+ let catalog=await openAttachmentCatalog(session);
+ await catalog.add({id:'a',projectId:'p'});
+ await catalog.markDeleted('a');
+ await catalog.applyDeletion('p','b');
+ await catalog.applyDeletion('p','b');
+ await catalog.close();
+ catalog=await openAttachmentCatalog(session);
+ await catalog.add({id:'a',projectId:'p'});
+ await catalog.add({id:'b',projectId:'p'});
+ assert.deepEqual(catalog.list('p'),[]);
+ assert.equal(catalog.get('a'),null);
+ assert.equal(catalog.isDeleted('b'),true);
+ assert.equal(catalog.deleted('p').length,2);
+ await assert.rejects(catalog.applyDeletion('q','a'),/že obstaja/);
+ assert.equal(catalog.deleted('q').length,0);
+});
+test('failed deletion persistence preserves visible attachment',async()=>{
+ const catalog=await openAttachmentCatalog({async restore(){return {data:[{id:'a',projectId:'p'}],revision:1};},async persist(){throw Error('disk full');}});
+ await assert.rejects(catalog.markDeleted('a'),/disk full/);
+ assert.equal(catalog.isDeleted('a'),false);
+ assert.equal(catalog.list('p').length,1);
+});
