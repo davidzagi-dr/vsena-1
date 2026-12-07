@@ -21,7 +21,8 @@ test('business bridge publishes incoming remote changes without duplicate notifi
  assert.equal(updates.length,1);
  remote={data:{...remote.data,projects:[{id:'remote-project'}]},revision:1};
  events.dispatchEvent(new Event('online'));
- await bridge.close();
+ await new Promise(resolve=>setImmediate(resolve));
  assert.equal(writes,0);assert.equal(updates.length,2);
+ await bridge.close();
  assert.deepEqual(updates[1].projects,[{id:'remote-project'}]);
 });
