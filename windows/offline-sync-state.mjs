@@ -30,6 +30,11 @@ export async function openSyncState(session){
    if(revision===s.pending.revision&&equal(snapshot,s.remote.data))return s;
    throw Error('SYNC_CONFLICT: potreben pregled sprememb.');
   });},
+  mergeRemote(data,revision,merge){const snapshot=copy(data);return change(s=>{
+   if(!s.remote||!validRevision(revision)||revision<=s.remote.revision)throw Error('Neveljavna oddaljena različica.');
+   const merged=merge(s.remote.data,s.local,snapshot);
+   s.local=merged;s.remote={data:snapshot,revision};s.pending=null;return s;
+  });},
   confirm(revision){return change(s=>{if(!s.pending||!validRevision(revision)||revision!==s.pending.revision+1)throw Error('Neveljavna potrditev.');s.remote={data:s.pending.data,revision};s.pending=null;return s;});}
  };
 }
