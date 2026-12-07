@@ -24,15 +24,24 @@ import {createOfflineSession} from "./offline-session.mjs";
 import {openBusinessAdapter} from "./offline-business-adapter.mjs";
 import {openBusinessPhotos} from "./offline-business-photos.mjs";
 import {openPreviewSyncBridge} from "./offline-preview-sync-bridge.mjs";
+import {openAuthenticatedBusinessBridge} from "./offline-authenticated-business-bridge.mjs";
+import {createDesktopAuth} from "./offline-cloud-auth.mjs";
+const connected=false; // Enabled only in a separately generated test entry.
 const gate=document.createElement('dialog');
-gate.innerHTML='<form><h2>Odkleni testno shrambo</h2><p>Uporabi izmišljeno geslo, ne poslovnega.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
+gate.innerHTML=connected?'<form><h2>TEST – povezava s Supabase</h2><input name="email" type="email" required placeholder="E-pošta"><input name="loginPassword" type="password" required placeholder="Geslo za prijavo"><input name="vault" type="password" minlength="12" required placeholder="Ločeno lokalno geslo"><button>Prijava</button><p role="status"></p></form>':'<form><h2>Odkleni testno shrambo</h2><p>Uporabi izmišljeno geslo, ne poslovnega.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
 document.body.append(gate);
 gate.addEventListener('cancel',e=>e.preventDefault());
 gate.showModal();
 gate.querySelector('form').onsubmit=async e=>{
- e.preventDefault();const input=gate.querySelector('input'),button=gate.querySelector('button');if(button.disabled)return;button.disabled=true;
- let session;
- try{session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();const syncStatus=document.createElement('p');syncStatus.setAttribute('role','status');syncStatus.textContent='TEST – simulirana sinhronizacija';document.body.append(syncStatus);
+ e.preventDefault();const input=gate.querySelector(connected?'[name=vault]':'input'),button=gate.querySelector('button');if(button.disabled)return;button.disabled=true;
+ let session,auth,syncSession;
+ try{if(connected){
+ auth=createDesktopAuth(window.supabase.createClient);
+ const identity=await auth.login(gate.querySelector('[name=email]').value,gate.querySelector('[name=loginPassword]').value);
+ syncSession=await createOfflineSession('business-cloud-test:'+identity.userId,input.value);
+ const bridge=await openAuthenticatedBusinessBridge({...identity,session:syncSession,online:()=>navigator.onLine,events:window,onStatus:s=>{gate.querySelector('[role=status]').textContent=s;}});
+ db=bridge.data;window.zagPreviewSave=next=>bridge.save(next);window.zagPreviewFlush=()=>bridge.flush();render();gate.close();return;
+ }session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();const syncStatus=document.createElement('p');syncStatus.setAttribute('role','status');syncStatus.textContent='TEST – simulirana sinhronizacija';document.body.append(syncStatus);
  let syncStored;
  const sync=await openPreviewSyncBridge({session:{async restore(){return syncStored;},async persist(data,baseline,revision){syncStored=structuredClone({data,baseline,revision});},async close(){}},initialData:db,online:()=>navigator.onLine,events:window,onStatus:s=>{syncStatus.textContent='TEST – '+s;}});
  window.zagPreviewCloudRead=()=>sync.readSimulatedCloud();
@@ -44,8 +53,8 @@ gate.querySelector('form').onsubmit=async e=>{
  window.zagPreviewPhotoList=async projectId=>Promise.all((db.previewPhotos||[]).filter(f=>f.projectId===projectId).map(async f=>({...f,blob:(await photos.load(f.id)).blob})));
  window.zagPreviewPhotoLoad=async id=>{const f=(db.previewPhotos||[]).find(f=>f.id===id);return f?{...f,blob:(await photos.load(id)).blob}:null;};
  window.zagPreviewFlush=async()=>{await photos.flush();await adapter.flush();await sync.flush();};gate.close();}
- catch(error){console.error('Preview unlock failed:',error);if(session)await session.close().catch(()=>{});gate.querySelector('[role=status]').textContent='Odklepanje ni uspelo.';}
- finally{input.value='';button.disabled=false;}
+ catch(error){console.error('Preview unlock failed:',error);if(session)await session.close().catch(()=>{});if(syncSession)await syncSession.close().catch(()=>{});if(auth)await auth.logout().catch(()=>{});gate.querySelector('[role=status]').textContent='Odklepanje ni uspelo.';}
+ finally{input.value='';if(connected)gate.querySelector('[name=loginPassword]').value='';button.disabled=false;}
 };
 </script></body></html>`);
 for(const [marker,guard] of [
@@ -70,4 +79,6 @@ for(const name of assets) fs.copyFileSync(path.join(root,name),path.join(out,nam
 // The JS runtime still produces the original image tags when rendering actual photos.
 html=html.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,(_all,start,code,end)=>start+code.replace(/<img(?=\s)/gi,()=>String.fromCharCode(92)+'x3cimg')+end);
 fs.writeFileSync(path.join(out,'index.html'),html);
-console.log('Prepared isolated business preview; not enabled for production data.');
+const connectedHtml=html.replace('const connected=false;', 'const connected=true;').replace("connect-src 'none'",'connect-src https://hxvwahlwcyztwzomfupy.supabase.co').replace('TEST – samo izmišljeni podatki','TEST – windows-test');
+fs.writeFileSync(path.join(out,'connected-test.html'),connectedHtml);
+console.log('Prepared isolated business previews; not enabled for production data.');
