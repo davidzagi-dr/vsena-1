@@ -1,3 +1,4 @@
+import {mergeRecords} from './offline-record-merge.mjs';
 import {openAuthenticatedEditor} from './offline-authenticated-editor.mjs';
 import {businessSnapshot} from './offline-preview-sync-bridge.mjs';
 // No demo snapshot is uploaded on startup. The remote baseline must exist first.
@@ -16,6 +17,7 @@ export async function openAuthenticatedBusinessBridge(options){
  return {
  get data(){return structuredClone(editor.data);},
  get conflictDraft(){return structuredClone(editor.conflictDraft);},
+ previewKeepMine(expected){const draft=editor.conflictDraft;if(!draft)throw Error('Ni konfliktnega osnutka.');return mergeRecords(draft.base,draft.data,businessSnapshot(expected),true);},
  resolveConflict(expected,resolved){return editor.resolveConflict(businessSnapshot(expected),businessSnapshot(resolved));},
  save(data,base){return editor.save(businessSnapshot(data),base===undefined?undefined:businessSnapshot(base));},
  flush(){return editor.flush();},
