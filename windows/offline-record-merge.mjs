@@ -9,7 +9,7 @@ function choose(b,l,r,path,preferLocal=false){
  if(equal(l,r))return copy(l);
  if(equal(b,l))return copy(r);
  if(equal(b,r))return copy(l);
- if(preferLocal)return copy(l);
+ if(preferLocal&&!['offers','invoices'].includes(path))return copy(l);
  throw Error('SYNC_CONFLICT: '+path);
 }
 function records(b,l,r,path,preferLocal){
