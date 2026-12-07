@@ -1,0 +1,22 @@
+// Injected authenticated client. Not wired to Electron or production.
+export function createSupabaseTransport({client,userId,workspaceId,allowWrite=false}){
+ if(!userId||!workspaceId||workspaceId==='zagorc')throw Error('Isolated test workspace required');
+ async function authorize(){
+  const {data,error}=await client.auth.getUser();
+  if(error||data?.user?.id!==userId)throw Error('AUTH_REQUIRED');
+  const approval=await client.from('app_users').select('user_id').eq('user_id',userId).maybeSingle();
+  if(approval.error||approval.data?.user_id!==userId)throw Error('AUTH_REQUIRED');
+ }
+ return {
+  async read(){await authorize();const {data,error}=await client.from('business_data').select('data,revision').eq('id',workspaceId).single();if(error)throw Error(error.message);if(!data?.data||!Number.isSafeInteger(data.revision)||data.revision<0)throw Error('Invalid remote state');return data;},
+  async write(data,revision){
+   if(!allowWrite)throw Error('Test writes disabled');
+   if(!Number.isSafeInteger(revision)||revision<0||!data||Object.hasOwn(data,'previewPhotos')||Object.hasOwn(data,'previewPhotoDeletes'))throw Error('Invalid upload');
+   await authorize();
+   const result=await client.rpc('save_business_data',{p_id:workspaceId,p_data:data,p_revision:revision});
+   if(result.error)throw Error(result.error.message);
+   if(result.data!==revision+1)throw Error('Unconfirmed revision');
+   return result.data;
+  }
+ };
+}
