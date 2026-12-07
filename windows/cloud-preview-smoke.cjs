@@ -62,7 +62,7 @@ const assert=require('node:assert/strict');
   await business.locator('dialog input[name=email]').fill('mock@example.invalid');
   await business.locator('dialog input[name=loginPassword]').fill('mock-only-password');
   await business.locator('dialog input[name=vault]').fill('mock-vault-password-123');
-  await business.locator('dialog button').click();
+  await business.getByRole('button',{name:'Prijava',exact:true}).click();
   await business.waitForFunction(()=>typeof window.zagPreviewSave==='function');
   assert.equal(await business.locator('dialog').evaluate(el=>el.open),false);
   await business.evaluate(async()=>{const data=window.testRemote().data;data.projects.push({id:'mock-project',name:'TEST'});await window.zagPreviewSave(data);});
@@ -71,5 +71,18 @@ const assert=require('node:assert/strict');
   await business.waitForFunction(()=>/^001-[0-9]{2}$/.test(window.testRemote().data.invoices.find(x=>x.id==='mock-invoice')?.number||''));
   console.log('Connected invoice issue hook assigned number in mocked isolated cloud');
   console.log('Connected business login and save hook reached mocked isolated cloud');
+  await app.close();app=null;
+  app=await _electron.launch({args:['.','--business-cloud-test','--user-data-dir='+profile],cwd:__dirname});
+  const offline=await app.firstWindow();
+  await offline.getByRole('button',{name:'Odpri brez interneta'}).waitFor();
+  await offline.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false}));
+  await offline.locator('dialog input[name=email]').fill('mock@example.invalid');
+  await offline.locator('dialog input[name=vault]').fill('mock-vault-password-123');
+  await offline.getByRole('button',{name:'Odpri brez interneta'}).click();
+  await offline.waitForFunction(()=>typeof window.zagPreviewPhotoList==='function'&&!document.querySelector('dialog').open);
+  assert.equal(await offline.evaluate(()=>db.projects.some(p=>p.id==='mock-project')),true);
+  await offline.evaluate(async()=>{const next=structuredClone(db);next.projects.push({id:'offline-project',name:'Offline'});await window.zagPreviewSave(next);await window.zagPreviewFlush();});
+  console.log('Cold offline unlock restored encrypted project data and saved local edits');
+
  }finally{if(app)await app.close();await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
