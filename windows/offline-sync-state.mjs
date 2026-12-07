@@ -1,0 +1,28 @@
+// Development-only sync state. No network or production credentials.
+const copy=x=>JSON.parse(JSON.stringify(x));
+const validRevision=x=>Number.isSafeInteger(x)&&x>=0;
+export async function openSyncState(session){
+ const restored=await session.restore();
+ let sequence=restored?.revision??0;
+ let state=restored?.data??{local:null,remote:null,pending:null};
+ if(restored&&(!Object.hasOwn(state,'local')||!Object.hasOwn(state,'remote')||!Object.hasOwn(state,'pending')))throw Error('Ločena testna shramba je obvezna.');
+ let tail=Promise.resolve();
+ function change(fn){
+  const task=tail.then(async()=>{
+   const next=fn(copy(state));
+   await session.persist(next,{},sequence+1);
+   sequence++;state=next;return copy(state);
+  });
+  tail=task.catch(()=>{});return task;
+ }
+ return {
+  get state(){return copy(state);},
+  initialize(data,revision){const snapshot=copy(data);return change(s=>{
+   if(s.local!==null||s.remote!==null||!validRevision(revision))throw Error('Začetno stanje ni veljavno.');
+   return {local:snapshot,remote:{data:copy(snapshot),revision},pending:null};
+  });},
+  edit(data){const snapshot=copy(data);return change(s=>{if(!s.remote)throw Error('Najprej naloži oblak.');s.local=snapshot;return s;});},
+  begin(){return change(s=>{if(!s.remote||s.pending)throw Error('Prenos že čaka ali oblak ni naložen.');s.pending={data:copy(s.local),revision:s.remote.revision};return s;});},
+  confirm(revision){return change(s=>{if(!s.pending||!validRevision(revision)||revision!==s.pending.revision+1)throw Error('Neveljavna potrditev.');s.remote={data:s.pending.data,revision};s.pending=null;return s;});}
+ };
+}
