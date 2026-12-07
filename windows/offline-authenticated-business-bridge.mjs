@@ -2,7 +2,15 @@ import {openAuthenticatedEditor} from './offline-authenticated-editor.mjs';
 import {businessSnapshot} from './offline-preview-sync-bridge.mjs';
 // No demo snapshot is uploaded on startup. The remote baseline must exist first.
 export async function openAuthenticatedBusinessBridge(options){
- const editor=await openAuthenticatedEditor({...options,workspaceId:'windows-test'});
+ let editor;
+ let lastSnapshot;
+ editor=await openAuthenticatedEditor({...options,workspaceId:'windows-test',onStatus:status=>{
+  options.onStatus?.(status);
+  if(!editor?.data||!['initialized','synced','pending'].includes(status))return;
+  const snapshot=structuredClone(editor.data);
+  const serialized=JSON.stringify(snapshot);
+  if(serialized!==lastSnapshot){lastSnapshot=serialized;options.onData?.(snapshot);}
+ }});
  try{await editor.start();if(!editor.data)throw Error('Podatki še niso preneseni.');}
  catch(error){await editor.close();throw error;}
  return {
