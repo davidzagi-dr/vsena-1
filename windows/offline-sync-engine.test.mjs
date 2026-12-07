@@ -8,3 +8,27 @@ function cloud(){let v={data:{projects:[{id:'a',n:0},{id:'b',n:0}],clients:[]},r
 test('two devices merge independent edits',async()=>{const c=cloud(),a=await openSyncState(disk()),b=await openSyncState(disk());const x=createSyncEngine(a,c),y=createSyncEngine(b,c);await x.sync();await y.sync();const l=a.state.local,r=b.state.local;l.projects[0].n=1;r.projects[1].n=2;await a.edit(l);await b.edit(r);await x.sync();await y.sync();await x.sync();assert.deepEqual(a.state.local.projects.map(p=>p.n),[1,2]);assert.equal(c.writes,2);});
 test('lost response recovered after restart without duplicate write',async()=>{const c=cloud(),d=disk();let a=await openSyncState(d),x=createSyncEngine(a,c);await x.sync();const l=a.state.local;l.projects[0].n=1;await a.edit(l);c.lost=true;await assert.rejects(x.sync(),/network/);a=await openSyncState(d);x=createSyncEngine(a,c);assert.equal(await x.sync(),'synced');assert.equal(c.writes,1);});
 test('same record conflict preserves local and remote',async()=>{const c=cloud(),a=await openSyncState(disk()),b=await openSyncState(disk());const x=createSyncEngine(a,c),y=createSyncEngine(b,c);await x.sync();await y.sync();const l=a.state.local,r=b.state.local;l.projects[0].n=1;r.projects[0].n=2;await a.edit(l);await b.edit(r);await x.sync();await assert.rejects(y.sync(),/SYNC_CONFLICT/);assert.equal(b.state.local.projects[0].n,2);assert.equal((await c.read()).data.projects[0].n,1);});
+
+import {createSyncController} from './offline-sync-controller.mjs';
+test('offline changes survive restart and reconnect syncs all edited collections once',async()=>{
+ const c=cloud(),d=disk();
+ let a=await openSyncState(d);
+ await createSyncEngine(a,c).sync();
+ const b=await openSyncState(disk()),y=createSyncEngine(b,c);
+ await y.sync();
+ const local=a.state.local;
+ for(const key of ['clients','calendarTasks','shoppingList','expenses'])local[key]=[{id:key+'-offline'}];
+ await a.edit(local);
+ a=await openSyncState(d);
+ let connected=false;
+ const events=new EventTarget();
+ const controller=createSyncController({engine:createSyncEngine(a,c),online:()=>connected,events,timers:{setInterval(){return 1;},clearInterval(){}}});
+ try{
+ await controller.start();assert.equal(c.writes,0);
+ connected=true;events.dispatchEvent(new Event('online'));await controller.tick();
+ assert.equal(c.writes,1);
+ await y.sync();
+ for(const key of ['clients','calendarTasks','shoppingList','expenses'])assert.deepEqual(b.state.local[key],local[key]);
+ await controller.tick();assert.equal(c.writes,1);
+ }finally{await controller.stop();}
+});
