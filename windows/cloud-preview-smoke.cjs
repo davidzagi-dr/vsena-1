@@ -67,6 +67,9 @@ const assert=require('node:assert/strict');
   assert.equal(await business.locator('dialog').evaluate(el=>el.open),false);
   await business.evaluate(async()=>{const data=window.testRemote().data;data.projects.push({id:'mock-project',name:'TEST'});await window.zagPreviewSave(data);});
   await business.waitForFunction(()=>window.testRemote().data.projects.some(p=>p.id==='mock-project'));
+  await business.evaluate(async()=>{const data=window.testRemote().data;data.invoices.push({id:'mock-invoice',number:'',status:'Osnutek',items:[],amount:0});await window.zagPreviewSave(data);await window.zagIssueInvoice('mock-invoice');});
+  await business.waitForFunction(()=>/^001-[0-9]{2}$/.test(window.testRemote().data.invoices.find(x=>x.id==='mock-invoice')?.number||''));
+  console.log('Connected invoice issue hook assigned number in mocked isolated cloud');
   console.log('Connected business login and save hook reached mocked isolated cloud');
  }finally{if(app)await app.close();await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
