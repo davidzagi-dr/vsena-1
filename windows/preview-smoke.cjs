@@ -117,9 +117,15 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  },ids);
  assert.deepEqual(printChecks,{offer:true,invoice:true,amount:'00000054750',reference:'SI00999-26',image:true,local:true});
  const printWindow=app.waitForEvent('window');
- await page.evaluate(()=>{const w=window.open('','_blank');if(!w)throw Error('Print popup blocked');w.document.write('<html><body>Testni tisk</body></html>');w.document.close();});
+ await page.evaluate(ids=>{
+ const draft={...db.invoices.find(x=>x.id===ids.i),number:'999-26'};
+ const html=printDoc('invoices',ids.i,draft,true).replaceAll('window.print()','void 0');
+ const w=window.open('','_blank');if(!w)throw Error('Print popup blocked');
+ w.document.write(html);w.document.close();
+ },ids);
  const printPage=await printWindow;
- await printPage.getByText('Testni tisk').waitFor();
+ await printPage.locator('.meta h2').filter({hasText:'999-26'}).waitFor();
+ await printPage.waitForFunction(()=>{const img=document.getElementById('upn-qr');return img?.complete&&img.naturalWidth>0;});
  const pdf=await app.evaluate(async({BrowserWindow})=>{const child=BrowserWindow.getAllWindows().find(w=>w.getParentWindow());if(!child)throw Error('Missing print window');const bytes=await child.webContents.printToPDF({printBackground:true,pageSize:'A4'});return {header:bytes.subarray(0,5).toString(),size:bytes.length};});
  assert.equal(pdf.header,'%PDF-');assert.ok(pdf.size>1000);
  await printPage.close();
