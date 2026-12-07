@@ -23,6 +23,13 @@ export async function openSyncState(session){
   });},
   edit(data){const snapshot=copy(data);return change(s=>{if(!s.remote)throw Error('Najprej naloži oblak.');s.local=snapshot;return s;});},
   begin(){return change(s=>{if(!s.remote||s.pending)throw Error('Prenos že čaka ali oblak ni naložen.');s.pending={data:copy(s.local),revision:s.remote.revision};return s;});},
+  reconcile(data,revision){const snapshot=copy(data);return change(s=>{
+   if(!s.pending||!validRevision(revision))throw Error('Ni čakajočega prenosa.');
+   const equal=(a,b)=>{if(a===b)return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&equal(a[k],b[k]));};
+   if(revision===s.pending.revision+1&&equal(snapshot,s.pending.data)){s.remote={data:snapshot,revision};s.pending=null;return s;}
+   if(revision===s.pending.revision&&equal(snapshot,s.remote.data))return s;
+   throw Error('SYNC_CONFLICT: potreben pregled sprememb.');
+  });},
   confirm(revision){return change(s=>{if(!s.pending||!validRevision(revision)||revision!==s.pending.revision+1)throw Error('Neveljavna potrditev.');s.remote={data:s.pending.data,revision};s.pending=null;return s;});}
  };
 }
