@@ -1,6 +1,6 @@
-// Injected authenticated client. Not wired to Electron or production.
-export function createSupabaseTransport({client,userId,workspaceId,allowWrite=false}){
- if(!userId||!workspaceId||workspaceId==='zagorc')throw Error('Isolated test workspace required');
+// Authenticated transport; existing workspace is opt-in and read-only.
+export function createSupabaseTransport({client,userId,workspaceId,allowWrite=false,allowExistingRead=false}){
+ if(!userId||!workspaceId||(workspaceId==='zagorc'&&(!allowExistingRead||allowWrite)))throw Error('Isolated test workspace required');
  async function authorize(){
   const {data,error}=await client.auth.getUser();
   if(error||data?.user?.id!==userId)throw Error('AUTH_REQUIRED');
