@@ -9,9 +9,11 @@ export async function openSyncEditor({session,transport,online,events,onStatus,t
  let tail=Promise.resolve(),closed=false,lastError=null;
  return {
  get data(){return state.state.local;},
+ get conflictDraft(){return state.state.conflictDraft??null;},
  start(){return controller.start();},
  save(data,base){
  if(closed)return Promise.reject(Error('Shramba je zaprta.'));
+ if(state.state.conflictDraft)return Promise.reject(Error('SYNC_CONFLICT: shranjen osnutek zahteva pregled.'));
  const snapshot=structuredClone(data),original=base===undefined?undefined:structuredClone(base);
  const task=tail.then(async()=>{try{if(original===undefined)await state.edit(snapshot);else await state.editFrom(original,snapshot,mergeRecords);lastError=null;}catch(error){lastError=error;throw error;}});
  tail=task.catch(()=>{});
