@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {openSyncState} from './offline-sync-state.mjs';
+import {createSyncEngine} from './offline-sync-engine.mjs';
+const clone=structuredClone;
+function disk(){let v;return {async restore(){return v&&clone(v);},async persist(data,baseline,revision){v=clone({data,baseline,revision});}};}
+function cloud(){let v={data:{projects:[{id:'a',n:0},{id:'b',n:0}],clients:[]},revision:1};return {lost:false,writes:0,async read(){return clone(v);},async write(data,revision){if(revision!==v.revision)throw Error('SYNC_CONFLICT');v={data:clone(data),revision:revision+1};this.writes++;if(this.lost){this.lost=false;throw Error('network');}return v.revision;}};}
+test('two devices merge independent edits',async()=>{const c=cloud(),a=await openSyncState(disk()),b=await openSyncState(disk());const x=createSyncEngine(a,c),y=createSyncEngine(b,c);await x.sync();await y.sync();const l=a.state.local,r=b.state.local;l.projects[0].n=1;r.projects[1].n=2;await a.edit(l);await b.edit(r);await x.sync();await y.sync();await x.sync();assert.deepEqual(a.state.local.projects.map(p=>p.n),[1,2]);assert.equal(c.writes,2);});
+test('lost response recovered after restart without duplicate write',async()=>{const c=cloud(),d=disk();let a=await openSyncState(d),x=createSyncEngine(a,c);await x.sync();const l=a.state.local;l.projects[0].n=1;await a.edit(l);c.lost=true;await assert.rejects(x.sync(),/network/);a=await openSyncState(d);x=createSyncEngine(a,c);assert.equal(await x.sync(),'synced');assert.equal(c.writes,1);});
+test('same record conflict preserves local and remote',async()=>{const c=cloud(),a=await openSyncState(disk()),b=await openSyncState(disk());const x=createSyncEngine(a,c),y=createSyncEngine(b,c);await x.sync();await y.sync();const l=a.state.local,r=b.state.local;l.projects[0].n=1;r.projects[0].n=2;await a.edit(l);await b.edit(r);await x.sync();await assert.rejects(y.sync(),/SYNC_CONFLICT/);assert.equal(b.state.local.projects[0].n,2);assert.equal((await c.read()).data.projects[0].n,1);});
