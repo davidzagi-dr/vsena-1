@@ -46,7 +46,7 @@ function kamenSearchRows(data, files, rawQuery) {
         const p=projects[cursor++];
         if(token!==generation)return;
         const names=new Set();
-        try { for(const f of await localAttachmentList(p.id)) names.add(f.name); } catch { incomplete=true; }
+        try { for(const f of await (window.zagPreviewPhotoList ? window.zagPreviewPhotoList(p.id) : localAttachmentList(p.id))) names.add(f.name); } catch { incomplete=true; }
         const storage=attachmentStorage();
         if(storage&&navigator.onLine){
           try{
@@ -73,7 +73,7 @@ function kamenSearchRows(data, files, rawQuery) {
   }
   function close(){cancelTimers();input.value="";results.hidden=true;results.replaceChildren();}
   function renderResults(){
-    if(!document.documentElement.classList.contains("zag-auth-ok")){close();return;}
+    if(!document.documentElement.classList.contains("zag-auth-ok") && !(typeof window.zagPreviewFlush==="function" && !document.querySelector("dialog[open]"))){close();return;}
     const query=input.value.trim();results.replaceChildren();results.hidden=!query;
     if(!query)return;
     const rows=kamenSearchRows(db,files,query),groups=new Map();
