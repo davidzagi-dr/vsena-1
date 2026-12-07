@@ -1,3 +1,4 @@
+import {issueTestInvoice} from './offline-test-invoice-number.mjs';
 // Authenticated transport; existing workspace is opt-in and read-only.
 export function createSupabaseTransport({client,userId,workspaceId,allowWrite=false,allowExistingRead=false}){
  if(!userId||!workspaceId||(workspaceId==='zagorc'&&(!allowExistingRead||allowWrite)))throw Error('Isolated test workspace required');
@@ -7,7 +8,15 @@ export function createSupabaseTransport({client,userId,workspaceId,allowWrite=fa
   const approval=await client.from('app_users').select('user_id').eq('user_id',userId).maybeSingle();
   if(approval.error||approval.data?.user_id!==userId)throw Error('AUTH_REQUIRED');
  }
- return {
+ const transport={
+  async issueTestInvoice(id,year){
+   if(workspaceId!=='windows-test'||!allowWrite)throw Error('Zahtevano je testno okolje.');
+   const remote=await transport.read();
+   const next=issueTestInvoice(workspaceId,remote.data,id,year);
+   if(remote.data.invoices.find(x=>x.id===id)?.number)return remote;
+   const revision=await transport.write(next,remote.revision);
+   return {data:next,revision};
+  },
   async read(){await authorize();const {data,error}=await client.from('business_data').select('data,revision').eq('id',workspaceId).single();if(error)throw Error(error.message);if(!data?.data||!Number.isSafeInteger(data.revision)||data.revision<0)throw Error('Invalid remote state');return data;},
   async write(data,revision){
    if(!allowWrite)throw Error('Test writes disabled');
@@ -19,4 +28,5 @@ export function createSupabaseTransport({client,userId,workspaceId,allowWrite=fa
    return result.data;
   }
  };
+ return transport;
 }
