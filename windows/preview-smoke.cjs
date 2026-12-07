@@ -64,11 +64,28 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  await page.waitForFunction(async ids=>{const {data}=await window.zagPreviewCloudRead();return data.projects.some(x=>x.id===ids.p)&&data.clients.some(x=>x.id===ids.c)&&data.offers.some(x=>x.id===ids.o)&&data.invoices.some(x=>x.id===ids.i)&&!Object.hasOwn(data,'previewPhotos')&&!Object.hasOwn(data,'previewPhotoDeletes');},ids,{timeout:45000});
  console.log('PASS: UI records reached simulated cloud without local photo metadata');
  console.log('UI project, client, offer and invoice draft created');
+ console.log('Checking offline business navigation');
+ for(const route of ['home','invoices','offers','projects','completed-projects','calendar','shopping','clients','expenses','reports','trash','settings']){
+  await page.locator('#nav button[onclick="go(\''+route+'\')"]').click();
+  assert.equal(await page.evaluate(()=>page),route);
+  assert.ok(await page.locator('#app h1').textContent());
+ }
+ await page.locator('#nav button[onclick="go(\'shopping\')"]').click();
+ await page.locator('#app input[name=name]').fill('Testno lepilo');
+ await page.locator('#app input[name=quantity]').fill('5 kosov');
+ await page.locator('#app form button[type=submit], #app form button.primary').first().click();
+ await page.getByText('Testno lepilo',{exact:true}).waitFor();
+ const shoppingId=await page.evaluate(()=>db.shoppingList.find(x=>x.name==='Testno lepilo').id);
+ await page.locator('#app input[aria-label="Označi kupljeno"]').first().check();
+ assert.equal(await page.evaluate(id=>db.shoppingList.find(x=>x.id===id).done,shoppingId),true);
+ await page.evaluate(()=>window.zagPreviewFlush());
+ console.log('PASS: offline navigation and shopping list');
  console.log('Saving snapshot and photo');await page.evaluate(async()=>{db.previewSmoke='synthetic';await window.zagPreviewSave(db);await window.zagPreviewPhotoSave('smoke-project',[new File(['test-photo'],'test.png',{type:'image/png'})]);await window.zagPreviewFlush();});
  assert.equal(await page.evaluate(async()=> (await window.zagPreviewPhotoList('smoke-project')).length),1);
  console.log('Saved; restarting');await app.close();app=null;
  page=await launch();
  assert.equal(await page.evaluate(()=>db.previewSmoke),'synthetic');
+ assert.equal(await page.evaluate(id=>db.shoppingList.find(x=>x.id===id)?.done,shoppingId),true);
  assert.equal(await page.evaluate(ids=>db.projects.some(x=>x.id===ids.p)&&db.clients.some(x=>x.id===ids.c)&&db.offers.some(x=>x.id===ids.o)&&db.invoices.some(x=>x.id===ids.i&&x.number===''),ids),true);
  console.log('PASS: UI-created business records survive restart');
  assert.equal(await page.evaluate(async id=>{const f=(await window.zagPreviewPhotoList(id))[0];return f.name==='ui-photo.png'&&f.blob.size>0;},projectId),true);
