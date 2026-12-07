@@ -20,5 +20,5 @@ test('failed local save is reported and never uploaded',async()=>{
  const editor=await openSyncEditor({session:{async restore(){},async persist(){if(fail)throw Error('disk failure');},async close(){}},transport:{async read(){return {data:{projects:[]},revision:1};},async write(){writes++;}},online:()=>true,events:new EventTarget(),timers:{setInterval(){return 1;},clearInterval(){}}});
  await editor.start();fail=true;
  await assert.rejects(editor.save({projects:[{id:'a'}]}),/disk failure/);
- assert.deepEqual(editor.data,{projects:[]});await editor.close();assert.equal(writes,0);
+ assert.deepEqual(editor.data,{projects:[]});await assert.rejects(editor.flush(),/disk failure/);await assert.rejects(editor.close(),/disk failure/);assert.equal(writes,0);fail=false;await editor.save({projects:[]});await editor.flush();await editor.close();
 });
