@@ -72,7 +72,16 @@ gate.querySelector('form').onsubmit=async e=>{
   try{await pullPhotos(projectId);}catch(error){console.warn('Prenos fotografij ni uspel:',error);}
   return Promise.all(catalog.list(projectId).map(async f=>({...f,blob:(await photos.load(f.id)).blob})));
  };
- window.addEventListener('online',()=>{if(viewedProject)void pullPhotos(viewedProject).catch(()=>{});});
+ const syncPhotoProjects=async()=>{
+  if(!navigator.onLine)return;
+  await photoTail;
+  const projects=new Set(catalog.deletionProjects());
+  if(viewedProject)projects.add(viewedProject);
+  for(const projectId of projects){try{await pullPhotos(projectId);}catch(error){console.warn('Sinhronizacija fotografij ni uspela:',error);}}
+ };
+ window.addEventListener('online',()=>{void syncPhotoProjects();});
+ window.setInterval(()=>{void syncPhotoProjects();},30000);
+ void syncPhotoProjects();
  window.zagPreviewPhotoLoad=async id=>{const f=catalog.get(id);return f?{...f,blob:(await photos.load(id)).blob}:null;};
  window.zagPreviewPhotoRemove=async id=>{
  const entry=catalog.get(id);if(!entry||!confirm('Odstranim testno fotografijo iz projekta?'))return;
