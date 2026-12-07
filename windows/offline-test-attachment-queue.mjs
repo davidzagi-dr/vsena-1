@@ -14,6 +14,7 @@ export function openTestAttachmentQueue({session,workspaceId,send,canUpload,onli
  const timer=timers.setInterval(retry,30000);
  return {
  async save(metadata,blob){if(closed)throw Error('Shramba je zaprta.');await queue.enqueue(metadata,blob);retry();},
+ cache:(metadata,blob)=>queue.cache(metadata,blob),
  load:id=>queue.load(id),
  drain,
  async close(){closed=true;events.removeEventListener('online',retry);timers.clearInterval(timer);await active;}
