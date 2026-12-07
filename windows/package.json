@@ -4,8 +4,6 @@
   "private": true,
   "description": "kamenZAGI Windows development",
   "main": "main.cjs",
-      "google-preload.cjs",
-      "google-loopback.cjs",
   "scripts": {
     "start": "electron .",
     "build": "npm run prepare:preview && electron-builder --win nsis",
