@@ -45,7 +45,16 @@ gate.querySelector('form').onsubmit=async e=>{
  const notice=document.createElement('button');notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;notice.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';document.body.append(notice);
  const bridge=await openAuthenticatedBusinessBridge({...identity,session:syncSession,online:()=>navigator.onLine,events:window,onStatus:s=>{gate.querySelector('[role=status]').textContent=s;},onData:snapshot=>{if(!ready)return;incoming=snapshot;incomingVersion=localVersion;notice.hidden=false;}});
  db=bridge.data;
- window.zagIssueInvoice=async()=>{throw Error('Izdaja računa v testni različici še ni omogočena. Osnutek ostane shranjen.');};
+ window.zagIssueInvoice=async id=>{
+  if(!navigator.onLine||saveBlocked)throw Error('Najprej sinhroniziraj osnutek.');
+  const version=localVersion;
+  await saveTail;await bridge.flush();
+  if(saveBlocked||version!==localVersion)throw Error('Podatki so se spremenili.');
+  const year=new Intl.DateTimeFormat('sl-SI',{year:'2-digit',timeZone:'Europe/Ljubljana'}).format(new Date());
+  await bridge.issueTestInvoice(id,year);
+  if(version!==localVersion){incoming=bridge.data;incomingVersion=localVersion;notice.hidden=false;return;}
+  db=bridge.data;displayedBase=structuredClone(db);incoming=null;notice.hidden=true;dirty=false;render();
+ };
  let displayedBase=structuredClone(db),saveTail=Promise.resolve(),saveBlocked=null;
  window.zagPreviewSave=next=>{
   localVersion++;const version=localVersion,snapshot=structuredClone(next);
