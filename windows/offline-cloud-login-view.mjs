@@ -19,12 +19,12 @@ export function bindCloudLogin({createClient,openSession,form,email,password,sta
    form.hidden=true;refresh.disabled=false;
    await view.load();
   }catch(error){
-   view?.dispose();view=null;
+   await view?.dispose();view=null;
    try{await session?.close();}catch{}
    session=null;try{await auth.logout();}catch{}
-   refresh.disabled=true;status.textContent='Prijava ali odklepanje ni uspelo.';
+   root.replaceChildren();form.hidden=false;refresh.disabled=true;status.textContent='Prijava ali odklepanje ni uspelo.';
   }finally{password.value='';busy=false;}
  }
  form.addEventListener('submit',login);
- return {async logout(){if(busy)return;busy=true;try{view?.dispose();view=null;await session?.close();session=null;}finally{try{await auth.logout();}finally{root.replaceChildren();form.hidden=false;refresh.disabled=true;status.textContent='Odjavljeni';busy=false;}}}};
+ return {async logout(){if(busy)return;busy=true;try{await view?.dispose();view=null;await session?.close();session=null;}finally{try{await auth.logout();}finally{root.replaceChildren();form.hidden=false;refresh.disabled=true;status.textContent='Odjavljeni';busy=false;}}}};
 }
