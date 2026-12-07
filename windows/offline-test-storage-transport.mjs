@@ -9,6 +9,23 @@ export function createTestStorageTransport({client,userId,workspaceId}){
   if(approval.error||approval.data?.user_id!==userId)throw Error('AUTH_REQUIRED');
  }
  return {
+ async list(projectId){
+  const prefix=segment(projectId);await authorize();
+  const bucket=client.storage.from(bucketName),entries=[];
+  for(let offset=0;;offset+=100){
+   const {data,error}=await bucket.list(prefix,{limit:100,offset,sortBy:{column:'name',order:'asc'}});
+   if(error)throw Error(error.message);
+   for(const item of data||[]){if(!item.id)continue;entries.push({id:segment(item.name),projectId,name:item.name,type:item.metadata?.mimetype||'application/octet-stream'});}
+   if(!data||data.length<100)break;
+  }
+  return entries;
+ },
+ async download(projectId,id){
+  await authorize();
+  const {data,error}=await client.storage.from(bucketName).download(segment(projectId)+'/'+segment(id));
+  if(error||!(data instanceof Blob))throw Error(error?.message||'Prenos ni uspel.');
+  return data;
+ },
  async send({projectId,id,blob}){
   const path=segment(projectId)+'/'+segment(id);
   if(!(blob instanceof Blob))throw Error('Neveljavna datoteka.');
