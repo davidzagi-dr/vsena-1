@@ -28,7 +28,7 @@ app.whenReady().then(()=>{
  const entry=cloudWrite?"kamenzagi-dev://local/offline-cloud.html?workspace=windows-test":cloud?"kamenzagi-dev://local/offline-cloud.html":preview?"kamenzagi-dev://local/index.html":"kamenzagi-dev://local/offline-demo.html";
  win.webContents.on("will-navigate",(event,target)=>{if(target!==entry)event.preventDefault();});
  let closing=false,allowClose=false;
- if(preview)win.on("close",event=>{
+ if(preview||cloudWrite)win.on("close",event=>{
   if(allowClose)return;
   event.preventDefault();if(closing)return;closing=true;
   win.webContents.executeJavaScript("typeof window.zagPreviewFlush === 'function' ? window.zagPreviewFlush().then(()=>true) : true").then(ok=>{if(ok){allowClose=true;win.close();}}).catch(()=>{require("electron").dialog.showMessageBox(win,{type:"error",message:"Shranjevanje ni uspelo. Program ostaja odprt."});}).finally(()=>{closing=false;});
