@@ -14,6 +14,7 @@ if(new URLSearchParams(location.search).get('workspace')!=='windows-test'){
  document.querySelector('body > p').textContent='TEST – zapisovanje samo v windows-test.';
  const add=document.createElement('button');add.textContent='Dodaj testni projekt';add.disabled=true;root.before(add);
  let editor,session,busy=false;
+ window.zagPreviewFlush=async()=>{if(busy)throw Error('Počakaj na zaključek opravila.');await editor?.flush();};
  const draw=()=>{if(editor){renderCloudOverview(root,editor.data);add.disabled=busy||!editor.data;}};
  form.addEventListener('submit',async e=>{e.preventDefault();if(busy||editor)return;busy=true;try{
  const identity=await auth.login(get('email').value,get('password').value);
