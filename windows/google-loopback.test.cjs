@@ -17,3 +17,10 @@ test('Google callback cancellation rejects pending login',async()=>{
 test('Google callback expires',async()=>{
  const flow=await openGoogleLoopback({timeoutMs:20});await assert.rejects(flow.result,/potekla/);
 });
+test('Google cancellation in the browser completes the pending login immediately',async()=>{
+ const flow=await openGoogleLoopback();
+ try{
+  assert.equal((await fetch(flow.redirectTo+'?error=access_denied')).status,200);
+  await assert.rejects(flow.result,/preklicana/);
+ }finally{flow.close();}
+});

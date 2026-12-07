@@ -5,7 +5,7 @@
   "description": "kamenZAGI Windows development",
   "main": "main.cjs",
   "scripts": {
-    "start": "electron .",
+    "start": "npm run prepare:preview && electron .",
     "build": "npm run prepare:preview && electron-builder --win nsis",
     "test": "node --test *.test.*",
     "prepare:preview": "node prepare-business-preview.cjs",
@@ -13,10 +13,12 @@
     "start:cloud": "npm run prepare:preview && electron . --cloud-preview"
   },
   "devDependencies": {
+    "@supabase/supabase-js": "2.120.0",
     "electron": "45.6.1",
     "electron-builder": "^26.0.0",
-    "qrcode-generator": "1.4.4",
-    "@supabase/supabase-js": "2.120.0"
+    "html2canvas": "1.4.1",
+    "jspdf": "4.2.1",
+    "qrcode-generator": "1.4.4"
   },
   "build": {
     "appId": "si.zagorc.kamenzagi.dev",
@@ -32,6 +34,7 @@
     "files": [
       "main.cjs",
       "google-preload.cjs",
+      "google-service.cjs",
       "google-loopback.cjs",
       "package.json",
       "offline-*.mjs",

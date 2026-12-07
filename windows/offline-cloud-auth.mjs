@@ -53,6 +53,19 @@ export function createDesktopAuth(createClient){
   }catch(error){try{await client.auth.signOut({scope:'local'});}catch{}throw error;}
   finally{active=false;}
  },
- async logout(){await client.auth.signOut({scope:'local'});}
+ async resume(refreshToken, expectedUserId){
+  if(active)throw Error('Prijava že poteka.');
+  active=true;
+  try{
+   if(!refreshToken||!expectedUserId)throw Error('Na tej napravi ni shranjene prijave.');
+   const {error}=await client.auth.refreshSession({refresh_token:refreshToken});
+   if(error)throw Error('Shranjena prijava je potekla. Ponovno se prijavi.');
+   const result=await client.auth.getUser();
+   if(result.error||result.data?.user?.id!==expectedUserId)throw Error('Račun se je spremenil.');
+   return await approved(expectedUserId);
+  }catch(error){try{await client.auth.signOut({scope:'local'});}catch{}throw error;}
+  finally{active=false;}
+ },
+ async logout(){const result=await client.auth.signOut({scope:'local'});if(result?.error)throw Error('Spletna odjava ni bila potrjena.');}
  };
 }

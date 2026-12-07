@@ -1,20 +1,38 @@
-const http=require('node:http');
-async function openGoogleLoopback({timeoutMs=180000}={}){
- let resolve,reject,finished=false,timer;
- const result=new Promise((a,b)=>{resolve=a;reject=b;});
- result.catch(()=>{});
- const server=http.createServer((req,res)=>{
-  const u=new URL(req.url,'http://127.0.0.1');
-  const code=u.searchParams.get('code');
-  if(req.method!=='GET'||u.pathname!=='/oauth/callback'||req.headers.host!=='127.0.0.1:'+server.address().port||!code||u.searchParams.getAll('code').length!==1){
-   res.writeHead(400,{'Content-Type':'text/plain','Cache-Control':'no-store'});res.end('Neveljaven odgovor.');return;
+const http = require('node:http');
+
+async function openGoogleLoopback({timeoutMs = 180000} = {}) {
+  let resolve, reject, timer, finished = false;
+  const result = new Promise((ok, fail) => { resolve = ok; reject = fail; });
+  result.catch(() => {});
+  const headers = {'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer'};
+  const server = http.createServer((request, response) => {
+    let url;
+    try { url = new URL(request.url, redirectTo); } catch { /* Invalid callback. */ }
+    const codes = url?.searchParams.getAll('code') || [];
+    const errors = url?.searchParams.getAll('error') || [];
+    const success = codes.length === 1 && !!codes[0] && errors.length === 0;
+    const cancelled = !codes.length && errors.length === 1 && !!errors[0];
+    if (finished || request.method !== 'GET' || request.headers.host !== new URL(redirectTo).host ||
+        url?.origin + url?.pathname !== redirectTo || (!success && !cancelled)) {
+      response.writeHead(400, headers).end('Neveljaven odgovor.');
+      return;
+    }
+    response.writeHead(200, headers).end(cancelled ? 'Prijava je preklicana. Vrni se v kamenZAGI.' : 'Odgovor prejet. Vrni se v kamenZAGI.');
+    finish(cancelled ? Error('Google prijava preklicana.') : null, codes[0]);
+  });
+  function finish(error, code) {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    server.close();
+    if (error) reject(error); else resolve(code);
   }
-  res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});res.end('Odgovor prejet. Vrni se v kamenZAGI.');
-  finish(null,code);
- });
- function finish(error,code){if(finished)return;finished=true;clearTimeout(timer);server.close();if(error)reject(error);else resolve(code);}
- await new Promise((a,b)=>{server.once('error',b);server.listen(0,'127.0.0.1',a);});
- timer=setTimeout(()=>finish(Error('Google prijava je potekla.')),timeoutMs);
- return {redirectTo:'http://127.0.0.1:'+server.address().port+'/oauth/callback',result,close:()=>finish(Error('Google prijava preklicana.'))};
+  await new Promise((ready, fail) => {
+    server.once('error', fail);
+    server.listen(0, '127.0.0.1', ready);
+  });
+  const redirectTo = 'http://127.0.0.1:' + server.address().port + '/oauth/callback';
+  timer = setTimeout(() => finish(Error('Google prijava je potekla.')), timeoutMs);
+  return {redirectTo, result, close: () => finish(Error('Google prijava preklicana.'))};
 }
-module.exports={openGoogleLoopback};
+module.exports = {openGoogleLoopback};

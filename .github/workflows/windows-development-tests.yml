@@ -27,6 +27,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Install pinned dependencies for SDK integration tests
+        working-directory: windows
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run prepared tests
         working-directory: windows
         run: npm test

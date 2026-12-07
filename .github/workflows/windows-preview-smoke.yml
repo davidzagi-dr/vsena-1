@@ -21,4 +21,5 @@ jobs:
       - run: npm install --no-save playwright
       - run: node preview-smoke.cjs
 
+      - run: node google-desktop-smoke.cjs
       - run: node cloud-preview-smoke.cjs

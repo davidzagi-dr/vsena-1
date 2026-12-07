@@ -15,7 +15,7 @@ app.whenReady().then(()=>{
  ses.protocol.handle("kamenzagi-dev",request=>{
   const u=new URL(request.url);
   const name=u.pathname.slice(1);
-  if((connected||preview||(cloud&&name==="vendor/supabase.js")) && u.hostname==="local" && request.method==="GET" && ["index.html","connected-test.html","iskanje.js","obvestila.js","kamen.webmanifest","logo kam.jpg","vendor/qrcode.js","vendor/supabase.js"].includes(decodeURIComponent(name))) {
+  if((connected||preview||(cloud&&name==="vendor/supabase.js")) && u.hostname==="local" && request.method==="GET" && ["index.html","connected-test.html","iskanje.js","obvestila.js","kamen.webmanifest","logo kam.jpg","vendor/qrcode.js","vendor/supabase.js","vendor/html2canvas.js","vendor/jspdf.js"].includes(decodeURIComponent(name))) {
    const base=app.isPackaged?path.join(process.resourcesPath,"business-preview"):path.join(__dirname,"generated-business-preview");
    return serve(path.join(base,decodeURIComponent(name)));
   }
@@ -42,10 +42,51 @@ app.whenReady().then(()=>{
  });
  if(connected){
  const verify=e=>{if(e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame||e.senderFrame.url!==entry)throw Error('Invalid OAuth sender');};
- ipcMain.handle('zag-google-begin',async e=>{verify(e);if(oauth)throw Error('Prijava že poteka.');oauth=await require('./google-loopback.cjs').openGoogleLoopback();return oauth.redirectTo;});
- ipcMain.handle('zag-google-complete',async(e,url)=>{verify(e);const flow=oauth;if(!flow)throw Error('Prijava ni začeta.');try{const u=new URL(url);if(u.origin!=='https://hxvwahlwcyztwzomfupy.supabase.co'||u.pathname!=='/auth/v1/authorize'||u.searchParams.get('provider')!=='google'||u.username||u.password||u.hash||u.searchParams.getAll('redirect_to').length!==1||u.searchParams.get('redirect_to')!==flow.redirectTo||u.searchParams.get('code_challenge_method')?.toLowerCase()!=='s256'||!/^[A-Za-z0-9_-]{43}$/.test(u.searchParams.get('code_challenge')||''))throw Error('Neveljaven naslov prijave.');await shell.openExternal(u.href);return await flow.result;}finally{flow.close();oauth=null;}});
- ipcMain.handle('zag-google-cancel',e=>{verify(e);oauth?.close();oauth=null;});
- win.on('closed',()=>{oauth?.close();for(const name of ['begin','complete','cancel'])ipcMain.removeHandler('zag-google-'+name);});
+ const {callGoogleService}=require('./google-service.cjs');
+ ipcMain.handle('zag-google-service',(event,service,body,token)=>{
+  verify(event);
+  return callGoogleService(service,body,token);
+ });
+ ipcMain.handle('zag-google-connect-gmail',async(event,token)=>{
+  verify(event);
+  const result=await callGoogleService('gmail-api',{action:'connect'},token);
+  const url=new URL(result.authorizationUrl);
+  if(url.origin!=='https://accounts.google.com'||url.pathname!=='/o/oauth2/v2/auth'||url.username||url.password)throw Error('Neveljaven naslov Google.');
+  await shell.openExternal(url.href);
+ });
+ ipcMain.handle('zag-google-begin',async event=>{
+  verify(event);
+  if(oauth)throw Error('Prijava že poteka.');
+  const opening=require('./google-loopback.cjs').openGoogleLoopback();
+  oauth=opening;
+  try{
+   const flow=await opening;
+   if(oauth!==opening){flow.close();throw Error('Google prijava preklicana.');}
+   void flow.result.finally(()=>{if(oauth===opening)oauth=null;}).catch(()=>{});
+   return flow.redirectTo;
+  }catch(error){if(oauth===opening)oauth=null;throw error;}
+ });
+ ipcMain.handle('zag-google-complete',async(event,url)=>{
+  verify(event);
+  const opening=oauth;
+  if(!opening)throw Error('Prijava ni začeta.');
+  const flow=await opening;
+  try{
+   const target=new URL(url), params=target.searchParams;
+   if(target.origin!=='https://hxvwahlwcyztwzomfupy.supabase.co'||target.pathname!=='/auth/v1/authorize'||
+      target.username||target.password||target.hash||params.get('provider')!=='google'||
+      params.getAll('redirect_to').length!==1||params.get('redirect_to')!==flow.redirectTo||
+      params.get('code_challenge_method')?.toLowerCase()!=='s256'||!/^[A-Za-z0-9_-]{43}$/.test(params.get('code_challenge')||''))throw Error('Neveljaven naslov prijave.');
+   await shell.openExternal(target.href);
+   return await flow.result;
+  }finally{flow.close();if(oauth===opening)oauth=null;}
+ });
+ function cancelOAuth(){const opening=oauth;oauth=null;return opening?.then(flow=>flow.close());}
+ ipcMain.handle('zag-google-cancel',event=>{verify(event);return cancelOAuth();});
+ win.on('closed',()=>{
+  void cancelOAuth()?.catch(()=>{});
+  for(const name of ['begin','complete','cancel','service','connect-gmail'])ipcMain.removeHandler('zag-google-'+name);
+ });
  }
  win.loadURL(entry);
  }

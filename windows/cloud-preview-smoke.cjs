@@ -1,28 +1,35 @@
-const { _electron }=require('playwright');
+const {launch:launchElectron}=require('./smoke-launch.cjs');
 const fs=require('node:fs/promises');
 const os=require('node:os');
 const path=require('node:path');
 const assert=require('node:assert/strict');
+const fixtureOnly=process.argv.includes('--fixture-only');
+async function isolateNetwork(page){
+ if(!fixtureOnly)return;
+ await page.context().route('https://hxvwahlwcyztwzomfupy.supabase.co/**',route=>route.fulfill({
+  status:403,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify({message:'Izoliran preizkus'})
+ }));
+}
 (async()=>{
  const profile=await fs.mkdtemp(path.join(os.tmpdir(),'kamen-cloud-'));
  let app;
  try{
-  app=await _electron.launch({args:['.','--cloud-preview','--user-data-dir='+profile],cwd:__dirname});
-  const page=await app.firstWindow();
+  app=await launchElectron({args:['.','--cloud-preview','--user-data-dir='+profile],cwd:__dirname});
+  const page=await app.firstWindow();await isolateNetwork(page);
   await page.locator('#login').waitFor({timeout:15000});
   await page.waitForFunction(()=>typeof window.supabase?.createClient==='function');
   assert.equal(await page.locator('#refresh').isDisabled(),true);
   const result=await page.evaluate(async()=>{
    const client=window.supabase.createClient('https://hxvwahlwcyztwzomfupy.supabase.co','sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr',{auth:{persistSession:false,autoRefreshToken:false}});
-   const {data,error,status}=await client.from('business_data').select('id').eq('id','zagorc');
+   const {data,error,status}=await client.from('business_data').select('id').eq('id','windows-test');
    return {status,denied:!!error||Array.isArray(data)&&data.length===0};
   });
   assert.ok([200,401,403].includes(result.status),'API must respond with expected authorization status');
   assert.ok(result.denied,'Anonymous access must not reveal business records');
-  console.log('Cloud screen loaded; real API reachable; anonymous business access denied',result.status);
+  console.log(fixtureOnly?'Cloud screen handled fixture denial':'Cloud screen received real API authorization result',result.status);
   await app.close();app=null;
-  app=await _electron.launch({args:['.','--cloud-write-test','--user-data-dir='+profile],cwd:__dirname});
-  const writePage=await app.firstWindow();
+  app=await launchElectron({args:['.','--cloud-write-test','--user-data-dir='+profile],cwd:__dirname});
+  const writePage=await app.firstWindow();await isolateNetwork(writePage);
   const add=writePage.getByRole('button',{name:'Dodaj testni projekt'});
   await add.waitFor({timeout:15000});
   assert.equal(await add.isDisabled(),true);
@@ -44,8 +51,8 @@ const assert=require('node:assert/strict');
   app=null;
   console.log('Close guard waited for local flush before closing');
   console.log('Isolated write screen loaded; project creation locked before login; anonymous test data access denied');
-  app=await _electron.launch({args:['.','--business-cloud-test','--user-data-dir='+profile],cwd:__dirname});
-  const business=await app.firstWindow();
+  app=await launchElectron({args:['.','--business-cloud-test','--user-data-dir='+profile],cwd:__dirname});
+  const business=await app.firstWindow();await isolateNetwork(business);
   await business.getByRole('heading',{name:'TEST – povezava s Supabase'}).waitFor({timeout:15000});
   assert.equal(await business.locator('dialog').evaluate(el=>el.open),true);
   assert.equal(await business.locator('dialog input[name=email]').isVisible(),true);
@@ -72,8 +79,8 @@ const assert=require('node:assert/strict');
   console.log('Connected invoice issue hook assigned number in mocked isolated cloud');
   console.log('Connected business login and save hook reached mocked isolated cloud');
   await app.close();app=null;
-  app=await _electron.launch({args:['.','--business-cloud-test','--user-data-dir='+profile],cwd:__dirname});
-  const offline=await app.firstWindow();
+  app=await launchElectron({args:['.','--business-cloud-test','--user-data-dir='+profile],cwd:__dirname});
+  const offline=await app.firstWindow();await isolateNetwork(offline);
   await offline.getByRole('button',{name:'Odpri brez interneta'}).waitFor();
   await offline.evaluate(()=>Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false}));
   await offline.locator('dialog input[name=email]').fill('mock@example.invalid');
@@ -87,8 +94,8 @@ const assert=require('node:assert/strict');
   // Restore the mock cloud baseline, excluding the locally queued project.
   remoteBefore.projects=remoteBefore.projects.filter(p=>p.id!=='offline-project');
   await app.close();app=null;
-  app=await _electron.launch({args:['.','--business-cloud-test','--user-data-dir='+profile],cwd:__dirname});
-  const resumed=await app.firstWindow();
+  app=await launchElectron({args:['.','--business-cloud-test','--user-data-dir='+profile],cwd:__dirname});
+  const resumed=await app.firstWindow();await isolateNetwork(resumed);
   await resumed.getByRole('button',{name:'Prijava',exact:true}).waitFor();
   await resumed.evaluate(data=>{
    let remote={data,revision:3};

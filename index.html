@@ -324,60 +324,9 @@ impalaRemoveSpinners();
 </script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./iskanje.js"></script><script src="./obvestila.js"></script><script>(function(){
 const form=document.getElementById('zag-login-form'),status=document.getElementById('zag-login-status'),btn=document.getElementById('zag-submit');
 const localPreview=false;
-if(localPreview && !/access_token|refresh_token|type=recovery|[?&]code=/.test(location.hash+location.search)){
- document.documentElement.classList.add('zag-auth-ok','zag-local-preview');
- const foot=document.querySelector('.sidefoot');
- foot.innerHTML='<b>ZAČASNI LOKALNI NAČIN</b><p>Prijava je začasno izključena. Podatki ostajajo v tem brskalniku. Oblak ni povezan.</p>';
- return;
-}
-const lock=()=>document.documentElement.classList.remove('zag-auth-ok');
-if(!window.supabase){status.textContent='Knjižnica za prijavo se ni naložila. Osvežite stran.';return;}
-const client=window.supabase.createClient('https://hxvwahlwcyztwzomfupy.supabase.co','sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr');
-window.zagAttachmentStorage=()=>authorized?client.storage.from('project-attachments'):null;
-let generation=0, recovering=false;
-const syncBox=document.createElement('div');
-syncBox.style.cssText='padding:12px;margin:12px 0;border:1px solid #aab5c1;border-radius:8px;background:#fff;color:#182536';
-syncBox.innerHTML='<strong>Sinhronizacija</strong><p id="zag-sync-status" role="status">Čakam na prijavo.</p><button type="button" class="btn" id="zag-sync-read">Preveri oblak</button> <button type="button" class="btn" id="zag-sync-write" disabled>Prvi prenos v oblak</button>';
-function mountSyncBox(){const slot=document.getElementById('zag-sync-slot');if(slot&&syncBox.parentNode!==slot)slot.appendChild(syncBox);}
-new MutationObserver(mountSyncBox).observe(document.getElementById('app'),{childList:true,subtree:true});mountSyncBox();
-const syncStatus=syncBox.querySelector('#zag-sync-status'),read=syncBox.querySelector('#zag-sync-read'),write=syncBox.querySelector('#zag-sync-write');
-let busy=false, authorized=false, blocked=false, rev=null, baseline=null;
-let pushOwner=null;
-async function pushCall(body){
- const {data:{session}}=await client.auth.getSession();
- if(!authorized||!session||pushOwner!==session.user.id)throw Error('Najprej se prijavi.');
- const res=await fetch('https://hxvwahlwcyztwzomfupy.supabase.co/functions/v1/poslovna-obvestila',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify(body)});
- const value=await res.json();if(!res.ok)throw Error(value.error||'Nastavitev obvestil ni uspela.');return value;
-}
-function mountPush(){if(authorized&&pushOwner)void window.kamenPush?.mount(document.getElementById('kamen-push-panel'),pushCall,pushOwner);}
-new MutationObserver(mountPush).observe(document.getElementById('app'),{childList:true});
-
-window.zagGmailConnect=async(button)=>{
- const out=document.getElementById('zag-settings-mail-result')||document.getElementById('zag-gmail-test-result');
- if(!out||!authorized)return;
- button.disabled=true;out.textContent='Pripravljam povezavo ...';
- try{
- const {data:{session},error}=await client.auth.getSession();
- if(error||!session||!authorized)throw Error('Prijava je obvezna.');
- const response=await fetch('https://hxvwahlwcyztwzomfupy.supabase.co/functions/v1/gmail-api',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,apikey:'sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr','Content-Type':'application/json'},body:JSON.stringify({action:'connect'})});
- const result=await response.json();
- if(!response.ok||!result.ok||!result.authorizationUrl)throw Error('Povezave ni bilo mogoče pripraviti (HTTP '+response.status+').');
- const target=new URL(result.authorizationUrl);
- if(target.origin!=='https://accounts.google.com'||target.pathname!=='/o/oauth2/v2/auth'||!authorized)throw Error('Neveljavna povezava.');
- location.assign(target.href);
- }catch(e){out.textContent=e.message||'Povezava ni uspela.';}finally{button.disabled=false;}
-};
+// Production and the installed application share the mailbox and printable attachments.
+function mountMailbox(zgCall, loadPdfLibraries){
 let zgLabel='INBOX',zgPage=null,zgSeq=0,zgQuery="";
-const zgCall=async(body)=>{
- const {data:{session},error}=await client.auth.getSession();
- if(error||!session||!authorized)throw Error('Prijava je obvezna.');
- const response=await fetch('https://hxvwahlwcyztwzomfupy.supabase.co/functions/v1/gmail-api',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,apikey:'sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr','Content-Type':'application/json'},body:JSON.stringify(body)});
- const result=await response.json();
- const current=await client.auth.getSession();
- if(!authorized||current.data.session?.user.id!==session.user.id)throw Error('Prijava se je spremenila.');
- if(!response.ok||!result.ok)throw Error(result.error||'Napaka Gmail (HTTP '+response.status+')');
- return result;
-};
 window.zagNewMail=()=>{Object.assign(mailState,{client:'',section:'',files:[],docs:[],recipient:'',subject:'',message:'',threadId:undefined,replyId:'',references:'',quote:''});zgFiles=[];render();zagMailCompose();};
 function zgEnhanceCompose(c){c.style.cssText='position:fixed;right:12px;bottom:0;width:min(680px,calc(100vw - 24px));max-height:90vh;overflow:auto;z-index:10000;background:white;border:1px solid #cbd5e1;border-radius:12px 12px 0 0;box-shadow:0 8px 40px #0004';if(c.querySelector('[data-compose-toolbar]'))return;const bar=document.createElement('div');bar.dataset.composeToolbar='1';bar.style.cssText='position:sticky;top:0;z-index:2;background:#e8eef7;padding:8px;display:flex;gap:8px;justify-content:flex-end';for(const [label,fn] of [['−',()=>{const panel=c.querySelector('.panel');panel.hidden=!panel.hidden;}],['□',()=>{c.style.width=c.style.width==='95vw'?'min(680px,calc(100vw - 24px))':'95vw';}],['×',()=>{c.hidden=true;}]]){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=label;b.onclick=fn;bar.append(b);}c.prepend(bar);const recipient=c.querySelector('input[type=email]');if(recipient){recipient.setAttribute('list','zg-recipient-list');const list=document.createElement('datalist');list.id='zg-recipient-list';for(const client of db.clients){if(client.email){const o=document.createElement('option');o.value=client.email;o.label=client.name;list.append(o);}}recipient.after(list);}c.ondragover=e=>e.preventDefault();c.ondrop=e=>{e.preventDefault();zgFiles.push(...Array.from(e.dataTransfer.files));zgSelectedAttachments();};}
 let zgSignatureHtml='';let zgSignatureReady=false;let zgSignatureSeq=0;
@@ -393,7 +342,7 @@ const zgEncode=v=>zgB64(new TextEncoder().encode(v));
 let zgPdfLoading;
 function zgLoadScript(url,test){if(test())return Promise.resolve();return new Promise((resolve,reject)=>{const el=document.createElement('script');el.src=url;el.onload=()=>test()?resolve():reject(Error('PDF knjižnica ni dosegljiva'));el.onerror=()=>{el.remove();reject(Error('PDF knjižnice ni mogoče naložiti'));};document.head.append(el);});}
 async function zgLoadFallback(urls,test,label){for(const url of urls){try{await zgLoadScript(url,test);return;}catch(e){console.warn(label,url,e.message);}}throw Error('Ni mogoče naložiti knjižnice '+label);}
-function zgPdfLibraries(){return zgPdfLoading||(zgPdfLoading=Promise.all([zgLoadFallback(['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js','https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'],()=>typeof window.html2canvas==='function','html2canvas'),zgLoadFallback(['https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js'],()=>typeof window.jspdf?.jsPDF==='function','jsPDF'),zgLoadFallback(['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js','https://unpkg.com/qrcode-generator@1.4.4/qrcode.js'],()=>typeof window.qrcode==='function','UPN QR')]).catch(e=>{zgPdfLoading=null;throw e;}));}
+function zgPdfLibraries(){if(loadPdfLibraries)return loadPdfLibraries();return zgPdfLoading||(zgPdfLoading=Promise.all([zgLoadFallback(['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js','https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'],()=>typeof window.html2canvas==='function','html2canvas'),zgLoadFallback(['https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js'],()=>typeof window.jspdf?.jsPDF==='function','jsPDF'),zgLoadFallback(['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js','https://unpkg.com/qrcode-generator@1.4.4/qrcode.js'],()=>typeof window.qrcode==='function','UPN QR')]).catch(e=>{zgPdfLoading=null;throw e;}));}
 const zgPdfName=name=>String(name||'Dokument').replace(/[\\/:*?"<>|]/g,'-')+'.pdf';
 async function zgHtmlPdf(html,name,upn=''){await zgPdfLibraries();const frame=document.createElement('iframe');frame.style.cssText='position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;z-index:1;background:white;pointer-events:none';frame.setAttribute('sandbox','allow-same-origin');try{const parsed=new DOMParser().parseFromString(html,'text/html');parsed.querySelectorAll('script').forEach(n=>n.remove());const loaded=new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=reject;});frame.srcdoc='<!doctype html>'+parsed.documentElement.outerHTML;document.body.append(frame);await loaded;const doc=frame.contentDocument;const qr=doc.getElementById('upn-qr');if(qr){if(!upn)throw Error('Manjkajo podatki UPN QR');const code=window.qrcode(15,'M');code.addData(upn,'Byte');code.make();qr.src=code.createDataURL(4,4);}const foot=doc.querySelector('.foot');if(foot){foot.style.position='static';foot.style.marginTop='24px';}await Promise.all([...doc.images].map(img=>img.decode()));await doc.fonts.ready;doc.body.style.minHeight='1122px';const canvas=await window.html2canvas(doc.body,{scale:2,backgroundColor:'#ffffff',windowWidth:794,windowHeight:Math.max(1123,doc.body.scrollHeight),width:794,height:Math.max(1122,doc.body.scrollHeight),scrollX:0,scrollY:0});const ctx=canvas.getContext('2d');const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;let ink=0;for(let i=0;i<pixels.length;i+=64){if(pixels[i]<220||pixels[i+1]<220||pixels[i+2]<220)ink++;}if(ink<50)throw Error('PDF je prazen: '+name+' – pošiljanje ustavljeno');const pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'portrait',compress:true});const pagePx=Math.floor(canvas.width*297/210);let start=0;while(start<canvas.height){let end=Math.min(start+pagePx,canvas.height);if(end<canvas.height){const candidates=[...doc.querySelectorAll('tr,.summary,.payment-qr,.signature')].map(el=>Math.round(el.getBoundingClientRect().top*2)).filter(y=>y>start+pagePx*0.65&&y<end);if(candidates.length)end=Math.max(...candidates);}const part=document.createElement('canvas');part.width=canvas.width;part.height=end-start;part.getContext('2d').drawImage(canvas,0,start,canvas.width,part.height,0,0,canvas.width,part.height);if(start)pdf.addPage();pdf.addImage(part.toDataURL('image/jpeg',0.96),'JPEG',0,0,210,part.height*210/canvas.width);start=end;}const blob=pdf.output('blob');await zgValidatePdf(blob,name);return new File([blob],name,{type:'application/pdf'});}finally{frame.remove();}}
 async function zgValidatePdf(blob,name){const bytes=new Uint8Array(await blob.arrayBuffer());const head=new TextDecoder().decode(bytes.slice(0,8)),tail=new TextDecoder().decode(bytes.slice(-1024));if(bytes.length<500||!head.startsWith('%PDF-')||!tail.includes('%%EOF'))throw Error('Neveljaven PDF: '+name);}
@@ -439,7 +388,7 @@ let zgUnreadTimer,zgUnreadCount=null,zgUnreadBusy=false;window.zagUnreadNav=()=>
  const data=await zgCall({action:'list',label,pageToken:token,q:zgQuery});if(seq!==zgSeq||!box.isConnected)return;
  if(!Array.isArray(data.messages))throw Error('Strežniški seznam pošte ni na voljo.');
  box.replaceChildren();zgPage=data.nextPageToken;zagUnreadRefresh();
- const visibleMessages=data.messages.filter(m=>label==='TRASH'?m.labelIds?.includes('TRASH'):!m.labelIds?.includes('TRASH')&&(label==='SPAM'||!m.labelIds?.includes('SPAM')));for(const m of visibleMessages){
+ const visibleMessages=data.messages.filter(m=>label==='ALL'||(label==='TRASH'?m.labelIds?.includes('TRASH'):!m.labelIds?.includes('TRASH')&&(label==='SPAM'||!m.labelIds?.includes('SPAM'))));for(const m of visibleMessages){
  const row=document.createElement('button');row.type='button';row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid #e1e5eb;padding:12px;background:'+(m.labelIds?.includes('UNREAD')?'#fff':'#f2f6fc')+';color:#202124;cursor:pointer;overflow-wrap:anywhere';
  const sent=label==='SENT';const from=zgNode('strong',sent?'Komu: '+(zgHeader(m.headers,'To')||'(neznan prejemnik)'):zgHeader(m.headers,'From'));const detail=document.createElement('div');detail.append(zgNode('strong',zgHeader(m.headers,'Subject')||'(brez zadeve)'),zgNode('div',m.snippet),zgNode('small',zgHeader(m.headers,'Date')));row.append(from,detail);row.onclick=()=>zagMailRead(m.id);const wrap=document.createElement('div');wrap.style.cssText='display:flex;align-items:center;gap:4px';row.style.flex='1';for(const [op,label] of [[m.labelIds?.includes('STARRED')?'unstar':'star',m.labelIds?.includes('STARRED')?'★':'☆'],[m.labelIds?.includes('UNREAD')?'read':'unread','✉'],['archive','▣'],['trash','×']]){if(m.labelIds?.includes('TRASH')&&['archive','trash'].includes(op))continue;const b=zgNode('button',label);b.type='button';b.className='btn';b.title=({star:'Dodaj zvezdico',unstar:'Odstrani zvezdico',read:'Označi kot prebrano',unread:'Označi kot neprebrano',archive:'Arhiviraj',trash:'Premakni v koš'})[op];b.setAttribute('aria-label',b.title);b.onclick=async()=>{try{await zgCall({action:'modify',id:m.id,operation:op});zagMailList();}catch(e){toast(e.message);}};wrap.append(b);}wrap.prepend(row);row.style.minWidth='0';box.append(wrap);
  }
@@ -448,6 +397,7 @@ let zgUnreadTimer,zgUnreadCount=null,zgUnreadBusy=false;window.zagUnreadNav=()=>
  }catch(e){if(seq===zgSeq&&box.isConnected)box.textContent=e.message;}
 };
 window.zagMailRead=async(id)=>{
+ clearTimeout(zgSearchTimer);
  const box=document.getElementById('zg-messages');if(!box)return;const seq=++zgSeq;box.dataset.inboxReady='0';box.textContent='Odpiram sporočilo ...';
  try{const r=await zgCall({action:'read',id});if(seq!==zgSeq||!box.isConnected)return;const p=r.message?.payload;if(!p)throw Error('Sporočilo ni na voljo.');if(r.message.labelIds?.includes('UNREAD')){try{await zgCall({action:'modify',id,operation:'read'});zagUnreadRefresh();}catch(e){toast(e.message);}if(seq!==zgSeq||!box.isConnected)return;}
  box.replaceChildren();const back=zgNode('button','‹ Nazaj');back.className='btn';back.onclick=()=>zagMailList();box.append(back,zgNode('h2',zgHeader(p.headers,'Subject')||'(brez zadeve)'),zgNode('p','Od: '+zgHeader(p.headers,'From')),zgNode('p','Komu: '+(zgHeader(p.headers,'To')||'(neznan prejemnik)')),zgNode('small',zgHeader(p.headers,'Date')));
@@ -456,7 +406,7 @@ window.zagMailRead=async(id)=>{
  const body=zgNode('div',parts.length?parts.map(decode).join('\n\n'):(r.message.snippet||'Sporočilo nima besedilne različice.')+'\n\nZa celoten HTML in priponke odpri Gmail.');body.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;padding:20px 0';box.append(body);
  const toolbar=document.createElement('div');toolbar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:12px 0';
  for(const [op,label] of [['archive','Arhiviraj'],['trash','V koš'],['unread','Označi neprebrano'],[r.message.labelIds?.includes('STARRED')?'unstar':'star','☆ Zvezdica'],['untrash','Obnovi iz koša']]){const inTrash=r.message.labelIds?.includes('TRASH');if(op==='untrash'&&!inTrash)continue;if(inTrash&&['archive','trash'].includes(op))continue;const b=zgNode('button',label);b.className='btn';b.onclick=async()=>{b.disabled=true;try{await zgCall({action:'modify',id,operation:op});if(op==='trash')toast('Sporočilo premaknjeno v koš');if(op==='untrash')toast('Sporočilo obnovljeno');zagMailList();}catch(e){toast(e.message);b.disabled=false;}};toolbar.append(b);}
- for(const forward of [false,true]){const b=zgNode('button',forward?'Posreduj':'Odgovori');b.className='btn';b.onclick=()=>{const from=zgHeader(p.headers,'Reply-To')||zgHeader(p.headers,'From');const subject=zgHeader(p.headers,'Subject');const msgId=zgHeader(p.headers,'Message-ID').replace(/[\r\n]/g,'');const refs=zgHeader(p.headers,'References').replace(/[\r\n]/g,'');Object.assign(mailState,{client:'',section:'',files:[],docs:[],recipient:forward?'':(from.match(/<([^>]+)>/)?.[1]||from).trim(),subject:forward?(/^(Fwd|FW):/i.test(subject)?subject:'Fwd: '+subject):(/^Re:/i.test(subject)?subject:'Re: '+subject),message:'',threadId:forward?undefined:r.message.threadId,replyId:forward?'':msgId,references:forward?'':[refs,msgId].filter(Boolean).join(' '),quote:forward?'---------- Posredovano sporočilo ----------\nOd: '+from+'\nDatum: '+zgHeader(p.headers,'Date')+'\nZadeva: '+subject+'\n\n'+(parts.length?parts.map(decode).join('\n\n'):r.message.snippet||''):''});zgFiles=[];const c=document.getElementById('zg-compose');c.innerHTML=gmailComposePage();box.append(c);zagMailCompose();};toolbar.append(b);}
+ for(const forward of [false,true]){const b=zgNode('button',forward?'Posreduj':'Odgovori');b.className='btn';b.onclick=()=>{const from=zgHeader(p.headers,'Reply-To')||zgHeader(p.headers,'From');const subject=zgHeader(p.headers,'Subject');const msgId=zgHeader(p.headers,'Message-ID').replace(/[\r\n]/g,'');const refs=zgHeader(p.headers,'References').replace(/[\r\n]/g,'');Object.assign(mailState,{client:'',section:'',files:[],docs:[],recipient:forward?'':(from.match(/<([^>]+)>/)?.[1]||from).trim(),subject:forward?(/^(Fwd|FW):/i.test(subject)?subject:'Fwd: '+subject):(/^Re:/i.test(subject)?subject:'Re: '+subject),message:'',threadId:forward?undefined:r.message.threadId,replyId:forward?'':msgId,references:forward?'':[refs,msgId].filter(Boolean).join(' '),quote:forward?'---------- Posredovano sporočilo ----------\nOd: '+from+'\nDatum: '+zgHeader(p.headers,'Date')+'\nZadeva: '+subject+'\n\n'+(parts.length?parts.map(decode).join('\n\n'):r.message.snippet||''):''});zgFiles=[];const c=document.getElementById('zg-compose');c.innerHTML=gmailComposePage();zagMailCompose();};toolbar.append(b);}
  box.insertBefore(toolbar,box.children[1]||body);
  toolbar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;padding:8px 0;border-bottom:1px solid #e1e5eb;margin-bottom:18px';
  if(htmlParts.length){const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-popups allow-popups-to-escape-sandbox');frame.setAttribute('title','Oblikovano e-poštno sporočilo');frame.style.cssText='width:100%;height:520px;border:0;background:white';const doc=new DOMParser().parseFromString(htmlParts.map(decode).join(''),'text/html');doc.querySelectorAll('script,iframe,object,embed,form,base,meta,link,svg').forEach(n=>n.remove());doc.querySelectorAll('*').forEach(n=>{for(const a of [...n.attributes]){if(/^on/i.test(a.name)||['src','srcset','background','poster','action','ping'].includes(a.name.toLowerCase())||(a.name.toLowerCase()==='href'&&n.tagName!=='A'))n.removeAttribute(a.name);}});doc.querySelectorAll('a').forEach(a=>{try{const u=new URL(a.getAttribute('href')||'');if(!['https:','http:'].includes(u.protocol)||u.username||u.password)throw Error();a.setAttribute('href',u.href);a.setAttribute('target','_blank');a.setAttribute('rel','noopener noreferrer');a.setAttribute('referrerpolicy','no-referrer');a.removeAttribute('download');}catch{a.removeAttribute('href');}});frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src \'none\';"><style>body{font-family:Arial,sans-serif;margin:12px;color:#202124;overflow-wrap:anywhere}img{max-width:100%}</style>'+doc.documentElement.outerHTML;body.replaceChildren(frame);}
@@ -465,6 +415,63 @@ window.zagMailRead=async(id)=>{
  function attachments(x){if(x.filename&&(x.body?.attachmentId||x.body?.data)){attachmentCount++;const b=zgNode('button','📎 '+x.filename+' – Odpri');b.className='btn';b.style.cssText='text-align:left;white-space:normal;overflow-wrap:anywhere';b.onclick=async()=>{try{const a=x.body.data?{data:x.body.data}:await zgCall({action:'attachment',id,attachmentId:x.body.attachmentId});const v=a.data.replace(/-/g,'+').replace(/_/g,'/');const blob=new Blob([Uint8Array.from(atob(v),c=>c.charCodeAt(0))],{type:x.mimeType||'application/octet-stream'});const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=x.filename;if(/^(application\/pdf|image\/(png|jpeg|gif|webp))$/.test(blob.type)){const dialog=document.createElement('dialog');dialog.style.cssText='width:90vw;height:85vh;padding:12px';const close=zgNode('button','Zapri');close.onclick=()=>dialog.close();const download=zgNode('button','Prenesi');download.onclick=()=>link.click();const frame=document.createElement('iframe');frame.style.cssText='width:100%;height:90%;border:0';frame.src=url;dialog.append(close,download,frame);document.body.append(dialog);dialog.onclose=()=>{dialog.remove();URL.revokeObjectURL(url);};dialog.showModal();}else{link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}}catch(e){toast(e.message);}};attachmentBox.append(b);}(x.parts||[]).forEach(attachments);}attachments(p);if(attachmentCount){attachmentTitle.textContent='Priponke ('+attachmentCount+')';box.append(attachmentBox);}
  }catch(e){if(seq===zgSeq&&box.isConnected){box.textContent=e.message;const b=zgNode('button','Nazaj');b.onclick=()=>zagMailList();box.append(b);}}
 };
+return {htmlPdf:zgHtmlPdf};
+}
+if(localPreview && !/access_token|refresh_token|type=recovery|[?&]code=/.test(location.hash+location.search)){
+ window.zagMountMailbox=mountMailbox;
+ document.documentElement.classList.add('zag-auth-ok','zag-local-preview');
+ const foot=document.querySelector('.sidefoot');
+ foot.innerHTML='<b>ZAČASNI LOKALNI NAČIN</b><p>Prijava je začasno izključena. Podatki ostajajo v tem brskalniku. Oblak ni povezan.</p>';
+ return;
+}
+const lock=()=>document.documentElement.classList.remove('zag-auth-ok');
+if(!window.supabase){status.textContent='Knjižnica za prijavo se ni naložila. Osvežite stran.';return;}
+const client=window.supabase.createClient('https://hxvwahlwcyztwzomfupy.supabase.co','sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr');
+window.zagAttachmentStorage=()=>authorized?client.storage.from('project-attachments'):null;
+let generation=0, recovering=false;
+const syncBox=document.createElement('div');
+syncBox.style.cssText='padding:12px;margin:12px 0;border:1px solid #aab5c1;border-radius:8px;background:#fff;color:#182536';
+syncBox.innerHTML='<strong>Sinhronizacija</strong><p id="zag-sync-status" role="status">Čakam na prijavo.</p><button type="button" class="btn" id="zag-sync-read">Preveri oblak</button> <button type="button" class="btn" id="zag-sync-write" disabled>Prvi prenos v oblak</button>';
+function mountSyncBox(){const slot=document.getElementById('zag-sync-slot');if(slot&&syncBox.parentNode!==slot)slot.appendChild(syncBox);}
+new MutationObserver(mountSyncBox).observe(document.getElementById('app'),{childList:true,subtree:true});mountSyncBox();
+const syncStatus=syncBox.querySelector('#zag-sync-status'),read=syncBox.querySelector('#zag-sync-read'),write=syncBox.querySelector('#zag-sync-write');
+let busy=false, authorized=false, blocked=false, rev=null, baseline=null;
+let pushOwner=null;
+async function pushCall(body){
+ const {data:{session}}=await client.auth.getSession();
+ if(!authorized||!session||pushOwner!==session.user.id)throw Error('Najprej se prijavi.');
+ const res=await fetch('https://hxvwahlwcyztwzomfupy.supabase.co/functions/v1/poslovna-obvestila',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const value=await res.json();if(!res.ok)throw Error(value.error||'Nastavitev obvestil ni uspela.');return value;
+}
+function mountPush(){if(authorized&&pushOwner)void window.kamenPush?.mount(document.getElementById('kamen-push-panel'),pushCall,pushOwner);}
+new MutationObserver(mountPush).observe(document.getElementById('app'),{childList:true});
+
+window.zagGmailConnect=async(button)=>{
+ const out=document.getElementById('zag-settings-mail-result')||document.getElementById('zag-gmail-test-result');
+ if(!out||!authorized)return;
+ button.disabled=true;out.textContent='Pripravljam povezavo ...';
+ try{
+ const {data:{session},error}=await client.auth.getSession();
+ if(error||!session||!authorized)throw Error('Prijava je obvezna.');
+ const response=await fetch('https://hxvwahlwcyztwzomfupy.supabase.co/functions/v1/gmail-api',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,apikey:'sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr','Content-Type':'application/json'},body:JSON.stringify({action:'connect'})});
+ const result=await response.json();
+ if(!response.ok||!result.ok||!result.authorizationUrl)throw Error('Povezave ni bilo mogoče pripraviti (HTTP '+response.status+').');
+ const target=new URL(result.authorizationUrl);
+ if(target.origin!=='https://accounts.google.com'||target.pathname!=='/o/oauth2/v2/auth'||!authorized)throw Error('Neveljavna povezava.');
+ location.assign(target.href);
+ }catch(e){out.textContent=e.message||'Povezava ni uspela.';}finally{button.disabled=false;}
+};
+const zgCall=async(body)=>{
+ const {data:{session},error}=await client.auth.getSession();
+ if(error||!session||!authorized)throw Error('Prijava je obvezna.');
+ const response=await fetch('https://hxvwahlwcyztwzomfupy.supabase.co/functions/v1/gmail-api',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,apikey:'sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr','Content-Type':'application/json'},body:JSON.stringify(body)});
+ const result=await response.json();
+ const current=await client.auth.getSession();
+ if(!authorized||current.data.session?.user.id!==session.user.id)throw Error('Prijava se je spremenila.');
+ if(!response.ok||!result.ok)throw Error(result.error||'Napaka Gmail (HTTP '+response.status+')');
+ return result;
+};
+const {htmlPdf:zgHtmlPdf}=mountMailbox(zgCall);
 window.zagGmailTest=async(button)=>{
  const out=document.getElementById('zag-gmail-test-result');
  if(!out)return;
