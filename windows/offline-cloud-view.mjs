@@ -18,7 +18,7 @@ export function renderCloudOverview(root,data){
  }
  root.replaceChildren(fragment);
 }
-export function bindCloudOverview({reader,root,status,refresh,online=()=>globalThis.navigator?.onLine!==false}){
+export function bindCloudOverview({reader,root,status,refresh,online=()=>globalThis.navigator?.onLine!==false,events=globalThis}){
  let active=null,disposed=false;
  const show=bindSyncStatus(status);
  const draw=()=>renderCloudOverview(root,reader.data);
@@ -30,7 +30,7 @@ export function bindCloudOverview({reader,root,status,refresh,online=()=>globalT
   if(!online()){show('offline');return Promise.resolve();}
   refresh.disabled=true;show('syncing');
   active=Promise.resolve().then(()=>reader.refresh()).then(()=>{
-   if(!disposed){draw();show('synced');}
+   if(!disposed){draw();show(online()?'synced':'offline');}
   }).catch(error=>{
    if(disposed)return;
    if(String(error.message).startsWith('AUTH_REQUIRED'))status.textContent='Potrebna je prijava';
@@ -38,6 +38,10 @@ export function bindCloudOverview({reader,root,status,refresh,online=()=>globalT
   }).finally(()=>{active=null;if(!disposed)refresh.disabled=false;});
   return active;
  }
+ const reconnect=()=>{void load();};
+ const disconnect=()=>{if(!disposed)show('offline');};
+ events.addEventListener?.('online',reconnect);
+ events.addEventListener?.('offline',disconnect);
  refresh.addEventListener('click',load);
- return {load,dispose(){disposed=true;refresh.disabled=true;refresh.removeEventListener('click',load);return active??Promise.resolve();}};
+ return {load,dispose(){disposed=true;events.removeEventListener?.('online',reconnect);events.removeEventListener?.('offline',disconnect);refresh.disabled=true;refresh.removeEventListener('click',load);return active??Promise.resolve();}};
 }
