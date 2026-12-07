@@ -45,12 +45,23 @@ gate.querySelector('form').onsubmit=async e=>{
  const notice=document.createElement('button');notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;notice.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';document.body.append(notice);
  const bridge=await openAuthenticatedBusinessBridge({...identity,session:syncSession,online:()=>navigator.onLine,events:window,onStatus:s=>{gate.querySelector('[role=status]').textContent=s;},onData:snapshot=>{if(!ready)return;incoming=snapshot;incomingVersion=localVersion;notice.hidden=false;}});
  db=bridge.data;
- window.zagPreviewSave=next=>{localVersion++;incoming=null;notice.hidden=true;return bridge.save(next);};
+ let displayedBase=structuredClone(db),saveTail=Promise.resolve(),saveBlocked=null;
+ window.zagPreviewSave=next=>{
+  localVersion++;const version=localVersion,snapshot=structuredClone(next);
+  const task=saveTail.then(async()=>{
+   if(saveBlocked)throw saveBlocked;
+   try{await bridge.save(snapshot,displayedBase);displayedBase=snapshot;
+    incoming=bridge.data;incomingVersion=localVersion;notice.hidden=false;
+    if(version===localVersion)dirty=false;
+   }catch(error){saveBlocked=error;notice.textContent='Shranjevanje ustavljeno – potreben pregled sprememb';notice.hidden=false;throw error;}
+  });
+  saveTail=task.catch(()=>{});return task;
+ };
  let dirty=false;
  document.addEventListener('input',()=>{if(ready)dirty=true;},true);
  document.addEventListener('change',()=>{if(ready)dirty=true;},true);
  const idle=()=>!dirty&&!document.querySelector('form:not([hidden]):not(dialog form),dialog[open],[contenteditable=true],input:focus,textarea:focus,select:focus');
- const applyIncoming=async manual=>{if(!incoming||incomingVersion!==localVersion)return;if(manual){if(!confirm('Osvežim podatke? Nedokončani vnosi v odprtem obrazcu se lahko izgubijo.'))return;}else if(!idle())return;try{await bridge.flush();if(!incoming||incomingVersion!==localVersion||(!manual&&!idle()))return;db=bridge.data;incoming=null;notice.hidden=true;dirty=false;render();}catch{notice.hidden=false;}};
+ const applyIncoming=async manual=>{if(saveBlocked||!incoming||incomingVersion!==localVersion)return;if(manual){if(!confirm('Osvežim podatke? Nedokončani vnosi v odprtem obrazcu se lahko izgubijo.'))return;}else if(!idle())return;try{await saveTail;await bridge.flush();if(saveBlocked||!incoming||incomingVersion!==localVersion||(!manual&&!idle()))return;db=bridge.data;displayedBase=structuredClone(db);incoming=null;notice.hidden=true;dirty=false;render();}catch{notice.hidden=false;}};
  notice.onclick=()=>void applyIncoming(true);
  setInterval(()=>{if(ready&&incoming)void applyIncoming(false);},1000);
  photoSession=await createOfflineSession('business-cloud-photos:'+identity.userId,input.value);
@@ -92,7 +103,7 @@ gate.querySelector('form').onsubmit=async e=>{
  const task=photoTail.then(async()=>{await catalog.markDeleted(id);try{if(navigator.onLine)await photos.markDeleted(entry.projectId,id,catalog);}catch{toast('Izbris shranjen lokalno; sinhronizacija čaka.');}await refreshProjectAttachments();});
  photoTail=task.then(()=>{photoError=null;},error=>{photoError=error;toast('Izbris ni dokončan.');});return task;
  };
- window.zagPreviewFlush=async()=>{await photoTail;await pullTail;if(photoError)throw photoError;await catalog.flush();await bridge.flush();};
+ window.zagPreviewFlush=async()=>{await saveTail;if(saveBlocked)throw saveBlocked;await photoTail;await pullTail;if(photoError)throw photoError;await catalog.flush();await bridge.flush();};
  void photos.drain().catch(()=>{});
  render();ready=true;gate.close();return;
  }session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();const syncStatus=document.createElement('p');syncStatus.setAttribute('role','status');syncStatus.textContent='TEST – simulirana sinhronizacija';document.body.append(syncStatus);
