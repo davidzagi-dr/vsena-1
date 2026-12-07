@@ -26,11 +26,13 @@ import {openBusinessPhotos} from "./offline-business-photos.mjs";
 import {openPreviewSyncBridge} from "./offline-preview-sync-bridge.mjs";
 import {openAuthenticatedBusinessBridge} from "./offline-authenticated-business-bridge.mjs";
 import {createDesktopAuth} from "./offline-cloud-auth.mjs";
+import {unlockLocalBusiness} from "./offline-local-unlock.mjs";
+import {openLocalBusinessEditor} from "./offline-local-business-editor.mjs";
 import {openAuthenticatedAttachments} from "./offline-authenticated-attachments.mjs";
 import {openAttachmentCatalog} from "./offline-attachment-catalog.mjs";
 const connected=false; // Enabled only in a separately generated test entry.
 const gate=document.createElement('dialog');
-gate.innerHTML=connected?'<form><h2>TEST – povezava s Supabase</h2><input name="email" type="email" required placeholder="E-pošta"><input name="loginPassword" type="password" required placeholder="Geslo za prijavo"><input name="vault" type="password" minlength="12" required placeholder="Ločeno lokalno geslo"><button>Prijava</button><p role="status"></p></form>':'<form><h2>Odkleni testno shrambo</h2><p>Uporabi izmišljeno geslo, ne poslovnega.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
+gate.innerHTML=connected?'<form><h2>TEST – povezava s Supabase</h2><input name="email" type="email" required placeholder="E-pošta"><input name="loginPassword" type="password" required placeholder="Geslo za prijavo"><input name="vault" type="password" minlength="12" required placeholder="Ločeno lokalno geslo"><button>Prijava</button><button type="submit" value="offline" formnovalidate>Odpri brez interneta</button><p role="status"></p></form>':'<form><h2>Odkleni testno shrambo</h2><p>Uporabi izmišljeno geslo, ne poslovnega.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
 document.body.append(gate);
 gate.addEventListener('cancel',e=>e.preventDefault());
 gate.showModal();
@@ -38,12 +40,26 @@ gate.querySelector('form').onsubmit=async e=>{
  e.preventDefault();const input=gate.querySelector(connected?'[name=vault]':'input'),button=gate.querySelector('button');if(button.disabled)return;button.disabled=true;
  let session,auth,syncSession,photoSession,catalogSession;
  try{if(connected){
+ const localOnly=e.submitter?.value==='offline';
+ const email=gate.querySelector('[name=email]').value.trim().toLowerCase();
+ if(localOnly){
+  if(navigator.onLine)throw Error('Za lokalno odklepanje prekini internetno povezavo.');
+  const userId=localStorage.getItem('windows-test-user:'+email);
+  if(!userId||input.value.length<12)throw Error('Najprej se prijavi prek spleta.');
+  const unlocked=await unlockLocalBusiness(userId,input.value);syncSession=unlocked.session;
+  const editor=await openLocalBusinessEditor(syncSession);db=editor.data;let base=structuredClone(db),tail=Promise.resolve();
+  window.zagPreviewSave=next=>{const snapshot=structuredClone(next);const task=tail.then(async()=>{await editor.save(snapshot,base);base=snapshot;});tail=task.catch(()=>{});return task;};
+  window.zagPreviewFlush=async()=>{await tail;await editor.flush();};
+  window.zagIssueInvoice=async()=>{throw Error('Za izdajo računa je potrebna povezava.');};
+  gate.close();render();toast('Lokalno delo – za sinhronizacijo se ponovno prijavi prek spleta.');return;
+ }
  auth=createDesktopAuth(window.supabase.createClient);
  const identity=await auth.login(gate.querySelector('[name=email]').value,gate.querySelector('[name=loginPassword]').value);
  syncSession=await createOfflineSession('business-cloud-test:'+identity.userId,input.value);
  let incoming=null,ready=false,localVersion=0,incomingVersion=0;
  const notice=document.createElement('button');notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;notice.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';document.body.append(notice);
  const bridge=await openAuthenticatedBusinessBridge({...identity,session:syncSession,online:()=>navigator.onLine,events:window,onStatus:s=>{gate.querySelector('[role=status]').textContent=s;},onData:snapshot=>{if(!ready)return;incoming=snapshot;incomingVersion=localVersion;notice.hidden=false;}});
+ localStorage.setItem('windows-test-user:'+email,identity.userId);
  db=bridge.data;
  window.zagIssueInvoice=async id=>{
   if(!navigator.onLine||saveBlocked)throw Error('Najprej sinhroniziraj osnutek.');
