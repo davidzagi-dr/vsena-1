@@ -19,3 +19,26 @@ test('unapproved user and invalid path cannot upload',async()=>{
  assert.equal(t.uploads,0);
  assert.throws(()=>createTestStorageTransport({client:t.client,userId:'u',workspaceId:'zagorc'}),/ločena/);
 });
+
+test('two devices share project-scoped deletion markers and retries are idempotent',async()=>{
+ const rows=new Map();let approved=true;
+ const client={auth:{async getUser(){return {data:{user:{id:'u'}}};}},from(table){
+  if(table==='app_users')return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:approved?{user_id:'u'}:null};}};
+  assert.equal(table,'windows_test_attachment_deletions');
+  let project;
+  return {select(){return this;},eq(key,value){assert.equal(key,'project_id');project=value;return this;},order(){return this;},
+   async range(start,end){return {data:[...rows.values()].filter(r=>r.project_id===project).sort((a,b)=>a.attachment_id.localeCompare(b.attachment_id)).slice(start,end+1)};},
+   async insert(row){const key=row.project_id+'/'+row.attachment_id;if(rows.has(key))return {error:{code:'23505'}};rows.set(key,row);return {error:null};}};
+ }};
+ const a=createTestStorageTransport({client,userId:'u',workspaceId:'windows-test'});
+ const b=createTestStorageTransport({client,userId:'u',workspaceId:'windows-test'});
+ await a.markDeleted('p','photo');await a.markDeleted('p','photo');
+ assert.deepEqual(await b.listDeletions('p'),['photo']);
+ assert.deepEqual(await b.listDeletions('q'),[]);
+ for(let i=0;i<101;i++)await a.markDeleted('q','a'+String(i).padStart(3,'0'));
+ assert.equal((await b.listDeletions('q')).length,101);
+ await assert.rejects(a.markDeleted('p','../bad'),/Neveljaven/);
+ approved=false;
+ await assert.rejects(b.listDeletions('p'),/AUTH_REQUIRED/);
+ await assert.rejects(b.markDeleted('p','other'),/AUTH_REQUIRED/);
+});
