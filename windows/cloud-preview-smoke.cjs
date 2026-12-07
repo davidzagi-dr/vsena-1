@@ -34,6 +34,15 @@ const assert=require('node:assert/strict');
    return status===401||status===403||(status===200&&Array.isArray(data)&&data.length===0);
   });
   assert.equal(denied,true);
+  await writePage.evaluate(()=>{window.zagPreviewFlush=()=>new Promise(resolve=>{window.finishTestFlush=resolve;});});
+  await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].close();});
+  await writePage.waitForFunction(()=>typeof window.finishTestFlush==='function');
+  assert.equal(writePage.isClosed(),false);
+  const closed=writePage.waitForEvent('close',{timeout:15000});
+  await writePage.evaluate(()=>{setTimeout(()=>window.finishTestFlush(),100);});
+  await closed;
+  app=null;
+  console.log('Close guard waited for local flush before closing');
   console.log('Isolated write screen loaded; project creation locked before login; anonymous test data access denied');
  }finally{if(app)await app.close();await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
