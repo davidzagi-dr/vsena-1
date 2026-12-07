@@ -1,4 +1,4 @@
-const {app,BrowserWindow,protocol,net,session}=require("electron");
+const {app,BrowserWindow,protocol,net,session,ipcMain,shell}=require("electron");
 const path=require("node:path");
 const fs=require("node:fs/promises");
 const mime={".html":"text/html; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".js":"text/javascript; charset=utf-8",".jpg":"image/jpeg",".webmanifest":"application/manifest+json"};
@@ -24,7 +24,8 @@ app.whenReady().then(()=>{
  });
  if(preview)ses.clearStorageData({storages:["localstorage","serviceworkers","cachestorage"]}).then(()=>openWindow());else openWindow();
  function openWindow(){
- const win=new BrowserWindow({width:1280,height:850,minWidth:800,minHeight:600,webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
+ let oauth=null;
+ const win=new BrowserWindow({width:1280,height:850,minWidth:800,minHeight:600,webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,...(connected?{preload:path.join(__dirname,"google-preload.cjs")}:{})}});
  win.webContents.setWindowOpenHandler(({url})=>((preview||connected)&&url==="about:blank")?{action:"allow",overrideBrowserWindowOptions:{parent:win,width:900,height:1000,webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}}}:{action:"deny"});
  win.webContents.on("did-create-window",child=>{
   child.webContents.setWindowOpenHandler(()=>({action:"deny"}));
@@ -39,6 +40,13 @@ app.whenReady().then(()=>{
   event.preventDefault();if(closing)return;closing=true;
   win.webContents.executeJavaScript("typeof window.zagPreviewFlush === 'function' ? window.zagPreviewFlush().then(()=>true) : true").then(ok=>{if(ok){allowClose=true;win.close();}}).catch(()=>{require("electron").dialog.showMessageBox(win,{type:"error",message:"Shranjevanje ni uspelo. Program ostaja odprt."});}).finally(()=>{closing=false;});
  });
+ if(connected){
+ const verify=e=>{if(e.sender!==win.webContents||e.senderFrame?.url!==entry)throw Error('Invalid OAuth sender');};
+ ipcMain.handle('zag-google-begin',async e=>{verify(e);if(oauth)throw Error('Prijava že poteka.');oauth=await require('./google-loopback.cjs').openGoogleLoopback();return oauth.redirectTo;});
+ ipcMain.handle('zag-google-complete',async(e,url)=>{verify(e);const flow=oauth;if(!flow)throw Error('Prijava ni začeta.');try{const u=new URL(url);if(u.origin!=='https://hxvwahlwcyztwzomfupy.supabase.co'||u.pathname!=='/auth/v1/authorize'||u.searchParams.get('provider')!=='google'||u.searchParams.get('redirect_to')!==flow.redirectTo)throw Error('Neveljaven naslov prijave.');await shell.openExternal(u.href);return await flow.result;}finally{flow.close();oauth=null;}});
+ ipcMain.handle('zag-google-cancel',e=>{verify(e);oauth?.close();oauth=null;});
+ win.on('closed',()=>{oauth?.close();for(const name of ['begin','complete','cancel'])ipcMain.removeHandler('zag-google-'+name);});
+ }
  win.loadURL(entry);
  }
 });
