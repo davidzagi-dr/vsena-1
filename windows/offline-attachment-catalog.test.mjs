@@ -44,3 +44,20 @@ test('failed deletion persistence preserves visible attachment',async()=>{
  assert.equal(catalog.isDeleted('a'),false);
  assert.equal(catalog.list('p').length,1);
 });
+
+test('restart discovers all projects with offline deletion markers',async()=>{
+ let stored;
+ const session={async restore(){return structuredClone(stored);},async persist(data,baseline,revision){stored=structuredClone({data,baseline,revision});},async close(){}};
+ let catalog=await openAttachmentCatalog(session);
+ await catalog.add({id:'a',projectId:'p'});
+ await catalog.add({id:'b',projectId:'q'});
+ await catalog.add({id:'c',projectId:'r'});
+ await catalog.markDeleted('a');
+ await catalog.markDeleted('b');
+ await catalog.applyDeletion('p','d');
+ await catalog.close();
+ catalog=await openAttachmentCatalog(session);
+ assert.deepEqual(catalog.deletionProjects().sort(),['p','q']);
+ assert.deepEqual(catalog.deleted('p').map(e=>e.id).sort(),['a','d']);
+ assert.equal(catalog.list('r').length,1);
+});
