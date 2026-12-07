@@ -5,10 +5,10 @@ const mime={".html":"text/html; charset=utf-8",".mjs":"text/javascript; charset=
 async function serve(file){try{return new Response(await fs.readFile(file),{headers:{"Content-Type":mime[path.extname(file)]||"application/octet-stream"}});}catch{return new Response("Not found",{status:404});}}
 protocol.registerSchemesAsPrivileged([{scheme:"kamenzagi-dev",privileges:{standard:true,secure:true,supportFetchAPI:true,codeCache:true}}]);
 app.whenReady().then(()=>{
- const connected=process.argv.includes("--business-cloud-test");
  const cloudWrite=process.argv.includes("--cloud-write-test");
  const cloud=cloudWrite||process.argv.includes("--cloud-preview");
- const preview=!connected&&!cloud&&process.argv.includes("--business-preview");
+ const preview=!cloud&&process.argv.includes("--business-preview");
+ const connected=!cloud&&!preview&&!process.argv.includes("--offline-demo");
  const ses=session.fromPartition(connected?"persist:business-cloud-test-isolated":cloudWrite?"persist:cloud-write-isolated":cloud?"persist:cloud-read-isolated":preview?"persist:business-preview-isolated":"persist:offline-development");
  ses.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!details.url.startsWith("kamenzagi-dev://local/")&&!details.url.startsWith("data:")&&!details.url.startsWith("blob:kamenzagi-dev://local/")&&!((cloud||connected)&&details.url.startsWith("https://hxvwahlwcyztwzomfupy.supabase.co/"))}));
  ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
@@ -41,9 +41,9 @@ app.whenReady().then(()=>{
   win.webContents.executeJavaScript("typeof window.zagPreviewFlush === 'function' ? window.zagPreviewFlush().then(()=>true) : true").then(ok=>{if(ok){allowClose=true;win.close();}}).catch(()=>{require("electron").dialog.showMessageBox(win,{type:"error",message:"Shranjevanje ni uspelo. Program ostaja odprt."});}).finally(()=>{closing=false;});
  });
  if(connected){
- const verify=e=>{if(e.sender!==win.webContents||e.senderFrame?.url!==entry)throw Error('Invalid OAuth sender');};
+ const verify=e=>{if(e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame||e.senderFrame.url!==entry)throw Error('Invalid OAuth sender');};
  ipcMain.handle('zag-google-begin',async e=>{verify(e);if(oauth)throw Error('Prijava že poteka.');oauth=await require('./google-loopback.cjs').openGoogleLoopback();return oauth.redirectTo;});
- ipcMain.handle('zag-google-complete',async(e,url)=>{verify(e);const flow=oauth;if(!flow)throw Error('Prijava ni začeta.');try{const u=new URL(url);if(u.origin!=='https://hxvwahlwcyztwzomfupy.supabase.co'||u.pathname!=='/auth/v1/authorize'||u.searchParams.get('provider')!=='google'||u.searchParams.get('redirect_to')!==flow.redirectTo)throw Error('Neveljaven naslov prijave.');await shell.openExternal(u.href);return await flow.result;}finally{flow.close();oauth=null;}});
+ ipcMain.handle('zag-google-complete',async(e,url)=>{verify(e);const flow=oauth;if(!flow)throw Error('Prijava ni začeta.');try{const u=new URL(url);if(u.origin!=='https://hxvwahlwcyztwzomfupy.supabase.co'||u.pathname!=='/auth/v1/authorize'||u.searchParams.get('provider')!=='google'||u.username||u.password||u.hash||u.searchParams.getAll('redirect_to').length!==1||u.searchParams.get('redirect_to')!==flow.redirectTo||u.searchParams.get('code_challenge_method')?.toLowerCase()!=='s256'||!/^[A-Za-z0-9_-]{43}$/.test(u.searchParams.get('code_challenge')||''))throw Error('Neveljaven naslov prijave.');await shell.openExternal(u.href);return await flow.result;}finally{flow.close();oauth=null;}});
  ipcMain.handle('zag-google-cancel',e=>{verify(e);oauth?.close();oauth=null;});
  win.on('closed',()=>{oauth?.close();for(const name of ['begin','complete','cancel'])ipcMain.removeHandler('zag-google-'+name);});
  }

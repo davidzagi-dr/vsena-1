@@ -34,6 +34,18 @@ jobs:
         run: npm run build -- --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Install and open the built Windows application
+        working-directory: windows
+        shell: pwsh
+        run: |
+          npm install --no-save playwright
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installer = @(Get-ChildItem dist -Filter '*.exe')
+          if ($installer.Count -ne 1) { throw 'Expected one NSIS installer' }
+          $destination = Join-Path $env:RUNNER_TEMP 'kamenZAGI-NSIS-test'
+          $install = Start-Process -FilePath $installer[0].FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "NSIS exit $($install.ExitCode)" }
+          node installed-smoke.cjs (Join-Path $destination 'kamenZAGI razvoj.exe')
       - uses: actions/upload-artifact@v4
         with:
           name: kamenzagi-development-installer

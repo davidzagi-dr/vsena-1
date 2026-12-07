@@ -22,7 +22,8 @@
     "appId": "si.zagorc.kamenzagi.dev",
     "productName": "kamenZAGI razvoj",
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "build/kamenzagi.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -30,6 +31,8 @@
     },
     "files": [
       "main.cjs",
+      "google-preload.cjs",
+      "google-loopback.cjs",
       "package.json",
       "offline-*.mjs",
       "offline-demo.html",

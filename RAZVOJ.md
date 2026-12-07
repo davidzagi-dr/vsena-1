@@ -88,3 +88,9 @@ Referenca je main/index.html (blob fff10bad907900c1f4693a57c754afbeb91bad86). Ra
 - Commit 4dcf95091623a985c91908dc1cc32a71ba3f7a2d: CI 238, Electron smoke 180 in namestitvena postopka 209/204 uspešni. Dejanska skupna predloga testnega računa se odpre, QR slika se naloži in Electron izdela PDF. Fizično skeniranje in vizualna primerjava še nista potrjena.
 - Commit e0c4aeb26177b726d1e8acc519c40d59a61afd7b: dodani izolirani testi prevzema Google seje, preverjanja identitete in odobritve ter čiščenja neuspešne seje. Novi CI še ni potrjen. Testi uporabljajo izmišljene žetone; Google OAuth v brskalniku še ni povezan.
 - Naslednje: varen PKCE povratni kanal iz zunanjega brskalnika, povezava obstoječih Gmail/Drive funkcij brez dostopa do produkcijskih podatkov. Brez sprememb main ali nastavitev Google.
+
+## 7. 12. 2026 – običajni zagon nameščene razvojne aplikacije
+
+Izhodišče ee23cf3: Actions 248 (razvojni testi), 190 (Electron) ter gradnji 214 in 219 so uspešni. Lokalna ponovitev: 114/114. Namestitveni manifest je kljub predhodnim zelenim gradnjam izpuščal google-preload.cjs in google-loopback.cjs. Obe datoteki sta zdaj vključeni. Običajni zagon odpre prijavo za skupni poslovni vmesnik v okolju windows-test. Stari tehnični demo ostane dosegljiv z --offline-demo. Ikona namestitvenega programa izvira iz kamenZAGI.svg. CI za NSIS zdaj preveri še tiho namestitev, običajni zagon, zaklenjen zaslon in dejanski lokalni povratni kanal iz nameščenega paketa. Pri tem ne odpre Google računa.
+
+V Supabase so ob pregledu aktivne funkcije gmail-api (17), drive-backup (16) in poslovna-obvestila (2). Opravilo zagorc-drive-backup je aktivno, uporablja preverjanje Europe/Ljubljana, zadnji zabeleženi uspeh je bil 7. 12. ob 11.49 po lokalnem času. To ni dokaz vsebine PDF ali obnove. V app_users so trije zapisi, čeprav sta pričakovana dva uporabnika. Lastnik naj preveri seznam odobritev. Pregled je bil samo bralen.
