@@ -23,9 +23,10 @@ export async function openSyncState(session){
   });},
   edit(data){const snapshot=copy(data);return change(s=>{if(!s.remote)throw Error('Najprej naloži oblak.');s.local=snapshot;return s;});},
   editFrom(base,data,merge){const original=copy(base),snapshot=copy(data);return change(s=>{
+   if(s.conflictDraft)throw Error('SYNC_CONFLICT: shranjen osnutek zahteva pregled.');
    if(!s.remote)throw Error('Najprej naloži oblak.');
-   s.local=merge(original,snapshot,s.local);return s;
-  });},
+   try{s.local=merge(original,snapshot,s.local);}catch(error){if(!String(error.message).includes('SYNC_CONFLICT'))throw error;s.conflictDraft={base:original,data:snapshot,reason:String(error.message)};}return s;
+  }).then(s=>{if(s.conflictDraft)throw Error(s.conflictDraft.reason);return s;});},
   begin(){return change(s=>{if(!s.remote||s.pending)throw Error('Prenos že čaka ali oblak ni naložen.');s.pending={data:copy(s.local),revision:s.remote.revision};return s;});},
   reconcile(data,revision){const snapshot=copy(data);return change(s=>{
    if(!s.pending||!validRevision(revision))throw Error('Ni čakajočega prenosa.');
