@@ -83,6 +83,25 @@ const assert=require('node:assert/strict');
   assert.equal(await offline.evaluate(()=>db.projects.some(p=>p.id==='mock-project')),true);
   await offline.evaluate(async()=>{const next=structuredClone(db);next.projects.push({id:'offline-project',name:'Offline'});await window.zagPreviewSave(next);await window.zagPreviewFlush();});
   console.log('Cold offline unlock restored encrypted project data and saved local edits');
+  const remoteBefore=await offline.evaluate(()=>structuredClone(db));
+  // Restore the mock cloud baseline, excluding the locally queued project.
+  remoteBefore.projects=remoteBefore.projects.filter(p=>p.id!=='offline-project');
+  await app.close();app=null;
+  app=await _electron.launch({args:['.','--business-cloud-test','--user-data-dir='+profile],cwd:__dirname});
+  const resumed=await app.firstWindow();
+  await resumed.getByRole('button',{name:'Prijava',exact:true}).waitFor();
+  await resumed.evaluate(data=>{
+   let remote={data,revision:3};
+   window.testRemote=()=>structuredClone(remote);
+   window.supabase.createClient=()=>({auth:{async signInWithPassword(){return {data:{user:{id:'mock-user'}}};},async getUser(){return {data:{user:{id:'mock-user'}}};},async signOut(){}},from(table){return {select(){return this;},eq(key,id){if(id!==(table==='app_users'?'mock-user':'windows-test'))throw Error('Unexpected workspace');return this;},async maybeSingle(){return {data:{user_id:'mock-user'}};},async single(){return {data:structuredClone(remote)};}};},async rpc(name,args){if(name!=='save_business_data'||args.p_id!=='windows-test'||args.p_revision!==remote.revision)throw Error('Unexpected write');remote={data:structuredClone(args.p_data),revision:remote.revision+1};return {data:remote.revision};}});
+  },remoteBefore);
+  await resumed.locator('dialog input[name=email]').fill('mock@example.invalid');
+  await resumed.locator('dialog input[name=loginPassword]').fill('mock-only-password');
+  await resumed.locator('dialog input[name=vault]').fill('mock-vault-password-123');
+  await resumed.getByRole('button',{name:'Prijava',exact:true}).click();
+  await resumed.waitForFunction(()=>window.testRemote().data.projects.some(p=>p.id==='offline-project'));
+  console.log('Offline project synchronized after reauthentication');
+
 
  }finally{if(app)await app.close();await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
