@@ -1,0 +1,17 @@
+// Use a dedicated encrypted session, separate from the business snapshot.
+export async function openAttachmentCatalog(session){
+ const restored=await session.restore();
+ let entries=restored?.data??[],revision=restored?.revision??0,tail=Promise.resolve();
+ if(!Array.isArray(entries))throw Error('Neveljaven seznam priponk.');
+ function change(fn){
+  const task=tail.then(async()=>{const next=fn(structuredClone(entries));await session.persist(next,{},revision+1);entries=next;revision++;});
+  tail=task.catch(()=>{});return task;
+ }
+ return {
+  list(projectId){return structuredClone(entries.filter(e=>e.projectId===projectId));},
+  get(id){return structuredClone(entries.find(e=>e.id===id)??null);},
+  add(metadata){const m=structuredClone(metadata);if(!m.id||!m.projectId)throw Error('Manjka ID priponke ali projekta.');return change(next=>{const old=next.find(e=>e.id===m.id);if(old){if(JSON.stringify(old)!==JSON.stringify(m))throw Error('ID priponke že obstaja.');return next;}return [...next,m];});},
+  async flush(){await tail;},
+  async close(){await tail;await session.close();}
+ };
+}
