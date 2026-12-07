@@ -5,9 +5,10 @@ const mime={".html":"text/html; charset=utf-8",".mjs":"text/javascript; charset=
 async function serve(file){try{return new Response(await fs.readFile(file),{headers:{"Content-Type":mime[path.extname(file)]||"application/octet-stream"}});}catch{return new Response("Not found",{status:404});}}
 protocol.registerSchemesAsPrivileged([{scheme:"kamenzagi-dev",privileges:{standard:true,secure:true,supportFetchAPI:true,codeCache:true}}]);
 app.whenReady().then(()=>{
- const cloud=process.argv.includes("--cloud-preview");
+ const cloudWrite=process.argv.includes("--cloud-write-test");
+ const cloud=cloudWrite||process.argv.includes("--cloud-preview");
  const preview=!cloud&&process.argv.includes("--business-preview");
- const ses=session.fromPartition(cloud?"persist:cloud-read-isolated":preview?"persist:business-preview-isolated":"persist:offline-development");
+ const ses=session.fromPartition(cloudWrite?"persist:cloud-write-isolated":cloud?"persist:cloud-read-isolated":preview?"persist:business-preview-isolated":"persist:offline-development");
  ses.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!details.url.startsWith("kamenzagi-dev://local/")&&!details.url.startsWith("data:")&&!details.url.startsWith("blob:kamenzagi-dev://local/")&&!(cloud&&details.url.startsWith("https://hxvwahlwcyztwzomfupy.supabase.co/"))}));
  ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
  ses.protocol.handle("kamenzagi-dev",request=>{
@@ -24,7 +25,7 @@ app.whenReady().then(()=>{
  function openWindow(){
  const win=new BrowserWindow({width:1280,height:850,minWidth:800,minHeight:600,webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
  win.webContents.setWindowOpenHandler(()=>({action:"deny"}));
- const entry=cloud?"kamenzagi-dev://local/offline-cloud.html":preview?"kamenzagi-dev://local/index.html":"kamenzagi-dev://local/offline-demo.html";
+ const entry=cloudWrite?"kamenzagi-dev://local/offline-cloud.html?workspace=windows-test":cloud?"kamenzagi-dev://local/offline-cloud.html":preview?"kamenzagi-dev://local/index.html":"kamenzagi-dev://local/offline-demo.html";
  win.webContents.on("will-navigate",(event,target)=>{if(target!==entry)event.preventDefault();});
  let closing=false,allowClose=false;
  if(preview)win.on("close",event=>{
