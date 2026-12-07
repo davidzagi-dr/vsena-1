@@ -1,4 +1,4 @@
-import {mergeRecords} from './offline-record-merge.mjs';
+import {mergeRecords,equal} from './offline-record-merge.mjs';
 import {openSyncState} from './offline-sync-state.mjs';
 import {createSyncEngine} from './offline-sync-engine.mjs';
 import {createSyncController} from './offline-sync-controller.mjs';
@@ -18,6 +18,12 @@ export async function openSyncEditor({session,transport,online,events,onStatus,t
  const task=tail.then(async()=>{try{if(original===undefined)await state.edit(snapshot);else await state.editFrom(original,snapshot,mergeRecords);lastError=null;}catch(error){lastError=error;throw error;}});
  tail=task.catch(()=>{});
  return task.then(()=>{void controller.tick();});
+ },
+ resolveConflict(expectedLocal,resolved){
+  if(closed)return Promise.reject(Error('Shramba je zaprta.'));
+  const expected=structuredClone(expectedLocal),snapshot=structuredClone(resolved);
+  const task=tail.then(async()=>{await state.resolveConflict(expected,snapshot,equal);lastError=null;});
+  tail=task.catch(()=>{});return task.then(()=>{void controller.resume();});
  },
  async flush(){await tail;if(lastError)throw lastError;},
  async close(){closed=true;await tail;if(lastError){closed=false;throw lastError;}await controller.stop();await session.close();}
