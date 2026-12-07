@@ -77,7 +77,11 @@ gate.querySelector('form').onsubmit=async e=>{
   await photoTail;
   const projects=new Set(catalog.deletionProjects());
   if(viewedProject)projects.add(viewedProject);
-  for(const projectId of projects){try{await pullPhotos(projectId);}catch(error){console.warn('Sinhronizacija fotografij ni uspela:',error);}}
+  for(const projectId of projects){try{
+   const before=JSON.stringify(catalog.list(projectId));
+   await pullPhotos(projectId);
+   if(viewedProject===projectId&&before!==JSON.stringify(catalog.list(projectId)))await refreshProjectAttachments();
+  }catch(error){console.warn('Sinhronizacija fotografij ni uspela:',error);}}
  };
  window.addEventListener('online',()=>{void syncPhotoProjects();});
  window.setInterval(()=>{void syncPhotoProjects();},30000);
