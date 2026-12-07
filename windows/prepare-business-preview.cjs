@@ -51,6 +51,16 @@ gate.querySelector('form').onsubmit=async e=>{
   window.zagPreviewSave=next=>{const snapshot=structuredClone(next);const task=tail.then(async()=>{await editor.save(snapshot,base);base=snapshot;});tail=task.catch(()=>{});return task;};
   window.zagPreviewFlush=async()=>{await tail;await editor.flush();};
   window.zagIssueInvoice=async()=>{throw Error('Za izdajo računa je potrebna povezava.');};
+  const reconnect=document.createElement('button');reconnect.textContent='Brez povezave – ponovno se prijavi za sinhronizacijo';reconnect.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';
+  reconnect.disabled=!navigator.onLine;document.body.append(reconnect);
+  const updateConnection=()=>{reconnect.disabled=!navigator.onLine;reconnect.textContent=navigator.onLine?'Povezava obnovljena – prijavi se za sinhronizacijo':'Brez internetne povezave';};
+  window.addEventListener('online',updateConnection);window.addEventListener('offline',updateConnection);updateConnection();
+  reconnect.onclick=async()=>{
+   if(!navigator.onLine||!confirm('Shranim lokalne spremembe in ponovno odprem prijavo?'))return;
+   reconnect.disabled=true;
+   try{await tail;await editor.flush();await editor.close();location.reload();}
+   catch(error){reconnect.disabled=false;toast('Ponovna prijava ni uspela: '+error.message);}
+  };
   gate.close();render();toast('Lokalno delo – za sinhronizacijo se ponovno prijavi prek spleta.');return;
  }
  auth=createDesktopAuth(window.supabase.createClient);
