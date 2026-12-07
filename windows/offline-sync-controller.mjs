@@ -9,6 +9,7 @@ export function createSyncController({engine,online,events,onStatus=()=>{},inter
   status('syncing');
   active=Promise.resolve().then(()=>engine.sync()).then(s=>{if(running)status(s);}).catch(e=>{
    if(String(e.message).includes('SYNC_CONFLICT')){paused=true;if(running)status('conflict');}
+   else if(running&&String(e.message).includes('AUTH_REQUIRED'))status('auth-required');
    else if(running)status(online()?'retry':'offline');
   }).finally(()=>{active=null;});
   return active;
