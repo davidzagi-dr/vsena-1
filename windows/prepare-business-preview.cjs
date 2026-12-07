@@ -28,6 +28,7 @@ import {openAuthenticatedBusinessBridge} from "./offline-authenticated-business-
 import {createDesktopAuth} from "./offline-cloud-auth.mjs";
 import {unlockLocalBusiness} from "./offline-local-unlock.mjs";
 import {openLocalBusinessEditor} from "./offline-local-business-editor.mjs";
+import {openTestAttachmentQueue} from "./offline-test-attachment-queue.mjs";
 import {openAuthenticatedAttachments} from "./offline-authenticated-attachments.mjs";
 import {openAttachmentCatalog} from "./offline-attachment-catalog.mjs";
 const connected=false; // Enabled only in a separately generated test entry.
@@ -49,7 +50,17 @@ gate.querySelector('form').onsubmit=async e=>{
   const unlocked=await unlockLocalBusiness(userId,input.value);syncSession=unlocked.session;
   const editor=await openLocalBusinessEditor(syncSession);db=editor.data;let base=structuredClone(db),tail=Promise.resolve();
   window.zagPreviewSave=next=>{const snapshot=structuredClone(next);const task=tail.then(async()=>{await editor.save(snapshot,base);base=snapshot;});tail=task.catch(()=>{});return task;};
-  window.zagPreviewFlush=async()=>{await tail;await editor.flush();};
+  photoSession=await createOfflineSession('business-cloud-photos:'+userId,input.value);
+  catalogSession=await createOfflineSession('business-cloud-catalog:'+userId,input.value);
+  const catalog=await openAttachmentCatalog(catalogSession);
+  const photos=openTestAttachmentQueue({session:photoSession,workspaceId:'windows-test',online:()=>false,send:async()=>{throw Error('Lokalna seja.');},canUpload:async()=>false});
+  let photoTail=Promise.resolve(),photoFailure=null;
+  const photoTask=fn=>{const task=photoTail.then(fn);photoTail=task.catch(error=>{photoFailure=error;});return task;};
+  window.zagPreviewPhotoList=async projectId=>Promise.all(catalog.list(projectId).map(async f=>({...f,blob:(await photos.load(f.id)).blob})));
+  window.zagPreviewPhotoLoad=async id=>{const f=catalog.get(id);return f?{...f,blob:(await photos.load(id)).blob}:null;};
+  window.zagPreviewPhotoSave=(projectId,files)=>photoTask(async()=>{for(const file of Array.from(files||[])){const metadata={id:crypto.randomUUID(),projectId,name:file.name||'priponka',type:file.type,created:Date.now()};await photos.save(metadata,file);await catalog.add(metadata);}await refreshProjectAttachments();});
+  window.zagPreviewPhotoRemove=id=>photoTask(async()=>{if(catalog.get(id)&&confirm('Odstranim testno fotografijo?')){await catalog.markDeleted(id);await refreshProjectAttachments();}});
+  window.zagPreviewFlush=async()=>{await tail;await editor.flush();await photoTail;if(photoFailure)throw photoFailure;await catalog.flush();};
   window.zagIssueInvoice=async()=>{throw Error('Za izdajo računa je potrebna povezava.');};
   const reconnect=document.createElement('button');reconnect.textContent='Brez povezave – ponovno se prijavi za sinhronizacijo';reconnect.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';
   reconnect.disabled=!navigator.onLine;document.body.append(reconnect);
@@ -58,7 +69,7 @@ gate.querySelector('form').onsubmit=async e=>{
   reconnect.onclick=async()=>{
    if(!navigator.onLine||!confirm('Shranim lokalne spremembe in ponovno odprem prijavo?'))return;
    reconnect.disabled=true;
-   try{await tail;await editor.flush();await editor.close();location.reload();}
+   try{await window.zagPreviewFlush();await photos.close();await catalog.close();await photoSession.close();await editor.close();location.reload();}
    catch(error){reconnect.disabled=false;toast('Ponovna prijava ni uspela: '+error.message);}
   };
   gate.close();render();toast('Lokalno delo – za sinhronizacijo se ponovno prijavi prek spleta.');return;
