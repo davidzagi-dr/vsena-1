@@ -79,6 +79,21 @@ gate.querySelector('form').onsubmit=async e=>{
    try{await saveTail;await bridge.resolveConflict(expected,expected);saveBlocked=null;db=bridge.data;displayedBase=structuredClone(db);incoming=null;notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;dirty=false;dialog.close();render();toast('Konflikt razrešen.');}
    catch(error){keep.disabled=false;reason.textContent='Razrešitev ni uspela: '+error.message;}
   };dialog.append(keep);
+  const mine=document.createElement('button');mine.textContent='Predogled mojih sprememb';
+  mine.onclick=()=>{
+   try{
+    const resolved=bridge.previewKeepMine(expected);
+    const preview=document.createElement('pre');preview.textContent=JSON.stringify(resolved,null,2);preview.style.cssText='max-height:30vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere';
+    const accept=document.createElement('button');accept.textContent='Potrdi združene podatke';
+    mine.disabled=true;dialog.append(preview,accept);
+    accept.onclick=async()=>{
+     if(!confirm('Potrdi prikazane podatke? Pri konfliktnih zapisih bo imela prednost tvoja različica. Pri ponudbah in računih se lahko zamenja celotna zbirka.'))return;
+     accept.disabled=true;keep.disabled=true;
+     try{await saveTail;await bridge.resolveConflict(expected,resolved);saveBlocked=null;db=bridge.data;displayedBase=structuredClone(db);incoming=null;notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;dirty=false;dialog.close();render();toast('Konflikt razrešen.');}
+     catch(error){accept.disabled=false;keep.disabled=false;reason.textContent='Razrešitev ni uspela: '+error.message;}
+    };
+   }catch(error){reason.textContent=error.message;}
+  };dialog.append(mine);
   const close=document.createElement('button');close.textContent='Zapri pregled';close.onclick=()=>dialog.close();dialog.append(close);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
  };
