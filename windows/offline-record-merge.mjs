@@ -24,7 +24,7 @@ export function mergeRecords(base,local,remote){
  const out=Object.create(null);
  for(const k of new Set([...Object.keys(base),...Object.keys(local),...Object.keys(remote)])){
   const b=Object.hasOwn(base,k)?base[k]:undefined,l=Object.hasOwn(local,k)?local[k]:undefined,r=Object.hasOwn(remote,k)?remote[k]:undefined;
-  const v=['projects','clients'].includes(k)?records(b,l,r,k):choose(b,l,r,k);
+  const v=['projects','clients','calendarTasks','shoppingList','expenses'].includes(k)?records(b??[],l??[],r??[],k):choose(b,l,r,k);
   if(v!==undefined)out[k]=v;
  }
  return JSON.parse(JSON.stringify(out));
