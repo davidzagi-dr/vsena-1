@@ -62,10 +62,20 @@ gate.querySelector('form').onsubmit=async e=>{
  const task=photoTail.then(async()=>{for(const file of Array.from(files||[])){const metadata=await photos.save(projectId,file);await catalog.add(metadata);}await refreshProjectAttachments();toast('Fotografije shranjene lokalno.');});
  photoTail=task.then(()=>{photoError=null;},error=>{photoError=error;toast('Shranjevanje fotografij ni uspelo.');});return task;
  };
- window.zagPreviewPhotoList=async projectId=>Promise.all(catalog.list(projectId).map(async f=>({...f,blob:(await photos.load(f.id)).blob})));
+ let viewedProject=null,pullTail=Promise.resolve();
+ const pullPhotos=projectId=>{
+  const task=pullTail.then(async()=>{if(navigator.onLine)await photos.pull(projectId,catalog);});
+  pullTail=task.catch(()=>{});return task;
+ };
+ window.zagPreviewPhotoList=async projectId=>{
+  viewedProject=projectId;
+  try{await pullPhotos(projectId);}catch(error){console.warn('Prenos fotografij ni uspel:',error);}
+  return Promise.all(catalog.list(projectId).map(async f=>({...f,blob:(await photos.load(f.id)).blob})));
+ };
+ window.addEventListener('online',()=>{if(viewedProject)void pullPhotos(viewedProject).catch(()=>{});});
  window.zagPreviewPhotoLoad=async id=>{const f=catalog.get(id);return f?{...f,blob:(await photos.load(id)).blob}:null;};
  window.zagPreviewPhotoRemove=async()=>toast('Brisanje sinhroniziranih fotografij še ni omogočeno.');
- window.zagPreviewFlush=async()=>{await photoTail;if(photoError)throw photoError;await catalog.flush();await bridge.flush();};
+ window.zagPreviewFlush=async()=>{await photoTail;await pullTail;if(photoError)throw photoError;await catalog.flush();await bridge.flush();};
  void photos.drain().catch(()=>{});
  render();ready=true;gate.close();return;
  }session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();const syncStatus=document.createElement('p');syncStatus.setAttribute('role','status');syncStatus.textContent='TEST – simulirana sinhronizacija';document.body.append(syncStatus);
