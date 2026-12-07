@@ -98,7 +98,7 @@ gate.querySelector('form').onsubmit=async e=>{
  window.zagPreviewSave=next=>{
   localVersion++;const version=localVersion,snapshot=structuredClone(next);
   const task=saveTail.then(async()=>{
-   if(saveBlocked)throw saveBlocked;
+   if(saveBlocked||bridge.conflictDraft)throw saveBlocked||Error('SYNC_CONFLICT: potreben pregled');
    try{await bridge.save(snapshot,displayedBase);displayedBase=snapshot;
     incoming=bridge.data;incomingVersion=localVersion;notice.hidden=false;
     if(version===localVersion)dirty=false;
@@ -136,7 +136,7 @@ gate.querySelector('form').onsubmit=async e=>{
     const accept=document.createElement('button');accept.textContent='Potrdi združene podatke';
     mine.disabled=true;dialog.append(preview,accept);
     accept.onclick=async()=>{
-     if(!confirm('Potrdi prikazane podatke? Pri konfliktnih zapisih bo imela prednost tvoja različica. Pri ponudbah in računih se lahko zamenja celotna zbirka.'))return;
+     if(!confirm('Potrdi prikazane podatke? Pri konfliktnih zapisih bo imela prednost tvoja različica. Konfliktnih ponudb in računov ni mogoče samodejno prepisati.'))return;
      accept.disabled=true;keep.disabled=true;
      try{await saveTail;await bridge.resolveConflict(expected,resolved);saveBlocked=null;db=bridge.data;displayedBase=structuredClone(db);incoming=null;notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;dirty=false;dialog.close();render();toast('Konflikt razrešen.');}
      catch(error){accept.disabled=false;keep.disabled=false;reason.textContent='Razrešitev ni uspela: '+error.message;}
@@ -148,7 +148,7 @@ gate.querySelector('form').onsubmit=async e=>{
  };
  notice.onclick=()=>{if(bridge.conflictDraft)reviewConflict();else void applyIncoming(true);};
  if(bridge.conflictDraft){saveBlocked=Error('SYNC_CONFLICT: potreben pregled');notice.textContent='Preglej konfliktne spremembe';notice.hidden=false;}
- setInterval(()=>{if(ready&&incoming)void applyIncoming(false);},1000);
+ setInterval(()=>{if(!ready)return;if(bridge.conflictDraft){saveBlocked=Error('SYNC_CONFLICT: potreben pregled');notice.textContent='Preglej konfliktne spremembe';notice.hidden=false;return;}if(incoming)void applyIncoming(false);},1000);
  photoSession=await createOfflineSession('business-cloud-photos:'+identity.userId,input.value);
  catalogSession=await createOfflineSession('business-cloud-catalog:'+identity.userId,input.value);
  const catalog=await openAttachmentCatalog(catalogSession);
