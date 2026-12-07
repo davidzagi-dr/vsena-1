@@ -15,7 +15,7 @@ export async function openAuthenticatedBusinessBridge(options){
  catch(error){await editor.close();throw error;}
  return {
  get data(){return structuredClone(editor.data);},
- save(data){return editor.save(businessSnapshot(data));},
+ save(data,base){return editor.save(businessSnapshot(data),base===undefined?undefined:businessSnapshot(base));},
  flush(){return editor.flush();},
  close(){return editor.close();}
  };
