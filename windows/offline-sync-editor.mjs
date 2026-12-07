@@ -25,6 +25,21 @@ export async function openSyncEditor({session,transport,online,events,onStatus,t
   const task=tail.then(async()=>{await state.resolveConflict(expected,snapshot,equal);lastError=null;});
   tail=task.catch(()=>{});return task.then(()=>{void controller.resume();});
  },
+ issueTestInvoice(id,year){
+  if(closed||!online()||!transport.issueTestInvoice)return Promise.reject(Error('Testna izdaja ni na voljo.'));
+  const task=tail.then(async()=>{
+   if(lastError||state.state.conflictDraft)throw Error('Najprej razreši konflikt.');
+   await controller.stop();
+   try{
+    const status=await engine.sync();
+    if(status!=='synced'||state.state.pending)throw Error('Najprej sinhroniziraj osnutek.');
+    await transport.issueTestInvoice(id,year);
+    await engine.sync();
+    if(!state.state.local.invoices.find(x=>x.id===id)?.number)throw Error('Izdaja ni potrjena.');
+    return state.state.local;
+   }finally{void controller.start();}
+  });tail=task.catch(()=>{});return task;
+ },
  async flush(){await tail;if(lastError)throw lastError;},
  async close(){closed=true;await tail;if(lastError){closed=false;throw lastError;}await controller.stop();await session.close();}
  };
