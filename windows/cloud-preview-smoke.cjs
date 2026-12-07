@@ -53,5 +53,20 @@ const assert=require('node:assert/strict');
   assert.equal(await business.evaluate(()=>typeof window.zagPreviewSave),'undefined');
   assert.equal(new URL(business.url()).pathname,'/connected-test.html');
   console.log('Connected business entry loaded with locked login gate');
+  // Replace the client only in this isolated test renderer; never send credentials or writes to the real API.
+  await business.evaluate(()=>{
+   let remote={data:{projects:[],clients:[],offers:[],invoices:[],calendarTasks:[],shoppingList:[],expenses:[]},revision:0};
+   window.testRemote=()=>structuredClone(remote);
+   window.supabase.createClient=()=>({auth:{async signInWithPassword(){return {data:{user:{id:'mock-user'}}};},async getUser(){return {data:{user:{id:'mock-user'}}};},async signOut(){}},from(table){return {select(){return this;},eq(key,id){if(id!==(table==='app_users'?'mock-user':'windows-test'))throw Error('Unexpected workspace');return this;},async maybeSingle(){return {data:{user_id:'mock-user'}};},async single(){return {data:structuredClone(remote)};}};},async rpc(name,args){if(name!=='save_business_data'||args.p_id!=='windows-test'||args.p_revision!==remote.revision)throw Error('Unexpected write');remote={data:structuredClone(args.p_data),revision:remote.revision+1};return {data:remote.revision};}});
+  });
+  await business.locator('dialog input[name=email]').fill('mock@example.invalid');
+  await business.locator('dialog input[name=loginPassword]').fill('mock-only-password');
+  await business.locator('dialog input[name=vault]').fill('mock-vault-password-123');
+  await business.locator('dialog button').click();
+  await business.waitForFunction(()=>typeof window.zagPreviewSave==='function');
+  assert.equal(await business.locator('dialog').evaluate(el=>el.open),false);
+  await business.evaluate(async()=>{const data=window.testRemote().data;data.projects.push({id:'mock-project',name:'TEST'});await window.zagPreviewSave(data);});
+  await business.waitForFunction(()=>window.testRemote().data.projects.some(p=>p.id==='mock-project'));
+  console.log('Connected business login and save hook reached mocked isolated cloud');
  }finally{if(app)await app.close();await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
