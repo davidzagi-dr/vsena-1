@@ -20,3 +20,5 @@ jobs:
       - run: npx --yes --package=playwright -c "node --check main.cjs"
       - run: npm install --no-save playwright
       - run: node preview-smoke.cjs
+
+      - run: node cloud-preview-smoke.cjs
