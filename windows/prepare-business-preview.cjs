@@ -71,6 +71,14 @@ gate.querySelector('form').onsubmit=async e=>{
    const details=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');
    summary.textContent=label;pre.textContent=JSON.stringify(data,null,2);pre.style.cssText='max-height:30vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere';details.append(summary,pre);dialog.append(details);
   }
+  const expected=bridge.data;
+  const keep=document.createElement('button');keep.textContent='Obdrži trenutne podatke in zavrzi konfliktni osnutek';
+  keep.onclick=async()=>{
+   if(!confirm('Ali res želiš zavreči neshranjene spremembe iz konfliktnega osnutka?'))return;
+   keep.disabled=true;
+   try{await saveTail;await bridge.resolveConflict(expected,expected);saveBlocked=null;db=bridge.data;displayedBase=structuredClone(db);incoming=null;notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;dirty=false;dialog.close();render();toast('Konflikt razrešen.');}
+   catch(error){keep.disabled=false;reason.textContent='Razrešitev ni uspela: '+error.message;}
+  };dialog.append(keep);
   const close=document.createElement('button');close.textContent='Zapri pregled';close.onclick=()=>dialog.close();dialog.append(close);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
  };
