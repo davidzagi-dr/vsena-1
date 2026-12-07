@@ -78,3 +78,8 @@
 
 ## Zahteva lastnika: popolna enakovrednost produkciji
 Referenca je main/index.html (blob fff10bad907900c1f4693a57c754afbeb91bad86). Razvojni index.html 1caceb3e91d507351e994ff1fcd43c4ed825cf83. Primerjava po odstranitvi razvojnega popravka DDV: razlike zahtevajo pregled. Pred izdajo preveriti vse funkcije prek dejanskega UI, ne samo prisotnosti kode. Brez odstranjevanja funkcij ali samovoljnih sprememb videza. Odstopanja (offline, avtentikacija, tisk, spletne integracije) dokumentirati in preveriti. Produkcijske podatke in main pustiti nedotaknjene.
+
+## 7. 12. 2026 – PDF in QR
+- Commit 758dd91: CI 237, Electron smoke 179, namestitvena postopka 208/203 uspešni. Lokalna QR knjižnica in osnovni PDF izpis delujeta v avtomatiziranem Electron okolju.
+- Commit 4dcf950: test zdaj odpre dejansko skupno predlogo testnega računa, počaka na naloženo QR sliko in izdela PDF. Samodejni sistemski tisk je izključen samo v testu. Rezultat novega CI še ni potrjen.
+- Fizično skeniranje UPN, vizualna primerjava PDF in dejanska prijava Google/Gmail/Drive ostajajo odprti. Brez posega v produkcijo ali poslovne podatke.
