@@ -2,7 +2,10 @@ import {openTestAttachmentQueue} from './offline-test-attachment-queue.mjs';
 import {createTestStorageTransport} from './offline-test-storage-transport.mjs';
 export function openAuthenticatedAttachments({client,userId,workspaceId,session,online,events,timers}){
  const transport=createTestStorageTransport({client,userId,workspaceId});
- const queue=openTestAttachmentQueue({session,workspaceId,send:transport.send,online,events,timers,canUpload:async projectId=>{
+ const queue=openTestAttachmentQueue({session,workspaceId,send:async attachment=>{
+  if((await transport.listDeletions(attachment.projectId)).includes(attachment.id))return;
+  await transport.send(attachment);
+ },online,events,timers,canUpload:async projectId=>{
   const {data,error}=await client.from('business_data').select('data').eq('id','windows-test').single();
   if(error)throw Error(error.message);
   return Array.isArray(data?.data?.projects)&&data.data.projects.some(p=>p.id===projectId);
