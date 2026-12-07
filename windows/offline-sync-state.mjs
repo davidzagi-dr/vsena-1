@@ -22,6 +22,10 @@ export async function openSyncState(session){
    return {local:snapshot,remote:{data:copy(snapshot),revision},pending:null};
   });},
   edit(data){const snapshot=copy(data);return change(s=>{if(!s.remote)throw Error('Najprej naloži oblak.');s.local=snapshot;return s;});},
+  editFrom(base,data,merge){const original=copy(base),snapshot=copy(data);return change(s=>{
+   if(!s.remote)throw Error('Najprej naloži oblak.');
+   s.local=merge(original,snapshot,s.local);return s;
+  });},
   begin(){return change(s=>{if(!s.remote||s.pending)throw Error('Prenos že čaka ali oblak ni naložen.');s.pending={data:copy(s.local),revision:s.remote.revision};return s;});},
   reconcile(data,revision){const snapshot=copy(data);return change(s=>{
    if(!s.pending||!validRevision(revision))throw Error('Ni čakajočega prenosa.');
