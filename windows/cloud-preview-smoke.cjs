@@ -17,8 +17,23 @@ const assert=require('node:assert/strict');
    const {data,error,status}=await client.from('business_data').select('id').eq('id','zagorc');
    return {status,denied:!!error||Array.isArray(data)&&data.length===0};
   });
-  assert.ok(result.status>=200&&result.status<500,'API must respond');
+  assert.ok([200,401,403].includes(result.status),'API must respond with expected authorization status');
   assert.ok(result.denied,'Anonymous access must not reveal business records');
   console.log('Cloud screen loaded; real API reachable; anonymous business access denied',result.status);
+  await app.close();app=null;
+  app=await _electron.launch({args:['.','--cloud-write-test','--user-data-dir='+profile],cwd:__dirname});
+  const writePage=await app.firstWindow();
+  const add=writePage.getByRole('button',{name:'Dodaj testni projekt'});
+  await add.waitFor({timeout:15000});
+  assert.equal(await add.isDisabled(),true);
+  assert.equal(await writePage.locator('#login').isVisible(),true);
+  assert.equal(new URL(writePage.url()).searchParams.get('workspace'),'windows-test');
+  const denied=await writePage.evaluate(async()=>{
+   const client=window.supabase.createClient('https://hxvwahlwcyztwzomfupy.supabase.co','sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr',{auth:{persistSession:false,autoRefreshToken:false}});
+   const {data,status}=await client.from('business_data').select('id').eq('id','windows-test');
+   return status===401||status===403||(status===200&&Array.isArray(data)&&data.length===0);
+  });
+  assert.equal(denied,true);
+  console.log('Isolated write screen loaded; project creation locked before login; anonymous test data access denied');
  }finally{if(app)await app.close();await fs.rm(profile,{recursive:true,force:true}).catch(()=>{});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
