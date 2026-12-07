@@ -59,3 +59,9 @@
 - Prva aktivacija razvojnega šifriranega odseva vključuje preverjeno migracijo; legacy podatki ostanejo.
 - Dodan offline-attachment.mjs: AES-GCM šifriranje vsebine in metapodatkov, vezava na uporabnika in ID priponke. Dodani testi napačnega gesla, identitete, spremenjene vsebine in obnove bajtov.
 - Modul še ni povezan z obstoječo IndexedDB shrambo ali prenosom priponk. Velike datoteke zahtevajo preizkus porabe pomnilnika. Produkcija nespremenjena.
+
+
+## 7. 12. 2026 – testna izdaja računov
+- Commit c853c554d0d40e1c5183cab053a996cd1f96f8f4: CI 206, Electron smoke 147 in namestitvena postopka 175/170 uspešni.
+- Preverjena simulirana izdaja prek programskega vmesnika, ne dejanski klik ali fizični napravi. Testno okolje windows-test; produkcija ni spremenjena.
+- Pred izdajo: preveriti vse module glede na spletno aplikacijo, dejansko prijavo, offline zagon, obnovitev konfliktov, Gmail/Drive, tisk/PDF, priloge in posodobitve. Testni namestitveni program še ni končna izdaja.
