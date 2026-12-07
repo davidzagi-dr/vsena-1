@@ -13,6 +13,16 @@ export function openAuthenticatedAttachments({client,userId,workspaceId,session,
   const metadata={id,projectId,name:file.name||'priponka',type:file.type,created:Date.now()};
   await queue.save(metadata,file);return metadata;
  },
+ async pull(projectId,catalog){
+  const entries=await transport.list(projectId);
+  for(const entry of entries){
+   const existing=await queue.load(entry.id);
+   if(existing&&existing.metadata.projectId!==projectId)throw Error('ID priponke že obstaja.');
+   const metadata=existing?.metadata??await queue.cache({...entry,created:Date.now()},await transport.download(projectId,entry.id));
+   if(!catalog.get(entry.id))await catalog.add(metadata);
+  }
+  return catalog.list(projectId);
+ },
  load:queue.load,drain:queue.drain,close:queue.close
  };
 }
