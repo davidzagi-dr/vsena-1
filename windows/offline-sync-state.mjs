@@ -27,6 +27,12 @@ export async function openSyncState(session){
    if(!s.remote)throw Error('Najprej naloži oblak.');
    try{s.local=merge(original,snapshot,s.local);}catch(error){if(!String(error.message).includes('SYNC_CONFLICT'))throw error;s.conflictDraft={base:original,data:snapshot,reason:String(error.message)};}return s;
   }).then(s=>{if(s.conflictDraft)throw Error(s.conflictDraft.reason);return s;});},
+  resolveConflict(expectedLocal,resolved,equals){const expected=copy(expectedLocal),snapshot=copy(resolved);return change(s=>{
+   if(!s.conflictDraft)throw Error('Ni konfliktnega osnutka.');
+   if(!equals(expected,s.local))throw Error('SYNC_CONFLICT: podatki so se med pregledom spremenili.');
+   if(!snapshot||typeof snapshot!=='object'||Array.isArray(snapshot))throw Error('Neveljavna rešitev.');
+   s.local=snapshot;delete s.conflictDraft;return s;
+  });},
   begin(){return change(s=>{if(!s.remote||s.pending)throw Error('Prenos že čaka ali oblak ni naložen.');s.pending={data:copy(s.local),revision:s.remote.revision};return s;});},
   reconcile(data,revision){const snapshot=copy(data);return change(s=>{
    if(!s.pending||!validRevision(revision))throw Error('Ni čakajočega prenosa.');
