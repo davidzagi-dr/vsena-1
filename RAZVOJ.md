@@ -83,3 +83,8 @@ Referenca je main/index.html (blob fff10bad907900c1f4693a57c754afbeb91bad86). Ra
 - Commit 758dd91: CI 237, Electron smoke 179, namestitvena postopka 208/203 uspešni. Lokalna QR knjižnica in osnovni PDF izpis delujeta v avtomatiziranem Electron okolju.
 - Commit 4dcf950: test zdaj odpre dejansko skupno predlogo testnega računa, počaka na naloženo QR sliko in izdela PDF. Samodejni sistemski tisk je izključen samo v testu. Rezultat novega CI še ni potrjen.
 - Fizično skeniranje UPN, vizualna primerjava PDF in dejanska prijava Google/Gmail/Drive ostajajo odprti. Brez posega v produkcijo ali poslovne podatke.
+
+## 7. 12. 2026 – potrditev PDF in priprava Google prijave
+- Commit 4dcf95091623a985c91908dc1cc32a71ba3f7a2d: CI 238, Electron smoke 180 in namestitvena postopka 209/204 uspešni. Dejanska skupna predloga testnega računa se odpre, QR slika se naloži in Electron izdela PDF. Fizično skeniranje in vizualna primerjava še nista potrjena.
+- Commit e0c4aeb26177b726d1e8acc519c40d59a61afd7b: dodani izolirani testi prevzema Google seje, preverjanja identitete in odobritve ter čiščenja neuspešne seje. Novi CI še ni potrjen. Testi uporabljajo izmišljene žetone; Google OAuth v brskalniku še ni povezan.
+- Naslednje: varen PKCE povratni kanal iz zunanjega brskalnika, povezava obstoječih Gmail/Drive funkcij brez dostopa do produkcijskih podatkov. Brez sprememb main ali nastavitev Google.
