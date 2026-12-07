@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {openSyncState} from './offline-sync-state.mjs';
+import {mergeRecords,equal} from './offline-record-merge.mjs';
+test('stale UI saves preserve unrelated changes and persist conflicting draft',async()=>{
+ let stored;
+ const session={restore:async()=>structuredClone(stored),persist:async(data,baseline,revision)=>{stored=structuredClone({data,revision});}};
+ const base={projects:[{id:'a',name:'A'},{id:'b',name:'B'}]};
+ let state=await openSyncState(session);
+ await state.initialize(base,0);
+ const remote={projects:[{id:'a',name:'A remote'},{id:'b',name:'B'}]};
+ await state.mergeRemote(remote,1,mergeRecords);
+ await state.editFrom(base,{projects:[{id:'a',name:'A'},{id:'b',name:'B local'}]},mergeRecords);
+ const current=state.state.local;
+ assert.deepEqual(current.projects,[{id:'a',name:'A remote'},{id:'b',name:'B local'}]);
+ const draft={projects:[{id:'a',name:'A mine'},{id:'b',name:'B'}]};
+ await assert.rejects(state.editFrom(base,draft,mergeRecords),/SYNC_CONFLICT/);
+ state=await openSyncState(session);
+ assert.deepEqual(state.state.conflictDraft.data,draft);
+ assert.deepEqual(state.state.local,current);
+ const resolved=mergeRecords(base,draft,current,true);
+ await assert.rejects(state.resolveConflict(base,resolved,equal),/SYNC_CONFLICT/);
+ await state.resolveConflict(current,resolved,equal);
+ assert.deepEqual(state.state.local.projects,[{id:'a',name:'A mine'},{id:'b',name:'B local'}]);
+ assert.equal(state.state.conflictDraft,undefined);
+});
