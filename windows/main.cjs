@@ -25,7 +25,12 @@ app.whenReady().then(()=>{
  if(preview)ses.clearStorageData({storages:["localstorage","serviceworkers","cachestorage"]}).then(()=>openWindow());else openWindow();
  function openWindow(){
  const win=new BrowserWindow({width:1280,height:850,minWidth:800,minHeight:600,webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
- win.webContents.setWindowOpenHandler(()=>({action:"deny"}));
+ win.webContents.setWindowOpenHandler(({url})=>((preview||connected)&&url==="about:blank")?{action:"allow",overrideBrowserWindowOptions:{parent:win,width:900,height:1000,webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}}}:{action:"deny"});
+ win.webContents.on("did-create-window",child=>{
+  child.webContents.setWindowOpenHandler(()=>({action:"deny"}));
+  child.webContents.on("will-navigate",event=>event.preventDefault());
+  child.webContents.on("will-redirect",event=>event.preventDefault());
+ });
  const entry=connected?"kamenzagi-dev://local/connected-test.html":cloudWrite?"kamenzagi-dev://local/offline-cloud.html?workspace=windows-test":cloud?"kamenzagi-dev://local/offline-cloud.html":preview?"kamenzagi-dev://local/index.html":"kamenzagi-dev://local/offline-demo.html";
  win.webContents.on("will-navigate",(event,target)=>{if(target!==entry)event.preventDefault();});
  let closing=false,allowClose=false;
