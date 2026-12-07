@@ -5,17 +5,18 @@ export async function openSyncEditor({session,transport,online,events,onStatus,t
  const state=await openSyncState(session);
  const engine=createSyncEngine(state,transport);
  const controller=createSyncController({engine,online,events,onStatus,timers});
- let tail=Promise.resolve(),closed=false;
+ let tail=Promise.resolve(),closed=false,lastError=null;
  return {
  get data(){return state.state.local;},
  start(){return controller.start();},
  save(data){
  if(closed)return Promise.reject(Error('Shramba je zaprta.'));
  const snapshot=structuredClone(data);
- const task=tail.then(()=>state.edit(snapshot));
+ const task=tail.then(async()=>{try{await state.edit(snapshot);lastError=null;}catch(error){lastError=error;throw error;}});
  tail=task.catch(()=>{});
  return task.then(()=>{void controller.tick();});
  },
- async close(){closed=true;await tail;await controller.stop();await session.close();}
+ async flush(){await tail;if(lastError)throw lastError;},
+ async close(){closed=true;await tail;if(lastError){closed=false;throw lastError;}await controller.stop();await session.close();}
  };
 }
