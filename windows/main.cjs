@@ -5,16 +5,17 @@ const mime={".html":"text/html; charset=utf-8",".mjs":"text/javascript; charset=
 async function serve(file){try{return new Response(await fs.readFile(file),{headers:{"Content-Type":mime[path.extname(file)]||"application/octet-stream"}});}catch{return new Response("Not found",{status:404});}}
 protocol.registerSchemesAsPrivileged([{scheme:"kamenzagi-dev",privileges:{standard:true,secure:true,supportFetchAPI:true,codeCache:true}}]);
 app.whenReady().then(()=>{
+ const connected=process.argv.includes("--business-cloud-test");
  const cloudWrite=process.argv.includes("--cloud-write-test");
  const cloud=cloudWrite||process.argv.includes("--cloud-preview");
- const preview=!cloud&&process.argv.includes("--business-preview");
- const ses=session.fromPartition(cloudWrite?"persist:cloud-write-isolated":cloud?"persist:cloud-read-isolated":preview?"persist:business-preview-isolated":"persist:offline-development");
- ses.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!details.url.startsWith("kamenzagi-dev://local/")&&!details.url.startsWith("data:")&&!details.url.startsWith("blob:kamenzagi-dev://local/")&&!(cloud&&details.url.startsWith("https://hxvwahlwcyztwzomfupy.supabase.co/"))}));
+ const preview=!connected&&!cloud&&process.argv.includes("--business-preview");
+ const ses=session.fromPartition(connected?"persist:business-cloud-test-isolated":cloudWrite?"persist:cloud-write-isolated":cloud?"persist:cloud-read-isolated":preview?"persist:business-preview-isolated":"persist:offline-development");
+ ses.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!details.url.startsWith("kamenzagi-dev://local/")&&!details.url.startsWith("data:")&&!details.url.startsWith("blob:kamenzagi-dev://local/")&&!((cloud||connected)&&details.url.startsWith("https://hxvwahlwcyztwzomfupy.supabase.co/"))}));
  ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
  ses.protocol.handle("kamenzagi-dev",request=>{
   const u=new URL(request.url);
   const name=u.pathname.slice(1);
-  if((preview||(cloud&&name==="vendor/supabase.js")) && u.hostname==="local" && request.method==="GET" && ["index.html","iskanje.js","obvestila.js","kamen.webmanifest","logo kam.jpg","vendor/qrcode.js","vendor/supabase.js"].includes(decodeURIComponent(name))) {
+  if((connected||preview||(cloud&&name==="vendor/supabase.js")) && u.hostname==="local" && request.method==="GET" && ["index.html","connected-test.html","iskanje.js","obvestila.js","kamen.webmanifest","logo kam.jpg","vendor/qrcode.js","vendor/supabase.js"].includes(decodeURIComponent(name))) {
    const base=app.isPackaged?path.join(process.resourcesPath,"business-preview"):path.join(__dirname,"generated-business-preview");
    return serve(path.join(base,decodeURIComponent(name)));
   }
@@ -25,10 +26,10 @@ app.whenReady().then(()=>{
  function openWindow(){
  const win=new BrowserWindow({width:1280,height:850,minWidth:800,minHeight:600,webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
  win.webContents.setWindowOpenHandler(()=>({action:"deny"}));
- const entry=cloudWrite?"kamenzagi-dev://local/offline-cloud.html?workspace=windows-test":cloud?"kamenzagi-dev://local/offline-cloud.html":preview?"kamenzagi-dev://local/index.html":"kamenzagi-dev://local/offline-demo.html";
+ const entry=connected?"kamenzagi-dev://local/connected-test.html":cloudWrite?"kamenzagi-dev://local/offline-cloud.html?workspace=windows-test":cloud?"kamenzagi-dev://local/offline-cloud.html":preview?"kamenzagi-dev://local/index.html":"kamenzagi-dev://local/offline-demo.html";
  win.webContents.on("will-navigate",(event,target)=>{if(target!==entry)event.preventDefault();});
  let closing=false,allowClose=false;
- if(preview||cloudWrite)win.on("close",event=>{
+ if(preview||cloudWrite||connected)win.on("close",event=>{
   if(allowClose)return;
   event.preventDefault();if(closing)return;closing=true;
   win.webContents.executeJavaScript("typeof window.zagPreviewFlush === 'function' ? window.zagPreviewFlush().then(()=>true) : true").then(ok=>{if(ok){allowClose=true;win.close();}}).catch(()=>{require("electron").dialog.showMessageBox(win,{type:"error",message:"Shranjevanje ni uspelo. Program ostaja odprt."});}).finally(()=>{closing=false;});
