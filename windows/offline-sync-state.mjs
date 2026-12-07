@@ -43,9 +43,11 @@ export async function openSyncState(session){
   });},
   mergeRemote(data,revision,merge){const snapshot=copy(data);return change(s=>{
    if(!s.remote||!validRevision(revision)||revision<=s.remote.revision)throw Error('Neveljavna oddaljena različica.');
-   const merged=merge(s.remote.data,s.local,snapshot);
-   s.local=merged;s.remote={data:snapshot,revision};s.pending=null;return s;
-  });},
+   if(s.conflictDraft)throw Error('SYNC_CONFLICT: shranjen osnutek zahteva pregled.');
+   try{const merged=merge(s.remote.data,s.local,snapshot);s.local=merged;}
+   catch(error){if(!String(error.message).includes('SYNC_CONFLICT'))throw error;s.conflictDraft={base:copy(s.remote.data),data:copy(s.local),reason:String(error.message)};s.local=copy(snapshot);}
+   s.remote={data:snapshot,revision};s.pending=null;return s;
+  }).then(s=>{if(s.conflictDraft)throw Error(s.conflictDraft.reason);return s;});},
   confirm(revision){return change(s=>{if(!s.pending||!validRevision(revision)||revision!==s.pending.revision+1)throw Error('Neveljavna potrditev.');s.remote={data:s.pending.data,revision};s.pending=null;return s;});}
  };
 }
