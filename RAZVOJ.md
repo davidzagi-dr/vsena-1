@@ -65,3 +65,13 @@
 - Commit c853c554d0d40e1c5183cab053a996cd1f96f8f4: CI 206, Electron smoke 147 in namestitvena postopka 175/170 uspešni.
 - Preverjena simulirana izdaja prek programskega vmesnika, ne dejanski klik ali fizični napravi. Testno okolje windows-test; produkcija ni spremenjena.
 - Pred izdajo: preveriti vse module glede na spletno aplikacijo, dejansko prijavo, offline zagon, obnovitev konfliktov, Gmail/Drive, tisk/PDF, priloge in posodobitve. Testni namestitveni program še ni končna izdaja.
+
+## Kontrolne točke pred končno izdajo
+- CI 222 uspešen; Electron 157 uspešen za simuliran offline zagon in ponovno prijavo.
+- Projekti, stranke, mere, predloge, cenik, koledar, stroški, nakupovalni listek: preveriti dejanske obrazce, tisk in ponovno odpiranje.
+- Ponudbe/računi: preveriti DDV, popuste, prenose, QR, PDF, številčenje in produkcijski RPC pred prehodom iz testa.
+- Fotografije: preveriti dejanski prenos, offline zagon, imena datotek in brisanje na dveh napravah.
+- Gmail, Drive, Google OAuth: niso potrjeni v Windows; preveriti ločene uporabnike, dovoljenja in trajnost povezave.
+- Globalni iskalnik, koš, nastavitve, obvestila: preveriti enakovrednost spletni aplikaciji.
+- Namestitev, podpis, posodobitve, obnovitev, fizični Windows računalniki: obvezna končna preverjanja.
+- Nobena nepreverjena funkcija se ne šteje kot zaključena. Produkcijska veja ostane nespremenjena.
