@@ -1,3 +1,4 @@
+import {bindSyncStatus} from './offline-sync-status.mjs';
 // Read-only overview: all remote strings are rendered as text, never HTML.
 export function renderCloudOverview(root,data){
  const doc=root.ownerDocument;
@@ -17,17 +18,26 @@ export function renderCloudOverview(root,data){
  }
  root.replaceChildren(fragment);
 }
-export function bindCloudOverview({reader,root,status,refresh}){
- let active=false;
+export function bindCloudOverview({reader,root,status,refresh,online=()=>globalThis.navigator?.onLine!==false}){
+ let active=null,disposed=false;
+ const show=bindSyncStatus(status);
  const draw=()=>renderCloudOverview(root,reader.data);
  draw();
  status.textContent=reader.data?'Lokalna kopija':'Podatki še niso preneseni';
- async function load(){
-  if(active)return;active=true;refresh.disabled=true;status.textContent='Prenos podatkov…';
-  try{await reader.refresh();draw();status.textContent='Podatki osveženi';}
-  catch(error){status.textContent=String(error.message).startsWith('AUTH_REQUIRED')?'Potrebna je prijava':'Prenos ni uspel – lokalna kopija ostaja';}
-  finally{active=false;refresh.disabled=false;}
+ function load(){
+  if(disposed)return Promise.resolve();
+  if(active)return active;
+  if(!online()){show('offline');return Promise.resolve();}
+  refresh.disabled=true;show('syncing');
+  active=Promise.resolve().then(()=>reader.refresh()).then(()=>{
+   if(!disposed){draw();show('synced');}
+  }).catch(error=>{
+   if(disposed)return;
+   if(String(error.message).startsWith('AUTH_REQUIRED'))status.textContent='Potrebna je prijava';
+   else show(String(error.message).startsWith('SYNC_CONFLICT')?'conflict':online()?'retry':'offline');
+  }).finally(()=>{active=null;if(!disposed)refresh.disabled=false;});
+  return active;
  }
  refresh.addEventListener('click',load);
- return {load,dispose(){refresh.removeEventListener('click',load);}};
+ return {load,dispose(){disposed=true;refresh.disabled=true;refresh.removeEventListener('click',load);return active??Promise.resolve();}};
 }
