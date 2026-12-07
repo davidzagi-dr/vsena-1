@@ -222,6 +222,7 @@ const sources = dependencies.map(([url,relative,name])=>{
  html = html.split(url).join('kamenzagi-dev://local/vendor/'+name);
  return [path.join(__dirname,'node_modules',relative),name];
 });
+if(!/<script\b[^>]*src=["']kamenzagi-dev:\/\/local\/vendor\/qrcode\.js["']/i.test(html))html=html.replace('</head>','<script src="kamenzagi-dev://local/vendor/qrcode.js"></script></head>');
 fs.mkdirSync(path.join(out,'vendor'),{recursive:true});
 for(const [source,name] of sources) fs.copyFileSync(source,path.join(out,'vendor',name));
 for(const name of assets) fs.copyFileSync(path.join(root,name),path.join(out,name));
