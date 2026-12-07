@@ -35,6 +35,7 @@ gate.querySelector('form').onsubmit=async e=>{
  try{session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();const syncStatus=document.createElement('p');syncStatus.setAttribute('role','status');syncStatus.textContent='TEST – simulirana sinhronizacija';document.body.append(syncStatus);
  let syncStored;
  const sync=await openPreviewSyncBridge({session:{async restore(){return syncStored;},async persist(data,baseline,revision){syncStored=structuredClone({data,baseline,revision});},async close(){}},initialData:db,online:()=>navigator.onLine,events:window,onStatus:s=>{syncStatus.textContent='TEST – '+s;}});
+ window.zagPreviewCloudRead=()=>sync.readSimulatedCloud();
  window.zagPreviewSave=async next=>{await adapter.save(next);await sync.save(next);};const photos=openBusinessPhotos(session);
  for(const id of (db.previewPhotoDeletes||[])){await photos.remove(id);db.previewPhotos=(db.previewPhotos||[]).filter(f=>f.id!==id);}
  if(db.previewPhotoDeletes?.length){db.previewPhotoDeletes=[];await adapter.save(db);}
