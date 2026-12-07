@@ -62,7 +62,20 @@ gate.querySelector('form').onsubmit=async e=>{
  document.addEventListener('change',()=>{if(ready)dirty=true;},true);
  const idle=()=>!dirty&&!document.querySelector('form:not([hidden]):not(dialog form),dialog[open],[contenteditable=true],input:focus,textarea:focus,select:focus');
  const applyIncoming=async manual=>{if(saveBlocked||!incoming||incomingVersion!==localVersion)return;if(manual){if(!confirm('Osvežim podatke? Nedokončani vnosi v odprtem obrazcu se lahko izgubijo.'))return;}else if(!idle())return;try{await saveTail;await bridge.flush();if(saveBlocked||!incoming||incomingVersion!==localVersion||(!manual&&!idle()))return;db=bridge.data;displayedBase=structuredClone(db);incoming=null;notice.hidden=true;dirty=false;render();}catch{notice.hidden=false;}};
- notice.onclick=()=>void applyIncoming(true);
+ const reviewConflict=()=>{
+  const draft=bridge.conflictDraft;if(!draft)return;
+  const dialog=document.createElement('dialog');
+  const heading=document.createElement('h2');heading.textContent='Pregled konfliktnih sprememb';dialog.append(heading);
+  const reason=document.createElement('p');reason.textContent=draft.reason;dialog.append(reason);
+  for(const [label,data] of [['Moje neshranjene spremembe',draft.data],['Trenutni lokalni podatki',bridge.data]]){
+   const details=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');
+   summary.textContent=label;pre.textContent=JSON.stringify(data,null,2);pre.style.cssText='max-height:30vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere';details.append(summary,pre);dialog.append(details);
+  }
+  const close=document.createElement('button');close.textContent='Zapri pregled';close.onclick=()=>dialog.close();dialog.append(close);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
+ };
+ notice.onclick=()=>{if(bridge.conflictDraft)reviewConflict();else void applyIncoming(true);};
+ if(bridge.conflictDraft){saveBlocked=Error('SYNC_CONFLICT: potreben pregled');notice.textContent='Preglej konfliktne spremembe';notice.hidden=false;}
  setInterval(()=>{if(ready&&incoming)void applyIncoming(false);},1000);
  photoSession=await createOfflineSession('business-cloud-photos:'+identity.userId,input.value);
  catalogSession=await createOfflineSession('business-cloud-catalog:'+identity.userId,input.value);
