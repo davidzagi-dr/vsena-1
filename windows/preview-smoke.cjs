@@ -39,6 +39,8 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  await page.evaluate(()=>window.zagPreviewFlush());
  const ids=await page.evaluate(()=>{const p=db.projects.find(x=>x.name==='Synthetic UI project');const c=db.clients.find(x=>x.id===p.client);const o=db.offers.find(x=>x.sourceProjectId===p.id);const i=db.invoices.find(x=>x.sourceOfferId===o.id);return {p:p.id,c:c.id,o:o.id,i:i.id,client:c.name,number:i.number};});
  assert.equal(ids.client,'Synthetic UI client');assert.equal(ids.number,'');
+ await page.waitForFunction(async ids=>{const {data}=await window.zagPreviewCloudRead();return data.projects.some(x=>x.id===ids.p)&&data.clients.some(x=>x.id===ids.c)&&data.offers.some(x=>x.id===ids.o)&&data.invoices.some(x=>x.id===ids.i)&&!Object.hasOwn(data,'previewPhotos')&&!Object.hasOwn(data,'previewPhotoDeletes');},ids,{timeout:45000});
+ console.log('PASS: UI records reached simulated cloud without local photo metadata');
  console.log('UI project, client, offer and invoice draft created');
  console.log('Saving snapshot and photo');await page.evaluate(async()=>{db.previewSmoke='synthetic';await window.zagPreviewSave(db);await window.zagPreviewPhotoSave('smoke-project',[new File(['test-photo'],'test.png',{type:'image/png'})]);await window.zagPreviewFlush();});
  assert.equal(await page.evaluate(async()=> (await window.zagPreviewPhotoList('smoke-project')).length),1);
