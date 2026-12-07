@@ -1,6 +1,6 @@
 // Use only the public Supabase key; keep authentication tokens in memory.
 export function createDesktopAuth(createClient){
- const client=createClient('https://hxvwahlwcyztwzomfupy.supabase.co','sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});
+ const client=createClient('https://hxvwahlwcyztwzomfupy.supabase.co','sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
  let active=false;
  async function approved(userId){
   if(!userId)throw Error('Prijava ni uspela.');
@@ -17,6 +17,26 @@ export function createDesktopAuth(createClient){
    const userId=data?.user?.id;
    if(error||!userId)throw Error('Prijava ni uspela.');
    return await approved(userId);
+  }catch(error){try{await client.auth.signOut({scope:'local'});}catch{}throw error;}
+  finally{active=false;}
+ },
+ async beginGoogleLogin(redirectTo){
+  const target=new URL(redirectTo);
+  if(target.protocol!=='http:'||target.hostname!=='127.0.0.1'||!target.port||target.pathname!=='/oauth/callback'||target.search||target.hash||target.username||target.password)throw Error('Neveljaven lokalni povratni naslov.');
+  const {data,error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo,skipBrowserRedirect:true,queryParams:{prompt:'select_account'}}});
+  if(error||!data?.url)throw Error('Google prijave ni mogoče začeti.');
+  return data.url;
+ },
+ async finishGoogleLogin(code){
+  if(active)throw Error('Prijava že poteka.');
+  active=true;
+  try{
+   if(typeof code!=='string'||!code.trim())throw Error('Manjka prijavna koda.');
+   const {error}=await client.auth.exchangeCodeForSession(code);
+   if(error)throw Error('Google prijava ni uspela.');
+   const result=await client.auth.getUser();
+   if(result.error)throw Error('Google prijava ni uspela.');
+   return await approved(result.data?.user?.id);
   }catch(error){try{await client.auth.signOut({scope:'local'});}catch{}throw error;}
   finally{active=false;}
  },
