@@ -14,14 +14,21 @@ export function openAuthenticatedAttachments({client,userId,workspaceId,session,
   await queue.save(metadata,file);return metadata;
  },
  async pull(projectId,catalog){
+  for(const entry of catalog.deleted(projectId))await transport.markDeleted(projectId,entry.id);
+  for(const id of await transport.listDeletions(projectId))await catalog.applyDeletion(projectId,id);
   const entries=await transport.list(projectId);
   for(const entry of entries){
+   if(catalog.isDeleted(entry.id))continue;
    const existing=await queue.load(entry.id);
    if(existing&&existing.metadata.projectId!==projectId)throw Error('ID priponke že obstaja.');
    const metadata=existing?.metadata??await queue.cache({...entry,created:Date.now()},await transport.download(projectId,entry.id));
    if(!catalog.get(entry.id))await catalog.add(metadata);
   }
   return catalog.list(projectId);
+ },
+ async markDeleted(projectId,id,catalog){
+  await catalog.applyDeletion(projectId,id);
+  if(online())await transport.markDeleted(projectId,id);
  },
  load:queue.load,drain:queue.drain,close:queue.close
  };
