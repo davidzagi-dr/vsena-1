@@ -24,3 +24,15 @@ test('revoked approval blocks queued upload and retains local project',async()=>
  await editor.start();online=false;await editor.save({projects:[{id:'offline'}]});approved=false;online=true;events.dispatchEvent(new Event('online'));await editor.close();
  assert.equal(writes,0);assert.deepEqual(stored.data.local,{projects:[{id:'offline'}]});
 });
+
+test('queued authenticated project survives close and reopen before reconnect',async()=>{
+ let remote={data:{projects:[]},revision:0},stored,online=true,writes=0;
+ const client={auth:{async getUser(){return {data:{user:{id:'approved'}}};}},from(table){return {select(){return {eq(key,value){if(table==='app_users'){assert.equal(value,'approved');return {async maybeSingle(){return {data:{user_id:'approved'}};}};}assert.equal(table,'business_data');assert.equal(value,'windows-test');return {async single(){return {data:structuredClone(remote)};}};}};}};},async rpc(name,args){assert.equal(name,'save_business_data');assert.equal(args.p_id,'windows-test');assert.equal(args.p_revision,remote.revision);remote={data:structuredClone(args.p_data),revision:remote.revision+1};writes++;return {data:remote.revision};}};
+ const events=new EventTarget();
+ const open=()=>openAuthenticatedEditor({client,userId:'approved',workspaceId:'windows-test',session:{async restore(){return stored;},async persist(data,baseline,revision){stored=structuredClone({data,baseline,revision});},async close(){}},online:()=>online,events,timers:{setInterval(){return 1;},clearInterval(){}}});
+ let editor=await open();await editor.start();assert.deepEqual(editor.data,{projects:[]});assert.equal(writes,0);
+ online=false;await editor.save({projects:[{id:'p'}]});assert.equal(writes,0);
+ await editor.close();assert.equal(writes,0);editor=await open();await editor.start();assert.deepEqual(editor.data,{projects:[{id:'p'}]});
+ online=true;events.dispatchEvent(new Event('online'));await editor.close();
+ assert.equal(writes,1);assert.deepEqual(remote.data,{projects:[{id:'p'}]});
+});
