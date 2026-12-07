@@ -74,7 +74,11 @@ gate.querySelector('form').onsubmit=async e=>{
  };
  window.addEventListener('online',()=>{if(viewedProject)void pullPhotos(viewedProject).catch(()=>{});});
  window.zagPreviewPhotoLoad=async id=>{const f=catalog.get(id);return f?{...f,blob:(await photos.load(id)).blob}:null;};
- window.zagPreviewPhotoRemove=async()=>toast('Brisanje sinhroniziranih fotografij še ni omogočeno.');
+ window.zagPreviewPhotoRemove=async id=>{
+ const entry=catalog.get(id);if(!entry||!confirm('Odstranim testno fotografijo iz projekta?'))return;
+ const task=photoTail.then(async()=>{await catalog.markDeleted(id);try{if(navigator.onLine)await photos.markDeleted(entry.projectId,id,catalog);}catch{toast('Izbris shranjen lokalno; sinhronizacija čaka.');}await refreshProjectAttachments();});
+ photoTail=task.then(()=>{photoError=null;},error=>{photoError=error;toast('Izbris ni dokončan.');});return task;
+ };
  window.zagPreviewFlush=async()=>{await photoTail;await pullTail;if(photoError)throw photoError;await catalog.flush();await bridge.flush();};
  void photos.drain().catch(()=>{});
  render();ready=true;gate.close();return;
