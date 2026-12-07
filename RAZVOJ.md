@@ -75,3 +75,6 @@
 - Globalni iskalnik, koš, nastavitve, obvestila: preveriti enakovrednost spletni aplikaciji.
 - Namestitev, podpis, posodobitve, obnovitev, fizični Windows računalniki: obvezna končna preverjanja.
 - Nobena nepreverjena funkcija se ne šteje kot zaključena. Produkcijska veja ostane nespremenjena.
+
+## Zahteva lastnika: popolna enakovrednost produkciji
+Referenca je main/index.html (blob fff10bad907900c1f4693a57c754afbeb91bad86). Razvojni index.html 1caceb3e91d507351e994ff1fcd43c4ed825cf83. Primerjava po odstranitvi razvojnega popravka DDV: razlike zahtevajo pregled. Pred izdajo preveriti vse funkcije prek dejanskega UI, ne samo prisotnosti kode. Brez odstranjevanja funkcij ali samovoljnih sprememb videza. Odstopanja (offline, avtentikacija, tisk, spletne integracije) dokumentirati in preveriti. Produkcijske podatke in main pustiti nedotaknjene.
