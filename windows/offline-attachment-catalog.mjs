@@ -10,6 +10,7 @@ export async function openAttachmentCatalog(session){
  return {
   list(projectId){return structuredClone(entries.filter(e=>e.projectId===projectId&&!e.deleted));},
   get(id){return structuredClone(entries.find(e=>e.id===id&&!e.deleted)??null);},
+  deletionProjects(){return [...new Set(entries.filter(e=>e.deleted===true).map(e=>e.projectId))];},
   deleted(projectId){return structuredClone(entries.filter(e=>e.projectId===projectId&&e.deleted===true));},
   applyDeletion(projectId,id){if(!projectId||!id)throw Error('Neveljaven izbris.');return change(next=>{const entry=next.find(e=>e.id===id);if(entry){if(entry.projectId!==projectId)throw Error('ID priponke že obstaja.');entry.deleted=true;}else next.push({id,projectId,deleted:true});return next;});},
   isDeleted(id){return entries.some(e=>e.id===id&&e.deleted===true);},
