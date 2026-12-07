@@ -219,7 +219,7 @@ for(const [marker,guard] of [
 }
 const sources = dependencies.map(([url,relative,name])=>{
  if (!html.includes(url)) throw new Error('Missing expected script: '+url);
- html = html.replace(url,'./vendor/'+name);
+ html = html.split(url).join('kamenzagi-dev://local/vendor/'+name);
  return [path.join(__dirname,'node_modules',relative),name];
 });
 fs.mkdirSync(path.join(out,'vendor'),{recursive:true});
