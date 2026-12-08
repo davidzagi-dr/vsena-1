@@ -23,4 +23,6 @@ jobs:
 
       - run: node google-desktop-smoke.cjs
       - run: node cloud-preview-smoke.cjs
-      - run: node isolated-google-smoke.cjs
+      - name: Isolated two-profile synchronization
+        timeout-minutes: 3
+        run: node isolated-google-smoke.cjs

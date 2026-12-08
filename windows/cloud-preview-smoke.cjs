@@ -3,9 +3,7 @@ const fs=require('node:fs/promises');
 const os=require('node:os');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const fixtureOnly=process.argv.includes('--fixture-only');
 async function isolateNetwork(page){
- if(!fixtureOnly)return;
  await page.context().route('https://hxvwahlwcyztwzomfupy.supabase.co/**',route=>route.fulfill({
   status:403,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify({message:'Izoliran preizkus'})
  }));
@@ -24,9 +22,9 @@ async function isolateNetwork(page){
    const {data,error,status}=await client.from('business_data').select('id').eq('id','windows-test');
    return {status,denied:!!error||Array.isArray(data)&&data.length===0};
   });
-  assert.ok([200,401,403].includes(result.status),'API must respond with expected authorization status');
+  assert.equal(result.status,403,'The route must be fulfilled by the local denial fixture');
   assert.ok(result.denied,'Anonymous access must not reveal business records');
-  console.log(fixtureOnly?'Cloud screen handled fixture denial':'Cloud screen received real API authorization result',result.status);
+  console.log('Cloud screen handled fixture denial',result.status);
   await app.close();app=null;
   app=await launchElectron({args:['.','--cloud-write-test','--user-data-dir='+profile],cwd:__dirname});
   const writePage=await app.firstWindow();await isolateNetwork(writePage);
@@ -37,8 +35,8 @@ async function isolateNetwork(page){
   assert.equal(new URL(writePage.url()).searchParams.get('workspace'),'windows-test');
   const denied=await writePage.evaluate(async()=>{
    const client=window.supabase.createClient('https://hxvwahlwcyztwzomfupy.supabase.co','sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr',{auth:{persistSession:false,autoRefreshToken:false}});
-   const {data,status}=await client.from('business_data').select('id').eq('id','windows-test');
-   return status===401||status===403||(status===200&&Array.isArray(data)&&data.length===0);
+   const {status}=await client.from('business_data').select('id').eq('id','windows-test');
+   return status===403;
   });
   assert.equal(denied,true);
   await writePage.evaluate(()=>{window.zagPreviewFlush=()=>new Promise(resolve=>{window.finishTestFlush=resolve;});});

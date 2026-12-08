@@ -19,10 +19,21 @@ async function until(check,label){
   for(let deadline=Date.now()+15000;Date.now()<deadline;){if(check())return;await pause(100);}
   throw Error('Fixture timed out: '+label);
 }
-async function stopApp(app){
+function bounded(promise,ms,message){
+  let timer;
+  return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms);})])
+    .finally(()=>clearTimeout(timer));
+}
+async function interrupt(app){
   const child=app.process();
-  const stop=setTimeout(()=>child.kill(),3500);
-  try{await app.close();}finally{clearTimeout(stop);}
+  if(child.exitCode!==null||child.signalCode!==null)return;
+  const exited=once(child,'exit');
+  child.kill('SIGKILL');
+  await bounded(exited,5000,'Electron process did not exit after interruption');
+}
+async function stopApp(app){
+  try{await bounded(app.close(),7000,'Electron did not close normally');}
+  catch(error){await interrupt(app);throw error;}
 }
 const network=new WeakMap();
 async function offline(app,page,isOffline){
@@ -67,7 +78,13 @@ async function run(){
   for(const name of ['KAMENZAGI_INTEGRATION_BUILD','KAMENZAGI_ISOLATED_ORIGIN',
     'KAMENZAGI_ISOLATED_PUBLIC_KEY','KAMENZAGI_ALLOWED_STAGING_ORIGIN'])delete env[name];
   const profileB=await fs.mkdtemp(path.join(os.tmpdir(),'kamen-isolated-'));
-  let app,appB,backend,other,allowedOrigin,blockedHits=0;
+  let app,appB,backend,other,allowedOrigin,blockedHits=0,stage='startup';
+  const step=label=>{stage=label;console.log(label);};
+  const hardDeadline=setTimeout(()=>{
+    console.error('Isolated Electron smoke exceeded 120 seconds during: '+stage);
+    for(const instance of [app,appB])if(instance)instance.process().kill('SIGKILL');
+    process.exit(1);
+  },120000);
   let drive=false;
   const exchanged=new Set(),gmail=new Set(),approvals=new Set(['a']),codes=new Map(),writes=[],objects=new Map(),unexpected=[];
   let remote={revision:0,data:{projects:[],clients:[],offers:[],invoices:[],calendarTasks:[],shoppingList:[],expenses:[],trash:[]}};
@@ -76,6 +93,9 @@ async function run(){
     const instance=await launch({args:['.','--user-data-dir='+dir,...(process.platform==='linux'&&!process.env.DISPLAY?['--disable-gpu']:[])],cwd:__dirname,timeout:20000});
     try{
       const page=await instance.firstWindow();
+      await bounded(instance.evaluate(({BrowserWindow})=>{
+        BrowserWindow.getAllWindows()[0]?.webContents.setBackgroundThrottling(false);
+      }),6000,'Could not configure independent test window');
       page.setDefaultTimeout(20000);
       page.on('pageerror',error=>console.error('Renderer '+id+': '+error.message));
       await page.getByText('TEST – ločeno okolje Supabase',{exact:true}).waitFor();
@@ -87,7 +107,7 @@ async function run(){
         if(!result.ok)throw Error('Fixture callback did not complete.');
       };},{origin:allowedOrigin,id});
       return {instance,page};
-    }catch(error){await stopApp(instance);throw error;}
+    }catch(error){await interrupt(instance).catch(console.error);throw error;}
   }
   async function login(page,id){
     const gate=dialog(page);
@@ -192,7 +212,7 @@ async function run(){
       {exchanged:['a','b'],drive:true,gmail:['a','b'],reached:false,blockedHits:0});
     console.log('PASS: independent approvals, isolated PKCE, account-specific Gmail status, Drive status, blocked second origin');
 
-    console.log('Preparing offline project and photo');
+    step('Preparing offline project and photo');
     await offline(app,a.page,true);
     const id=await createProject(a.page,'Offline fixture project','Offline location');
     await a.page.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
@@ -203,12 +223,12 @@ async function run(){
     assert.equal(uploadCalls,0);
     await stopApp(app);app=undefined;
 
-    console.log('Writing a project from the second profile');
+    step('Writing a project from the second profile');
     const idB=await createProject(b.page,'Online fixture project','Online location');
     await until(()=>remote.data.projects.some(p=>p.id===idB),'online device write');
     assert.deepEqual(writes,['b']);
 
-    console.log('Opening the first profile locally after restart');
+    step('Opening the first profile locally after restart');
     const restored=await launchProfile(profile,'a');app=restored.instance;
     await offline(app,restored.page,true);
     await dialog(restored.page).locator('[name=email]').fill(users.a.email);
@@ -224,7 +244,7 @@ async function run(){
     assert.deepEqual(writes,['b']);assert.equal(uploadCalls,0);
     await stopApp(app);app=undefined;
 
-    console.log('Reconnecting first profile');
+    step('Reconnecting first profile');
     const onlineAgain=await launchProfile(profile,'a');app=onlineAgain.instance;
     await login(onlineAgain.page,'a');
     await until(()=>remote.data.projects.length===2,'reconnect merge');
@@ -238,19 +258,31 @@ async function run(){
     assert.deepEqual(unexpected,[]);
     console.log('PASS: offline project and photo survive restart; both devices retain edits; stored upload acknowledged by matching readback');
 
+    step('Reopening the second profile to fetch the attachment');
     await stopApp(appB);appB=undefined;
     const refreshedB=await launchProfile(profileB,'b');appB=refreshedB.instance;
     await login(refreshedB.page,'b');
+    const onB=await refreshedB.page.evaluate(async projectId=>{
+      const files=await window.zagPreviewPhotoList(projectId);
+      return await Promise.all(files.map(async f=>({id:f.id,bytes:[...new Uint8Array(await f.blob.arrayBuffer())]})));
+    },id);
+    assert.deepEqual(onB,[{id:photoId,bytes:[...png]}]);
+    step('Editing the same field on both profiles');
     await offline(app,onlineAgain.page,true);
     await editLocation(onlineAgain.page,id,'Offline same-field edit');
     assert.equal(await onlineAgain.page.evaluate(id=>db.projects.find(p=>p.id===id).objectLocation,id),'Offline same-field edit');
     await editLocation(refreshedB.page,id,'Online same-field edit');
     await until(()=>remote.data.projects.find(p=>p.id===id)?.objectLocation==='Online same-field edit','second device field edit');
+    step('Reconnecting the conflicting profile');
     await offline(app,onlineAgain.page,false);
     const review=page=>page.getByRole('button',{name:'Preglej konfliktne spremembe',exact:true});
     await review(onlineAgain.page).waitFor().catch(async error=>{throw new Error('Conflict status: '+(await onlineAgain.page.locator('[role=status]').allTextContents()).join(' / ')+'; fixture errors: '+unexpected.join(', '),{cause:error});});
     assert.deepEqual(writes,['b','a','b']);
-    await stopApp(app);app=undefined;
+    // A conflicts review is deliberately not a graceful exit: the desktop close
+    // guard may refuse while work is blocked. Simulate a process interruption.
+    step('Interrupting the process after the encrypted conflict is recorded');
+    await interrupt(app);app=undefined;
+    step('Reopening the persisted conflict');
     const conflicted=await launchProfile(profile,'a');app=conflicted.instance;
     await login(conflicted.page,'a');
     await review(conflicted.page).click();
@@ -263,11 +295,29 @@ async function run(){
     assert.equal(remote.data.projects.find(p=>p.id===id).objectLocation,'Online same-field edit');
     assert.deepEqual(writes,['b','a','b']);assert.equal(uploadCalls,1);assert.deepEqual(unexpected,[]);
     console.log('PASS: same-field conflict survives restart; both versions available; neither silently overwrote the other');
+    step('Confirming the merged project through the review UI');
+    await conflicted.page.evaluate(()=>{window.confirm=message=>{
+      if(!message.startsWith('Potrdi prikazane podatke?'))throw Error('Unexpected confirmation: '+message);
+      return true;
+    };});
+    await conflict.getByRole('button',{name:'Predogled mojih sprememb'}).click();
+    await conflict.getByRole('button',{name:'Potrdi združene podatke'}).click();
+    await conflict.waitFor({state:'hidden'});
+    await until(()=>remote.data.projects.find(p=>p.id===id)?.objectLocation==='Offline same-field edit','explicit resolution');
+    assert.equal(remote.data.projects.find(p=>p.id===idB)?.objectLocation,'Online location');
+    assert.deepEqual(writes,['b','a','b','a']);assert.equal(uploadCalls,1);assert.deepEqual(unexpected,[]);
+    console.log('PASS: second profile received identical attachment bytes; explicitly resolved edit synchronized without losing the other project');
+    step('Closing both profiles normally after resolution');
+    await Promise.all([stopApp(app),stopApp(appB)]);app=appB=undefined;
+  }catch(error){
+    console.error('Isolated fixture failed during '+stage+':',error);
+    throw error;
   }finally{
-    await Promise.all([app,appB].filter(Boolean).map(stopApp));
+    await Promise.all([app,appB].filter(Boolean).map(interrupt));
     await Promise.all([backend,other].filter(Boolean).map(({server})=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();})));
     await Promise.all([profile,profileB].map(dir=>fs.rm(dir,{recursive:true,force:true,maxRetries:5})));
     generate(env);
+    clearTimeout(hardDeadline);
   }
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
