@@ -121,3 +121,12 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - Test je ponovil primer, ko se je sejni žeton zamenjal med preverjanjem članstva in je zahteva za Gmail ali Drive prejela stari žeton. Klic zdaj uporabi sveži žeton šele po ponovnem preverjanju istega odobrenega računa.
 - Regresijska testa preverita rotacijo žetona in menjavo računa med preverjanjem; pri menjavi se klic Gmail/Drive ne izvede. Na izolirani veji je bilo uspešnih 126/126 testov, vključno s simuliranim PKCE prek lokalnega povratnega naslova. Preizkus z dejanskim Googlovim računom ni izveden.
 - Pred dejanskim testom: uporabiti izoliran Supabase projekt, preveriti povratni naslov za natančno pot loopback in ločena sintetična računa. Ne preverjati z branjem prave pošte ali pisanjem v poslovni Drive.
+
+## 8. 12. 2026 – potrjena namestitev in preizkus izdajanja
+
+- Windows Actions [217](https://github.com/davidzagi-dr/vsena-1/actions/runs/47996477400) je namestil EXE in potrdil običajni zagon, zaklenjeno modalno prijavo, zavrnitev lokalnega odklepanja brez predhodne prijave, prijavni povratni kanal, zapiranje in ponovni zagon. Gre za Windows CI, ne fizični računalnik ali pravo Google prijavo.
+- Razvojni testi [251](https://github.com/davidzagi-dr/vsena-1/actions/runs/47996571505): uspešni; lokalno 126/126. Linux Electron s sintetičnim računom je ponovil Gmail, PDF, razveljavitev, status Drive, šifrirano nadaljevanje prijave in odjavo.
+- Windows Gmail pri izgubljenem ali neveljavnem odgovoru ne trdi, da je pošiljanje uspelo ali propadlo: pred ponovitvijo prikaže navodilo za pregled mape Poslano. Brez samodejnega ponavljanja pošiljanja.
+- V izoliranem PostgreSQL 17 je [izhodiščni test](https://github.com/davidzagi-dr/vsena-1/actions/runs/47996549743) potrdil ponovno uporabo številke trajno odstranjenega računa. Dodana je trajna rezervacija številke. [Ponovitev](https://github.com/davidzagi-dr/vsena-1/actions/runs/47996721996) potrdi dve sočasni seji, ponovitev izdaje, arhiv/obnovo, ohranitev številke po brisanju ter zavrnitev ročne podvojitve. Načrt namestitve in povrnitve: `docs/invoice-numbering-rollout.md`. Migracija ni nameščena v produkciji.
+- Samo bralno: zadnja uspešna nočna kopija je zabeležena 8. 12. ob 02:00:07 po slovenskem času, brez zabeležene napake. Obnova in enakost PDF-jev s tiskom ostajata nepreverjeni.
+- Naslednje: preveriti najnovejši paket na Windows in uporabiti ločen backend za resnično prijavo ter delo na dveh napravah. Noben testni zapis, pošta ali datoteka ni bila poslana v poslovne sisteme.

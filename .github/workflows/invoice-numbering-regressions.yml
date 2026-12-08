@@ -1,0 +1,38 @@
+name: Invoice numbering regression (disposable PostgreSQL)
+on:
+  push:
+    branches: ['windows-development', 'review/invoice-numbering-regressions']
+    paths:
+      - 'supabase/migrations/20261208051816_preserve_issued_invoice_numbers.sql'
+      - 'supabase/tests/invoice-numbering-*'
+      - '.github/workflows/invoice-numbering-regressions.yml'
+permissions:
+  contents: read
+jobs:
+  invoice-numbering:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local_fixture_password
+          POSTGRES_DB: zagorc_invoice_regression
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d zagorc_invoice_regression"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Run two-session PostgreSQL regression (no production connectivity)
+        env:
+          PGPASSWORD: local_fixture_password
+        run: node supabase/tests/invoice-numbering-regressions.mjs postgresql://postgres@127.0.0.1:5432/zagorc_invoice_regression
