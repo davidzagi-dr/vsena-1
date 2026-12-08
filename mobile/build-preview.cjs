@@ -18,6 +18,33 @@ async function allFiles(dir){
  return found.sort();
 }
 
+// WebKit suppresses load handlers installed inside a script-disabled print
+// frame. Observe the completed clone from the host that owns the renderer.
+async function installMobileCanvas(out){
+ const source=await fs.readFile(require.resolve('../windows/node_modules/html2canvas/dist/html2canvas.js'),'utf8');
+ const start=source.indexOf('    var iframeLoader = function (iframe)');
+ const end=source.indexOf('    var ignoredStyleProperties',start);
+ assert.ok(start>=0&&end>start,'Review html2canvas iframe loading after a dependency update');
+ function waitForPrintClone(iframe){
+  return new Promise((resolve,reject)=>{
+   const deadline=Date.now()+15000;
+   const interval=setInterval(()=>{
+    const doc=iframe.contentDocument;
+    if(doc?.readyState==='complete'&&doc.body?.childNodes.length){
+     clearInterval(interval);
+     resolve(iframe);
+    }else if(!iframe.isConnected||Date.now()>=deadline){
+     clearInterval(interval);
+     iframe.remove();
+     reject(new Error('Predloga PDF se ni naložila.'));
+    }
+   },50);
+  });
+ }
+ await fs.writeFile(path.join(out,'vendor','html2canvas.js'),
+  source.slice(0,start)+'    var iframeLoader = '+waitForPrintClone.toString()+';\n'+source.slice(end));
+}
+
 async function build(){
  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'kamen-mobile-'));
  try{
@@ -31,6 +58,7 @@ async function build(){
   assert.ok(html.includes('TEST – samo izmišljeni podatki'));
   await fs.writeFile(path.join(out,'index.html'),noBackend(html)
    .replaceAll('kamenzagi-dev://local/vendor/','./vendor/')
+   .replace("default-src 'none';","default-src 'none'; manifest-src 'self';")
    .replace('const mobileOfflinePreview=false;', 'const mobileOfflinePreview=true;')
    .replace('TEST – samo izmišljeni podatki','MOBILNI TEST – samo izmišljeni podatki')
    .replace('<title>TEST – ','<title>MOBILNI TEST – ')
@@ -38,6 +66,7 @@ async function build(){
   for(const name of ['vendor','iskanje.js','obvestila.js','uporabniki.js','mail-links.js','logo kam.jpg','offline-notification-rules.mjs']){
    await fs.cp(path.join(rendered,name),path.join(out,name),{recursive:true});
   }
+  await installMobileCanvas(out);
   for(const name of ['kamenZAGI.svg','kamen.webmanifest'])await fs.copyFile(path.join(root,name),path.join(out,name));
   const manifest=JSON.parse(await fs.readFile(path.join(out,'kamen.webmanifest'),'utf8'));
   manifest.name='kamenZAGI mobilni predogled';
