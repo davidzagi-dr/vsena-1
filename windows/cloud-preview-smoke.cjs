@@ -121,6 +121,37 @@ async function isolateNetwork(page){
   await business.locator('#nav button[onclick="go(\'reports\')"]').click();
   const estimated=await business.locator('.stat').filter({hasText:'Ocenjeni rezultat poslovanja'}).locator('strong').textContent();
   assert.equal(Number(estimated.replace(/[^0-9,.-]/g,'').replace(',','.')),90);
+  // Archive only a synthetic invoice. The next issue may not reuse that number.
+  await business.evaluate(number=>{window.confirm=message=>{
+   if(message==='Potrdi izdajo računa. Številka bo trajna.'||
+    message.startsWith('Izdani račun bo umaknjen iz aktivnega seznama, vendar ohranjen v košu.')||
+    message==='Premaknem »'+number+'« v koš? Zapis bo mogoče obnoviti.')return true;
+   throw Error('Unexpected confirmation: '+message);
+  };},invoice.number);
+  await business.locator('#nav button[onclick="go(\'invoices\')"]').click();
+  await invoiceRow.locator('button[title="Premakni v koš"]').click();
+  await business.waitForFunction(id=>(window.testRemote().data.trash||[]).some(x=>x.type==='invoices'&&x.data.id===id),invoice.id);
+  await business.locator('#nav button[onclick="go(\'home\')"]').click();
+  await business.getByRole('button',{name:'Nov račun',exact:false}).first().click();
+  await doc.locator('[name=offerClientName]').fill('Synthetic sequential invoice');
+  await doc.getByRole('button',{name:'Dodaj poljubno postavko',exact:false}).click();
+  await doc.getByRole('textbox',{name:'Opis',exact:true}).fill('Synthetic subsequent work');
+  await doc.getByRole('textbox',{name:'Cena',exact:true}).fill('25');
+  await doc.getByRole('button',{name:'Izdaj račun',exact:true}).click();
+  await business.waitForFunction(number=>window.testRemote().data.invoices.some(x=>x.number===number),'002-'+year);
+  await business.locator('tr.project-row td:first-child b').getByText('002-'+year,{exact:true}).waitFor();
+  await business.locator('#nav button[onclick="go(\'trash\')"]').click();
+  const archived=business.locator('tr.project-row').filter({hasText:invoice.number});
+  await archived.getByRole('button',{name:'Obnovi',exact:false}).click();
+  await business.waitForFunction(id=>{
+   const data=window.testRemote().data;
+   return data.invoices.some(x=>x.id===id&&x.status==='Plačano')&&!data.trash.some(x=>x.type==='invoices'&&x.data.id===id);
+  },invoice.id);
+  await business.locator('#nav button[onclick="go(\'invoices\')"]').click();
+  const numbers=await business.locator('tr.project-row td:first-child b').allTextContents();
+  assert.deepEqual(numbers,['002-'+year,'001-'+year]);
+  assert.equal(await business.evaluate(id=>window.testRemote().data.invoices.find(x=>x.id===id).number,invoice.id),invoice.number);
+  console.log('PASS: archive and restore preserve invoice number while subsequent issue receives the next number');
   const lastRevision=await business.evaluate(()=>window.testRemote().revision);
   console.log('PASS: user controls issue and pay an invoice from an offer; home and reports do not count the offer twice');
   console.log('Connected business login and save hook reached mocked isolated cloud');

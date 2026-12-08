@@ -208,3 +208,9 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - Razširjeni namizni preizkus izpolni dejanski obrazec ponudbe, prenese znesek s popustom v račun in ga izda prek gumba. Številko dodeli izolirani testni strežnik; plačilo zabeleži datum in potrdi povezano ponudbo.
 - Ko je ista povezana ponudba tudi označena kot plačana, jo Domov in podrobni pregled ne prištejeta k že plačanemu računu. Poročila ločeno pokažejo pričakovani znesek brez DDV. Lokalni Linux Electron je preizkus uspešno ponovil, vključno s ponovnim zagonom in sinhronizacijo brez povezave. Ni šlo za izdajo poslovnega računa ali za dejansko plačilo.
 - Naslednje: preveriti Windows CI, nato zaključene projekte, brisanje in obnovitev številčenih računov skozi prikaz; nadaljevati s preostalimi obrazci in uporabniškimi preizkusi.
+
+## 8. 12. 2026 – koš in izdajanje brez ponavljanja številk
+
+- [Windows Electron 201](https://github.com/davidzagi-dr/vsena-1/actions/runs/48042701040) in [nameščeni Windows preizkus 226](https://github.com/davidzagi-dr/vsena-1/actions/runs/48042701028) sta potrdila popravljeni obrazec računa. Razvojni EXE je v Artifacts namestitvenega zagona.
+- Razširjeni namizni regresijski test premakne izdan sintetični račun v koš, izda naslednjega in nato obnovi prvega. Na seznamu ostaneta `002` in `001`; obnovljeni račun ohrani stanje plačila. Test čaka tako na odgovor testnega strežnika kot na dejanski prikaz številke. Lokalni Linux Electron je preizkus opravil; produkcijska migracija številčenja ni bila nameščena.
+- Naslednje: ponoviti preizkus na Windows; nadaljevati z dejanskimi vnosi stroškov, cenika, nastavitev in z zaključevanjem projektov. Za dejansko Google prijavo še manjka ločen gostovani projekt.
