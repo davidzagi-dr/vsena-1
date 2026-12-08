@@ -56,10 +56,16 @@ import {desktopUserAdmin} from "./offline-user-admin.mjs";
 import {createUpdateGuard,desktopUpdateOverlay} from "./offline-update-guard.mjs";
 const connected=false; // Enabled only in a separately generated test entry.
 const mobileOfflinePreview=false; // Enabled only in the isolated mobile package.
+const mobileIntegrationPreview=false; // Opt-in mobile SDK integration fixture.
 const googleBuild=null;
 const gate=document.createElement('dialog');
 gate.innerHTML=connected?'<form><h2>TEST – povezava s Supabase</h2><input name="email" type="email" required placeholder="E-pošta"><input name="loginPassword" type="password" required placeholder="Geslo za prijavo"><input name="vault" type="password" minlength="12" required placeholder="Ločeno lokalno geslo"><label><input type="checkbox" name="remember"> Ohrani prijavo na tem računalniku</label><button>Prijava</button><button type="submit" value="resume" formnovalidate>Nadaljuj shranjeno prijavo</button><button type="submit" value="google" formnovalidate>Prijava z Google</button><button type="submit" value="offline" formnovalidate>Odpri brez interneta</button><p role="status"></p></form>':'<form><h2>Odkleni testno shrambo</h2><p>Izberi izmišljeno geslo z vsaj 12 znaki. Ob naslednjem zagonu uporabi isto. Ne uporabljaj poslovnega gesla.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
 document.body.append(gate);
+if(mobileIntegrationPreview){
+ gate.querySelector('button[value=google]').remove();
+ gate.querySelector('h2').textContent='MOBILNI TEST – ločena prijava';
+ const note=document.createElement('p');note.textContent='Samo sintetični računi. Mobilna Google prijava še ni na voljo.';gate.querySelector('h2').after(note);
+}
 if(connected&&googleBuild?.kind!=='isolated'){
  const info=document.createElement('p');info.textContent='Ta razvojni paket ne dostopa do poslovne baze. Za spletno prijavo potrebuješ posebej pripravljen izolirani paket.';
  gate.querySelector('h2').after(info);
@@ -144,6 +150,7 @@ gate.querySelector('form').onsubmit=async e=>{
   remembered=await openRememberedLogin(userId,input.value);
   identity=await auth.resume(remembered.refreshToken,userId);
  }else if(e.submitter?.value==='google'){
+  if(mobileIntegrationPreview)throw Error('Mobilna Google prijava še ni na voljo.');
   if(input.value.length<12)throw Error('Vnesi lokalno geslo z najmanj 12 znaki.');
   try{const redirect=await window.zagGoogleDesktop.begin();const url=await auth.beginGoogleLogin(redirect);const code=await window.zagGoogleDesktop.complete(url);identity=await auth.finishGoogleLogin(code);const result=await identity.client.auth.getUser();email=String(result.data?.user?.email||'').trim().toLowerCase();if(!email)throw Error('Manjka e-pošta uporabnika.');}finally{await window.zagGoogleDesktop.cancel();}
  }else identity=await auth.login(gate.querySelector('[name=email]').value,gate.querySelector('[name=loginPassword]').value);
@@ -279,8 +286,8 @@ gate.querySelector('form').onsubmit=async e=>{
   window.zagReadyDesktopUpdate=()=>updateGuard.ready();
  }
  void photos.drain().catch(()=>{});
- mountDesktopGoogle(identity,window.zagGoogleServices);
- if(googleBuild?.kind==='isolated'){
+ mountDesktopGoogle(mobileIntegrationPreview?null:identity,window.zagGoogleServices);
+ if(!mobileIntegrationPreview&&googleBuild?.kind==='isolated'){
   const users=desktopUserAdmin({...identity,isolated:true});
   const mountUsers=()=>window.kamenUsers.mount(document.getElementById('zag-users-slot'),{owner:identity.userId,...users});
   new MutationObserver(mountUsers).observe(document.getElementById('app'),{childList:true});

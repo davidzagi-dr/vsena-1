@@ -1,0 +1,240 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const {createServer}=require('node:http');
+const {once}=require('node:events');
+const path=require('node:path');
+const {test}=require('node:test');
+const {chromium,devices}=require('playwright');
+const {build}=require('./build-preview.cjs');
+
+const key='sb_publishable_mobile_fixture';
+const testPassword='synthetic-integration-password';
+const vault='synthetic-encrypted-profile';
+const users=Object.fromEntries(['a','b','pending'].map(id=>[id,{id:'mobile-'+id,email:id+'@example.invalid',aud:'authenticated',
+ role:'authenticated',app_metadata:{},user_metadata:{},identities:[],created_at:'2026-12-01T00:00:00Z'}]));
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0ioAAAAASUVORK5CYII=','base64');
+const www=path.join(__dirname,'www-integration');
+const headers={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8',
+ '.css':'text/css','.svg':'image/svg+xml','.jpg':'image/jpeg','.webmanifest':'application/manifest+json'};
+async function listen(fn){
+ const server=createServer(fn);
+ server.listen(0,'127.0.0.1');
+ await once(server,'listening');
+ return {server,origin:'http://127.0.0.1:'+server.address().port};
+}
+function stop(server){return new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});}
+async function waitFor(fn){
+ for(let end=Date.now()+15000;Date.now()<end;){
+  if(fn())return;
+  await new Promise(resolve=>setTimeout(resolve,150));
+ }
+ throw Error('Fixture synchronization timed out.');
+}
+
+test('mobile integration cannot accidentally generate a production or ambiguous backend',async()=>{
+ await assert.rejects(build({integration:true,env:{}}),/explicit non-production/);
+ await assert.rejects(build({integration:true,env:{KAMENZAGI_INTEGRATION_BUILD:'1',
+  KAMENZAGI_ISOLATED_ORIGIN:'https://hxvwahlwcyztwzomfupy.supabase.co',
+  KAMENZAGI_ALLOWED_STAGING_ORIGIN:'https://hxvwahlwcyztwzomfupy.supabase.co',KAMENZAGI_ISOLATED_PUBLIC_KEY:key}}),/loč(en|eni)/i);
+});
+
+test('two mobile profiles use the real isolated SDK and reconcile offline records after reauthentication',async t=>{
+ const errors=[],writes=[],objects=new Map();
+ let state={revision:0,data:{projects:[],clients:[],offers:[],invoices:[],expenses:[],calendarTasks:[],shoppingList:[],trash:[]}};
+ const {server:backend,origin}=await listen(async(req,res)=>{
+  res.setHeader('content-type','application/json');res.setHeader('access-control-allow-origin','*');
+  res.setHeader('access-control-allow-methods','GET,POST,OPTIONS');
+  res.setHeader('access-control-allow-headers',req.headers['access-control-request-headers']||'*');
+  if(req.method==='OPTIONS'){res.writeHead(204).end();return;}
+  try{
+   assert.equal(req.headers.apikey,key);
+   const url=new URL(req.url,origin);
+   const who=/^Bearer fixture-access-(a|b|pending)$/.exec(req.headers.authorization||'')?.[1];
+   const response=data=>res.end(JSON.stringify(data));
+   const parts=[];for await(const chunk of req)parts.push(chunk);
+   const raw=Buffer.concat(parts),body=raw.length&&String(req.headers['content-type']).includes('json')?JSON.parse(raw):null;
+   if(url.pathname==='/auth/v1/token'){
+    assert.equal(url.searchParams.get('grant_type'),'password');
+    const id=Object.keys(users).find(id=>users[id].email===body.email);
+    assert.ok(id);assert.equal(body.password,testPassword);
+    return response({access_token:'fixture-access-'+id,refresh_token:'fixture-refresh-'+id,expires_in:3600,token_type:'bearer',user:users[id]});
+   }
+   assert.ok(who,'Requires a fixture user');
+   if(url.pathname==='/auth/v1/logout'){res.writeHead(204).end();return;}
+   if(url.pathname==='/auth/v1/user')return response(users[who]);
+   if(url.pathname==='/rest/v1/app_users'){
+    assert.equal(url.searchParams.get('user_id'),'eq.'+users[who].id);
+    return response(who==='pending'?[]:[{user_id:users[who].id}]);
+   }
+   assert.notEqual(who,'pending');
+   if(url.pathname==='/rest/v1/business_data'){
+    assert.equal(url.searchParams.get('id'),'eq.windows-test');
+    return response(state);
+   }
+   if(url.pathname==='/rest/v1/rpc/save_business_data'){
+    assert.equal(body.p_id,'windows-test');
+    if(body.p_revision!==state.revision){res.writeHead(409).end(JSON.stringify({message:'SYNC_CONFLICT'}));return;}
+    state={revision:state.revision+1,data:body.p_data};
+    writes.push(who);
+    return response(state.revision);
+   }
+   if(url.pathname==='/rest/v1/windows_test_attachment_deletions'){
+    assert.equal(req.method,'GET');return response([]);
+   }
+   if(url.pathname==='/storage/v1/object/list/windows-test-attachments'){
+    assert.equal(req.method,'POST');
+    return response([...objects.keys()].filter(k=>k.startsWith(body.prefix+'/'))
+     .map(k=>({id:k,name:k.split('/')[1],metadata:{mimetype:'image/png'}})));
+   }
+   if(url.pathname.startsWith('/storage/v1/object/info/windows-test-attachments/')){
+    const k=url.pathname.split('/windows-test-attachments/')[1];
+    if(!objects.has(k)){res.writeHead(404).end(JSON.stringify({message:'Not available'}));return;}
+    return response({id:k,metadata:objects.get(k).metadata});
+   }
+   if(/^\/storage\/v1\/object\/(authenticated\/)?windows-test-attachments\//.test(url.pathname)){
+    const k=url.pathname.split('/windows-test-attachments/')[1];
+    if(req.method==='GET'){
+     if(!objects.has(k)){res.writeHead(404).end(JSON.stringify({message:'Not available'}));return;}
+     res.setHeader('content-type','image/png');return res.end(objects.get(k).bytes);
+    }
+    assert.equal(req.method,'POST');assert.equal(req.headers['x-upsert'],'false');
+    assert.equal(objects.has(k),false,'No duplicate upload');
+    const form=await new Response(raw,{headers:{'content-type':req.headers['content-type']}}).formData();
+    const bytes=Buffer.from(await form.get('').arrayBuffer()),metadata=JSON.parse(form.get('metadata'));
+    assert.deepEqual(bytes,png);
+    assert.deepEqual(metadata,{originalFilename:'mobile-offline.png'});
+    objects.set(k,{bytes,metadata});
+    return response({Key:'windows-test-attachments/'+k});
+   }
+   throw Error('Unexpected request: '+url.pathname);
+  }catch(error){errors.push(error.message);res.writeHead(400).end(JSON.stringify({message:'Fixture rejected request'}));}
+ });
+ t.after(()=>stop(backend));
+ await build({integration:true,env:{KAMENZAGI_INTEGRATION_BUILD:'1',KAMENZAGI_ISOLATED_ORIGIN:origin,KAMENZAGI_ISOLATED_PUBLIC_KEY:key}});
+ const html=await fs.readFile(path.join(www,'index.html'),'utf8');
+ assert.ok(html.includes("connect-src 'self' "+origin+';'));
+ assert.ok(!html.includes('hxvwahlwcyztwzomfupy'));
+ const {server,origin:frontend}=await listen(async(req,res)=>{
+  try{
+   const url=new URL(req.url,frontend);
+   const relative=url.pathname==='/'?'index.html':decodeURIComponent(url.pathname.slice(1));
+   const file=path.resolve(www,relative);
+   if(!file.startsWith(www+path.sep))throw Error('Invalid fixture path');
+   const body=await fs.readFile(file);
+   res.writeHead(200,{'content-type':headers[path.extname(file)]||'application/octet-stream','cache-control':'no-store'}).end(body);
+  }catch{res.writeHead(404).end();}
+ });
+ t.after(()=>stop(server));
+ const browser=await chromium.launch(process.env.KAMENZAGI_CHROMIUM_PATH?{executablePath:process.env.KAMENZAGI_CHROMIUM_PATH}:{});
+ t.after(()=>browser.close());
+ const external=[];
+ async function profile(device){
+  const context=await browser.newContext(devices[device]);
+  await context.route(url=>/^https?:$/.test(url.protocol)&&![frontend,origin].includes(url.origin),route=>{
+    external.push(route.request().url());return route.abort();
+  });
+  const page=await context.newPage();page.setDefaultTimeout(15000);
+  await page.goto(frontend+'/');
+  await page.waitForFunction(()=>navigator.serviceWorker.controller!==null);
+  return {context,page};
+ }
+ async function signIn(page,id,{offline=false,denied=false}={}){
+  const gate=page.locator('dialog[open]');
+  await gate.getByRole('heading',{name:'MOBILNI TEST – ločena prijava'}).waitFor();
+  assert.equal(await gate.getByRole('button',{name:'Prijava z Google',exact:true}).count(),0);
+  await gate.locator('[name=email]').fill(users[id].email);
+  await gate.locator('[name=vault]').fill(vault);
+  if(!offline)await gate.locator('[name=loginPassword]').fill(testPassword);
+  await gate.getByRole('button',{name:offline?'Odpri brez interneta':'Prijava',exact:true}).click();
+  if(denied){await gate.getByRole('status').filter({hasText:'ni odobren'}).waitFor();return;}
+  await gate.waitFor({state:'hidden'});
+ }
+ async function addProject(page,name){
+  await page.getByRole('button',{name:'Nov projekt',exact:false}).first().click();
+  await page.locator('#editor [name=name]').fill(name);
+  await page.locator('#editor [name=clientName]').fill('Synthetic client '+name);
+  await page.getByRole('button',{name:'Shrani projekt',exact:true}).click();
+  await page.getByRole('heading',{name,level:2,exact:true}).waitFor();
+  await page.evaluate(()=>window.zagPreviewFlush());
+ }
+ const rejected=await profile('Pixel 7');
+ await signIn(rejected.page,'pending',{denied:true});
+ assert.equal(await rejected.page.evaluate(()=>typeof window.zagPreviewSave),'undefined');
+ await rejected.context.close();
+ const a=await profile('Pixel 7'),b=await profile('iPhone 13');
+ await signIn(a.page,'a');
+ await signIn(b.page,'b');
+ await a.context.setOffline(true);
+ await addProject(a.page,'Mobile offline record A');
+ await a.page.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
+ await a.page.getByLabel('Fotografiraj',{exact:true}).setInputFiles({name:'mobile-offline.png',mimeType:'image/png',buffer:png});
+ await a.page.locator('img[alt="mobile-offline.png"]').waitFor();
+ await a.page.evaluate(()=>window.zagPreviewFlush());
+ assert.equal(state.revision,0);
+ assert.equal(objects.size,0);
+ await a.page.close();
+ const local=await a.context.newPage();
+ local.setDefaultTimeout(15000);
+ await local.goto(frontend+'/');
+ await signIn(local,'a',{offline:true});
+ await local.evaluate(()=>go('projects'));
+ await local.getByText('Mobile offline record A',{exact:true}).click();
+ await local.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
+ await local.locator('img[alt="mobile-offline.png"]').waitFor();
+ await local.close();
+ await addProject(b.page,'Mobile online record B');
+ await waitFor(()=>state.data.projects.some(x=>x.name==='Mobile online record B'));
+ await a.context.setOffline(false);
+ const reconnected=await a.context.newPage();
+ reconnected.setDefaultTimeout(15000);
+ await reconnected.goto(frontend+'/');
+ await signIn(reconnected,'a');
+ await waitFor(()=>state.data.projects.some(x=>x.name==='Mobile offline record A'));
+ await waitFor(()=>objects.size===1);
+ assert.deepEqual(state.data.projects.map(x=>x.name).sort(),['Mobile offline record A','Mobile online record B']);
+ assert.deepEqual(writes,['b','a']);
+ assert.equal(await reconnected.evaluate(()=>Object.values(localStorage).some(x=>x.includes('fixture-refresh')||x.includes('fixture-access'))),false);
+ await b.page.close();
+ const synced=await b.context.newPage();
+ synced.setDefaultTimeout(15000);
+ await synced.goto(frontend+'/');
+ await signIn(synced,'b');
+ await synced.evaluate(()=>go('projects'));
+ await synced.getByText('Mobile offline record A',{exact:true}).click();
+ await synced.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
+ await synced.locator('img[alt="mobile-offline.png"]').waitFor();
+ assert.deepEqual(await synced.evaluate(async()=>{
+  const files=await window.zagPreviewPhotoList(selectedProjectId);
+  return [...new Uint8Array(await files[0].blob.arrayBuffer())];
+ }),[...png]);
+ // A concurrent edit of the same field must remain visible for review.
+ const projectId=state.data.projects.find(p=>p.name==='Mobile offline record A').id;
+ async function relocate(page,value){
+  await page.evaluate(id=>openProject(id),projectId);
+  await page.getByRole('button',{name:'Uredi projekt',exact:true}).click();
+  const location=page.locator('#editor [name=objectLocation]');
+  await location.fill(value);
+  await page.getByRole('button',{name:'Shrani',exact:true}).press('Enter');
+  await page.locator('#overlay').waitFor({state:'detached'});
+  await page.evaluate(()=>window.zagPreviewFlush());
+ }
+ await a.context.setOffline(true);
+ await relocate(reconnected,'Offline mobile field');
+ await relocate(synced,'Online mobile field');
+ await waitFor(()=>state.data.projects.find(p=>p.id===projectId)?.objectLocation==='Online mobile field');
+ await a.context.setOffline(false);
+ await reconnected.getByRole('button',{name:'Preglej konfliktne spremembe',exact:true}).press('Enter');
+ const conflict=reconnected.locator('dialog[open]').filter({has:reconnected.getByRole('heading',{name:'Pregled konfliktnih sprememb'})});
+ await conflict.waitFor();
+ assert.equal((await conflict.locator('pre').allTextContents()).some(v=>v.includes('Offline mobile field')),true);
+ assert.equal(state.data.projects.find(p=>p.id===projectId).objectLocation,'Online mobile field');
+ await reconnected.evaluate(()=>{window.confirm=text=>text.startsWith('Potrdi prikazane podatke?');});
+ await conflict.getByRole('button',{name:'Predogled mojih sprememb'}).press('Enter');
+ await conflict.getByRole('button',{name:'Potrdi združene podatke'}).press('Enter');
+ await conflict.waitFor({state:'hidden'});
+ await waitFor(()=>state.data.projects.find(p=>p.id===projectId)?.objectLocation==='Offline mobile field');
+ assert.equal(state.data.projects.length,2);
+ assert.equal(objects.size,1);
+ assert.deepEqual(errors,[]);
+ assert.deepEqual(external,[]);
+});

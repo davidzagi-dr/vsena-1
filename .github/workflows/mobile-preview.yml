@@ -65,21 +65,6 @@ jobs:
           path: mobile/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
-  ios-simulator:
-    if: github.ref == 'refs/heads/windows-development'
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm ci --prefix windows --ignore-scripts --no-audit --no-fund
-      - run: npm ci --prefix mobile --ignore-scripts --no-audit --no-fund
-      - run: npm run ios:init --prefix mobile
-      - name: Compile iOS simulator app without signing
-        working-directory: mobile
-        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -derivedDataPath /tmp/kamenzagi-ios-build CODE_SIGNING_ALLOWED=NO build
   android-webview:
     if: github.ref == 'refs/heads/windows-development'
     needs: android

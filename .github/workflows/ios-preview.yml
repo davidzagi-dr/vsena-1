@@ -1,0 +1,32 @@
+name: Isolated iOS simulator preview
+on:
+  push:
+    branches: [windows-development]
+    paths:
+      - 'mobile/**'
+      - 'windows/prepare-business-preview.cjs'
+      - 'windows/offline-*.mjs'
+      - 'index.html'
+      - 'mail-links.js'
+      - '.github/workflows/ios-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios-simulator:
+    if: github.ref == 'refs/heads/windows-development'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix windows --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix mobile --ignore-scripts --no-audit --no-fund
+      - run: npm run ios:init --prefix mobile
+      - name: Check Xcode and simulator SDK
+        run: xcodebuild -version && xcodebuild -showsdks
+      - name: Compile iOS simulator app without signing
+        working-directory: mobile
+        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -derivedDataPath /tmp/kamenzagi-ios-build CODE_SIGNING_ALLOWED=NO build

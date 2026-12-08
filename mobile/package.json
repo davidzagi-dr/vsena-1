@@ -5,7 +5,8 @@
   "description": "Isolated iPhone and Android preview. No production backend.",
   "scripts": {
     "prepare:preview": "node build-preview.cjs",
-    "test": "node --test mobile-pdf.test.cjs mobile-preview.test.cjs",
+    "prepare:integration": "node build-preview.cjs --isolated",
+    "test": "node --test mobile-pdf.test.cjs mobile-preview.test.cjs mobile-integration.test.cjs",
     "android:init": "npm run prepare:preview && cap add android && node verify-native.cjs android",
     "ios:init": "npm run prepare:preview && cap add ios && node verify-native.cjs ios",
     "android:sync": "npm run prepare:preview && cap sync android && node verify-native.cjs android",

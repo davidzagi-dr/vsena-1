@@ -5,7 +5,8 @@ const path=require('node:path');
 const os=require('node:os');
 const {prepare}=require('../windows/prepare-business-preview.cjs');
 const root=path.resolve(__dirname,'..');
-const output=path.join(__dirname,'www');
+const defaultOutput=path.join(__dirname,'www');
+const integrationOutput=path.join(__dirname,'www-integration');
 const noBackend=input=>input
  .replaceAll('https://hxvwahlwcyztwzomfupy.supabase.co','https://network-disabled.invalid')
  .replaceAll('sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr','sb_publishable_mobile_preview_disabled');
@@ -45,21 +46,35 @@ async function installMobileCanvas(out){
   source.slice(0,start)+'    var iframeLoader = '+waitForPrintClone.toString()+';\n'+source.slice(end));
 }
 
-async function build(){
+async function build({integration=false,env=process.env}={}){
+ const output=integration?integrationOutput:defaultOutput;
+ let expectedOrigin=null;
+ if(integration){
+  const {readGoogleBuildEnvironment}=await import('../windows/offline-google-build-config.mjs');
+  const {record,backend}=readGoogleBuildEnvironment(env);
+  assert.equal(record.kind,'isolated','Mobile integration mode needs an explicit non-production project.');
+  expectedOrigin=backend.origin;
+ }
  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'kamen-mobile-'));
  try{
   const rendered=path.join(temp,'renderer'),out=path.join(temp,'mobile');
-  await prepare({out:rendered,env:{}});
+  await prepare({out:rendered,env:integration?env:{}});
   await fs.mkdir(out);
-  const html=await fs.readFile(path.join(rendered,'index.html'),'utf8');
-  assert.match(html,/const connected=false;/);
+  const html=await fs.readFile(path.join(rendered,integration?'connected-test.html':'index.html'),'utf8');
+  assert.ok(html.includes('const connected='+integration+';'));
   assert.match(html,/const mobileOfflinePreview=false;/);
-  assert.match(html,/connect-src 'self';/,'Mobile preview must not allow external connections');
-  assert.ok(html.includes('TEST – samo izmišljeni podatki'));
+  if(integration){
+   assert.ok(html.includes(`connect-src 'self' ${expectedOrigin};`));
+   assert.ok(html.includes('TEST – ločeno okolje Supabase'));
+  }else{
+   assert.match(html,/connect-src 'self';/,'Mobile preview must not allow external connections');
+   assert.ok(html.includes('TEST – samo izmišljeni podatki'));
+  }
   await fs.writeFile(path.join(out,'index.html'),noBackend(html)
    .replaceAll('kamenzagi-dev://local/vendor/','./vendor/')
    .replace("default-src 'none';","default-src 'none'; manifest-src 'self';")
-   .replace('const mobileOfflinePreview=false;', 'const mobileOfflinePreview=true;')
+   .replace('const mobileOfflinePreview=false;', 'const mobileOfflinePreview='+!integration+';')
+   .replace('const mobileIntegrationPreview=false;', 'const mobileIntegrationPreview='+integration+';')
    .replace('TEST – samo izmišljeni podatki','MOBILNI TEST – samo izmišljeni podatki')
    .replace('<title>TEST – ','<title>MOBILNI TEST – ')
    .replace('</head>','<link rel="stylesheet" href="./mobile.css"><script defer src="./mobile-preview.js"></script><script defer src="./mobile-pdf.js"></script></head>'));
@@ -71,7 +86,7 @@ async function build(){
   const manifest=JSON.parse(await fs.readFile(path.join(out,'kamen.webmanifest'),'utf8'));
   manifest.name='kamenZAGI mobilni predogled';
   manifest.short_name='kamenZAGI TEST';
-  manifest.id='./?test=mobile';
+  manifest.id=integration?'./?test=mobile-integration':'./?test=mobile';
   await fs.writeFile(path.join(out,'kamen.webmanifest'),JSON.stringify(manifest,null,2));
   for(const name of await fs.readdir(path.join(root,'windows'))){
    if(!/^offline-[a-z-]+\.mjs$/.test(name))continue;
@@ -92,5 +107,5 @@ async function build(){
   console.log('Prepared isolated mobile preview with '+files.length+' cached assets. No backend was accessed.');
  }finally{await fs.rm(temp,{recursive:true,force:true});}
 }
-if(require.main===module)build().catch(error=>{console.error(error.message);process.exitCode=1;});
+if(require.main===module)build({integration:process.argv.includes('--isolated')}).catch(error=>{console.error(error.message);process.exitCode=1;});
 module.exports={build};
