@@ -273,12 +273,13 @@ gate.querySelector('form').onsubmit=async e=>{
  finally{input.value='';if(connected)gate.querySelector('[name=loginPassword]').value='';button.disabled=false;}
 };
 </script></body></html>`);
+// Snapshot attachment FileLists before the shared input clears its value.
 for(const [marker,guard] of [
  ["async function attachmentList(projectId){","return window.zagPreviewPhotoList?window.zagPreviewPhotoList(projectId):[];"],
  ["async function transferProjectAttachments(fromId,toId){","try{await window.zagPreviewPhotoTransfer?.(fromId,toId);await refreshProjectAttachments();}catch(error){console.error(error);toast('Prenos priponk ni dokončan.');}return;"],
  ["async function getProjectAttachment(fileId){","return window.zagPreviewPhotoLoad?window.zagPreviewPhotoLoad(fileId):null;"],
  ["async function removeProjectAttachment(fileId){","if(window.zagPreviewPhotoRemove)return window.zagPreviewPhotoRemove(fileId);return;"],
- ["async function uploadProjectAttachments(projectId,files){","if(!window.zagPreviewPhotoSave){toast('Testna shramba fotografij ni pripravljena.');return;}return window.zagPreviewPhotoSave(projectId,files);"],
+ ["async function uploadProjectAttachments(projectId,files){","if(!window.zagPreviewPhotoSave){toast('Testna shramba fotografij ni pripravljena.');return;}return window.zagPreviewPhotoSave(projectId,Array.from(files||[]));"],
  ["async function migrateProjectAttachments(projectId){","toast('Prenos v oblak je v testni različici izključen.');return;"]
 ]){
  if(!html.includes(marker)){if(marker.includes('migrate'))continue;throw Error('Missing photo hook');}

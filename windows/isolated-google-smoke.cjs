@@ -9,8 +9,47 @@ const path = require('node:path');
 const {launch} = require('./smoke-launch.cjs');
 
 const KEY='sb_publishable_fixture';
-const user={id:'isolated-user',email:'isolated@example.invalid',aud:'authenticated',role:'authenticated',
-  app_metadata:{},user_metadata:{},identities:[],created_at:'2026-12-01T00:00:00Z'};
+const users=Object.fromEntries(['a','b'].map(id=>[id,{id:'isolated-'+id,email:id+'@example.invalid',
+  aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},identities:[],created_at:'2026-12-01T00:00:00Z'}]));
+const vault='synthetic-isolated-vault';
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0ioAAAAASUVORK5CYII=','base64');
+const dialog=page=>page.locator('dialog[open]');
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function until(check,label){
+  for(let deadline=Date.now()+15000;Date.now()<deadline;){if(check())return;await pause(100);}
+  throw Error('Fixture timed out: '+label);
+}
+async function stopApp(app){
+  const child=app.process();
+  const stop=setTimeout(()=>child.kill(),3500);
+  try{await app.close();}finally{clearTimeout(stop);}
+}
+const network=new WeakMap();
+async function offline(app,page,isOffline){
+  if(!network.has(page))network.set(page,await app.context().newCDPSession(page));
+  const cdp=network.get(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.emulateNetworkConditions',{offline:isOffline,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+  await page.waitForFunction(value=>navigator.onLine===!value,isOffline);
+}
+async function editLocation(page,id,location){
+  await page.evaluate(projectId=>openProject(projectId),id);
+  await page.getByRole('button',{name:'Uredi projekt',exact:true}).click();
+  await page.locator('#editor [name=objectLocation]').fill(location);
+  await page.getByRole('button',{name:'Shrani',exact:true}).click();
+  await page.evaluate(()=>window.zagPreviewFlush());
+}
+async function createProject(page,name,location){
+  await page.locator('#nav button[onclick="go(\'home\')"]').click();
+  await page.getByRole('button',{name:'Nov projekt',exact:false}).first().click();
+  await page.locator('#editor [name=name]').fill(name);
+  await page.locator('#editor [name=clientName]').fill('Synthetic client '+name);
+  await page.locator('#editor [name=objectLocation]').fill(location);
+  await page.getByRole('button',{name:'Shrani projekt',exact:true}).click();
+  await page.getByRole('heading',{name,level:2,exact:true}).waitFor();
+  await page.evaluate(()=>window.zagPreviewFlush());
+  return await page.evaluate(title=>db.projects.find(p=>p.name===title).id,name);
+}
 
 async function listen(handler) {
   const server=createServer(handler);
@@ -27,9 +66,36 @@ async function run(){
   const env={...process.env};
   for(const name of ['KAMENZAGI_INTEGRATION_BUILD','KAMENZAGI_ISOLATED_ORIGIN',
     'KAMENZAGI_ISOLATED_PUBLIC_KEY','KAMENZAGI_ALLOWED_STAGING_ORIGIN'])delete env[name];
-  let app,backend,other,challenge,allowedOrigin,blockedHits=0;
-  let exchanged=false,drive=false,gmail=false;
-  const unexpected=[];
+  const profileB=await fs.mkdtemp(path.join(os.tmpdir(),'kamen-isolated-'));
+  let app,appB,backend,other,allowedOrigin,blockedHits=0;
+  let drive=false;
+  const exchanged=new Set(),gmail=new Set(),approvals=new Set(['a']),codes=new Map(),writes=[],objects=new Map(),unexpected=[];
+  let remote={revision:0,data:{projects:[],clients:[],offers:[],invoices:[],calendarTasks:[],shoppingList:[],expenses:[],trash:[]}};
+  let loseUploadResponse=true,uploadCalls=0;
+  async function launchProfile(dir,id){
+    const instance=await launch({args:['.','--user-data-dir='+dir,...(process.platform==='linux'&&!process.env.DISPLAY?['--disable-gpu']:[])],cwd:__dirname,timeout:20000});
+    try{
+      const page=await instance.firstWindow();
+      page.setDefaultTimeout(20000);
+      page.on('pageerror',error=>console.error('Renderer '+id+': '+error.message));
+      await page.getByText('TEST – ločeno okolje Supabase',{exact:true}).waitFor();
+      await instance.evaluate(({shell},{origin,id})=>{shell.openExternal=async target=>{
+        const url=new URL(target);
+        if(url.origin!==origin)throw Error('Desktop refused unexpected backend.');
+        url.searchParams.set('fixture_identity',id);
+        const result=await fetch(url);
+        if(!result.ok)throw Error('Fixture callback did not complete.');
+      };},{origin:allowedOrigin,id});
+      return {instance,page};
+    }catch(error){await stopApp(instance);throw error;}
+  }
+  async function login(page,id){
+    const gate=dialog(page);
+    await gate.locator('[name=vault]').fill(vault);
+    await gate.getByRole('button',{name:'Prijava z Google',exact:true}).click();
+    try{await gate.waitFor({state:'hidden',timeout:8500});await page.getByText(users[id].email,{exact:true}).waitFor();}
+    catch(error){throw new Error('Fixture login: '+await gate.textContent()+'; requests: '+unexpected.join(', '),{cause:error});}
+  }
   try {
     backend=await listen(async(req,res)=>{
       const url=new URL(req.url,'http://127.0.0.1');
@@ -40,32 +106,64 @@ async function run(){
       if(req.method==='OPTIONS'){res.writeHead(204).end();return;}
       try{
         if(url.pathname==='/auth/v1/authorize'){
-          challenge=url.searchParams.get('code_challenge');
+          const id=url.searchParams.get('fixture_identity');
+          assert.ok(users[id]);const code='fixture-code-'+id+'-'+codes.size;
+          codes.set(code,{id,challenge:url.searchParams.get('code_challenge')});
           const target=new URL(url.searchParams.get('redirect_to'));
           assert.equal(target.hostname,'127.0.0.1');
           assert.equal(target.pathname,'/oauth/callback');
-          target.searchParams.set('code','isolated-fixture-code');
+          target.searchParams.set('code',code);
           res.writeHead(302,{location:target.href}).end();return;
         }
-        let raw='';
-        for await(const chunk of req)raw+=chunk;
-        const body=raw?JSON.parse(raw):null;
+        const parts=[];
+        for await(const chunk of req)parts.push(chunk);
+        const raw=Buffer.concat(parts);
+        const body=raw.length&&String(req.headers['content-type']).includes('json')?JSON.parse(raw):null;
+        const id=/^Bearer fixture-access-(a|b)$/.exec(req.headers.authorization||'')?.[1];
+        const user=users[id];
+        const mustApprove=()=>assert.ok(user&&approvals.has(id),'Synthetic authorization required for '+url.pathname);
         let result;
         if(url.pathname==='/auth/v1/token'){
           assert.equal(req.headers.apikey,KEY);
-          assert.equal(body.auth_code,'isolated-fixture-code');
-          assert.equal(createHash('sha256').update(body.code_verifier).digest('base64url'),challenge);
-          exchanged=true;
-          result={access_token:'fixture-access',refresh_token:'fixture-refresh',expires_in:3600,token_type:'bearer',user};
-        }else if(url.pathname==='/auth/v1/user')result=user;
-        else if(url.pathname==='/auth/v1/logout'){res.writeHead(204).end();return;}
-        else if(url.pathname==='/rest/v1/app_users')result=[{user_id:user.id}];
-        else if(url.pathname==='/rest/v1/business_data')result={revision:0,data:{projects:[],clients:[],offers:[],invoices:[],calendarTasks:[],shoppingList:[],expenses:[],trash:[]}};
-        else if(url.pathname==='/functions/v1/drive-backup'&&body?.action==='status'){
-          assert.equal(req.headers.authorization,'Bearer fixture-access');drive=true;result={connected:true,lastSuccessAt:'2026-12-01T01:00:00Z'};
+          const code=codes.get(body.auth_code);
+          assert.ok(code&&!code.used);
+          assert.equal(createHash('sha256').update(body.code_verifier).digest('base64url'),code.challenge);
+          code.used=true;exchanged.add(code.id);
+          result={access_token:'fixture-access-'+code.id,refresh_token:'fixture-refresh-'+code.id,expires_in:3600,token_type:'bearer',user:users[code.id]};
+        }else if(url.pathname==='/auth/v1/user'){assert.ok(user);result=user;}
+        else if(url.pathname==='/auth/v1/logout'){assert.ok(user);res.writeHead(204).end();return;}
+        else if(url.pathname==='/rest/v1/app_users'){
+          assert.equal(url.searchParams.get('user_id'),'eq.'+user.id);
+          result=approvals.has(id)?[{user_id:user.id}]:[];
+        }else if(url.pathname==='/rest/v1/business_data'){
+          mustApprove();assert.equal(url.searchParams.get('id'),'eq.windows-test');result=remote;
+        }else if(url.pathname==='/rest/v1/rpc/save_business_data'){
+          mustApprove();assert.equal(body.p_id,'windows-test');
+          if(body.p_revision!==remote.revision){res.writeHead(409).end(JSON.stringify({message:'SYNC_CONFLICT'}));return;}
+          for(const key of ['previewPhotos','previewPhotoDeletes'])assert.ok(!Object.hasOwn(body.p_data,key));
+          writes.push(id);remote={revision:remote.revision+1,data:body.p_data};result=remote.revision;
+        }else if(url.pathname==='/rest/v1/windows_test_attachment_deletions'){
+          mustApprove();assert.equal(req.method,'GET');result=[];
+        }else if(url.pathname==='/storage/v1/object/list/windows-test-attachments'){
+          mustApprove();result=[...objects.keys()].filter(key=>key.startsWith(body.prefix+'/'))
+            .map(key=>({id:key,name:key.split('/')[1],metadata:{mimetype:'image/png'}}));
+        }else if(/^\/storage\/v1\/object\/(authenticated\/)?windows-test-attachments\//.test(url.pathname)){
+          mustApprove();const key=url.pathname.split('/windows-test-attachments/')[1];
+          if(req.method==='GET'){
+            if(!objects.has(key)){res.writeHead(404).end(JSON.stringify({message:'Missing object'}));return;}
+            res.writeHead(200,{'content-type':'image/png'}).end(objects.get(key));return;
+          }
+          assert.equal(req.method,'POST');uploadCalls++;
+          assert.equal(req.headers['x-upsert'],'false');
+          assert.ok(!objects.has(key),'Duplicate attachment upload');
+          // The SDK wraps a Blob in multipart/form-data; verify that the transmitted file contains the fixture bytes.
+          assert.ok(raw.includes(png));objects.set(key,png);
+          if(loseUploadResponse){loseUploadResponse=false;res.writeHead(503).end(JSON.stringify({message:'Response lost after object was stored'}));return;}
+          result={Key:'windows-test-attachments/'+key};
+        }else if(url.pathname==='/functions/v1/drive-backup'&&body?.action==='status'){
+          mustApprove();drive=true;result={connected:true,lastSuccessAt:'2026-12-01T01:00:00Z'};
         }else if(url.pathname==='/functions/v1/gmail-api'&&['status','unreadCount'].includes(body?.action)){
-          assert.equal(req.headers.authorization,'Bearer fixture-access');gmail=true;
-          result={ok:true,connected:true,email:user.email,count:0};
+          mustApprove();gmail.add(id);result={ok:true,connected:true,email:user.email,count:0};
         }else throw Error(req.method+' '+url.pathname);
         res.end(JSON.stringify(result));
       }catch(error){unexpected.push(error.message);res.writeHead(400).end(JSON.stringify({message:'Fixture rejected request'}));}
@@ -73,36 +171,102 @@ async function run(){
     other=await listen((_req,res)=>{blockedHits++;res.end('Unexpected cross-origin request');});
     allowedOrigin=backend.origin;
     generate({...env,KAMENZAGI_INTEGRATION_BUILD:'1',KAMENZAGI_ISOLATED_ORIGIN:allowedOrigin,KAMENZAGI_ISOLATED_PUBLIC_KEY:KEY});
-    app=await launch({args:['.','--user-data-dir='+profile,...(process.platform==='linux'&&!process.env.DISPLAY?['--disable-gpu']:[])],cwd:__dirname,timeout:20000});
-    const page=await app.firstWindow();
-    page.setDefaultTimeout(20000);
-    await page.getByText('TEST – ločeno okolje Supabase',{exact:true}).waitFor();
-    await app.evaluate(({shell},expected)=>{shell.openExternal=async target=>{
-      if(new URL(target).origin!==expected)throw Error('Desktop refused unexpected backend.');
-      const result=await fetch(target);
-      if(!result.ok)throw Error('Fixture callback did not complete.');
-    };},allowedOrigin);
-    const gate=page.locator('dialog[open]');
-    await gate.locator('[name=vault]').fill('synthetic-isolated-vault');
-    await gate.getByRole('button',{name:'Prijava z Google',exact:true}).click();
-    try { await gate.waitFor({state:'hidden',timeout:8500}); await page.getByRole('button',{name:'Odjavi se',exact:true}).waitFor(); }
-    catch(error){throw new Error('Fixture login: '+await gate.textContent()+'; requests: '+unexpected.join(', '),{cause:error});}
-    await page.locator('#nav button[onclick*="settings"]').click();
-    await page.getByRole('button',{name:'Preveri zadnjo kopijo'}).click();
-    await page.getByText(/Zadnja uspešna kopija:.*2026/).waitFor();
-    await page.evaluate(()=>window.zagGoogleServices.request('gmail-api',{action:'status'},'fixture-access'));
-    const reached=await page.evaluate(url=>fetch(url).then(()=>true,()=>false),other.origin);
-    assert.deepEqual({exchanged,drive,gmail,reached,blockedHits,unexpected},
-      {exchanged:true,drive:true,gmail:true,reached:false,blockedHits:0,unexpected:[]});
-    console.log('PASS: isolated backend, real SDK/PKCE loopback, business load, Gmail and Drive status, blocked second origin');
-  }finally{
-    if(app){
-      const process=app.process();
-      const stop=setTimeout(()=>process.kill(),3500);
-      try{await app.close();}finally{clearTimeout(stop);}
+    const a=await launchProfile(profile,'a');app=a.instance;
+    const b=await launchProfile(profileB,'b');appB=b.instance;
+    await login(a.page,'a');
+    await dialog(b.page).locator('[name=vault]').fill(vault);
+    await dialog(b.page).getByRole('button',{name:'Prijava z Google',exact:true}).click();
+    await dialog(b.page).getByRole('status').filter({hasText:/odobren/i}).waitFor();
+    assert.equal(await b.page.evaluate(()=>typeof window.zagPreviewSave),'undefined');
+    approvals.add('b');
+    await login(b.page,'b');
+    await a.page.locator('#nav button[onclick*="settings"]').click();
+    await a.page.getByRole('button',{name:'Preveri zadnjo kopijo'}).click();
+    await a.page.getByText(/Zadnja uspešna kopija:.*2026/).waitFor();
+    for(const [id,page] of [['a',a.page],['b',b.page]]){
+      const response=await page.evaluate(token=>window.zagGoogleServices.request('gmail-api',{action:'status'},token),'fixture-access-'+id);
+      assert.equal(response.email,users[id].email);
     }
+    const reached=await a.page.evaluate(url=>fetch(url).then(()=>true,()=>false),other.origin);
+    assert.deepEqual({exchanged:[...exchanged],drive,gmail:[...gmail].sort(),reached,blockedHits},
+      {exchanged:['a','b'],drive:true,gmail:['a','b'],reached:false,blockedHits:0});
+    console.log('PASS: independent approvals, isolated PKCE, account-specific Gmail status, Drive status, blocked second origin');
+
+    console.log('Preparing offline project and photo');
+    await offline(app,a.page,true);
+    const id=await createProject(a.page,'Offline fixture project','Offline location');
+    await a.page.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
+    await a.page.getByLabel('Dodaj slike ali datoteke',{exact:true}).setInputFiles({name:'offline-photo.png',mimeType:'image/png',buffer:png});
+    await a.page.locator('img[alt="offline-photo.png"]').waitFor({state:'attached'}).catch(async error=>{throw new Error((await a.page.locator('.project-attachment-list').textContent())+'; '+await a.page.locator('#toast').allTextContents(),{cause:error});});
+    await a.page.evaluate(()=>window.zagPreviewFlush());
+    assert.equal(remote.revision,0);
+    assert.equal(uploadCalls,0);
+    await stopApp(app);app=undefined;
+
+    console.log('Writing a project from the second profile');
+    const idB=await createProject(b.page,'Online fixture project','Online location');
+    await until(()=>remote.data.projects.some(p=>p.id===idB),'online device write');
+    assert.deepEqual(writes,['b']);
+
+    console.log('Opening the first profile locally after restart');
+    const restored=await launchProfile(profile,'a');app=restored.instance;
+    await offline(app,restored.page,true);
+    await dialog(restored.page).locator('[name=email]').fill(users.a.email);
+    await dialog(restored.page).locator('[name=vault]').fill(vault);
+    await dialog(restored.page).getByRole('button',{name:'Odpri brez interneta',exact:true}).click();
+    await dialog(restored.page).waitFor({state:'hidden'});
+    const photoId=await restored.page.evaluate(async projectId=>{
+      const files=await window.zagPreviewPhotoList(projectId);
+      return files.length===1&&files[0].name==='offline-photo.png'&&files[0].blob.size>0?files[0].id:null;
+    },id);
+    assert.ok(photoId);
+    assert.equal(await restored.page.evaluate(projectId=>db.projects.some(p=>p.id===projectId),id),true);
+    assert.deepEqual(writes,['b']);assert.equal(uploadCalls,0);
+    await stopApp(app);app=undefined;
+
+    console.log('Reconnecting first profile');
+    const onlineAgain=await launchProfile(profile,'a');app=onlineAgain.instance;
+    await login(onlineAgain.page,'a');
+    await until(()=>remote.data.projects.length===2,'reconnect merge');
+    await until(()=>objects.size===1,'attachment upload');
+    assert.deepEqual(remote.data.projects.map(p=>[p.id,p.objectLocation]).sort(),
+      [[id,'Offline location'],[idB,'Online location']].sort());
+    await onlineAgain.page.waitForFunction(async projectId=>(await window.zagPreviewPhotoList(projectId)).length===1,id);
+    assert.deepEqual([...objects.keys()],[id+'/'+photoId]);
+    assert.deepEqual(writes,['b','a']);
+    assert.equal(uploadCalls,1);
+    assert.deepEqual(unexpected,[]);
+    console.log('PASS: offline project and photo survive restart; both devices retain edits; stored upload acknowledged by matching readback');
+
+    await stopApp(appB);appB=undefined;
+    const refreshedB=await launchProfile(profileB,'b');appB=refreshedB.instance;
+    await login(refreshedB.page,'b');
+    await offline(app,onlineAgain.page,true);
+    await editLocation(onlineAgain.page,id,'Offline same-field edit');
+    assert.equal(await onlineAgain.page.evaluate(id=>db.projects.find(p=>p.id===id).objectLocation,id),'Offline same-field edit');
+    await editLocation(refreshedB.page,id,'Online same-field edit');
+    await until(()=>remote.data.projects.find(p=>p.id===id)?.objectLocation==='Online same-field edit','second device field edit');
+    await offline(app,onlineAgain.page,false);
+    const review=page=>page.getByRole('button',{name:'Preglej konfliktne spremembe',exact:true});
+    await review(onlineAgain.page).waitFor().catch(async error=>{throw new Error('Conflict status: '+(await onlineAgain.page.locator('[role=status]').allTextContents()).join(' / ')+'; fixture errors: '+unexpected.join(', '),{cause:error});});
+    assert.deepEqual(writes,['b','a','b']);
+    await stopApp(app);app=undefined;
+    const conflicted=await launchProfile(profile,'a');app=conflicted.instance;
+    await login(conflicted.page,'a');
+    await review(conflicted.page).click();
+    const conflict=dialog(conflicted.page);
+    await conflict.getByRole('heading',{name:'Pregled konfliktnih sprememb'}).waitFor();
+    for(const [label,value] of [['Moje neshranjene spremembe','Offline same-field edit'],['Trenutni lokalni podatki','Online same-field edit']]){
+      const summary=conflict.getByText(label,{exact:true});await summary.click();
+      assert.ok((await summary.locator('..').locator('pre').textContent()).includes(value));
+    }
+    assert.equal(remote.data.projects.find(p=>p.id===id).objectLocation,'Online same-field edit');
+    assert.deepEqual(writes,['b','a','b']);assert.equal(uploadCalls,1);assert.deepEqual(unexpected,[]);
+    console.log('PASS: same-field conflict survives restart; both versions available; neither silently overwrote the other');
+  }finally{
+    await Promise.all([app,appB].filter(Boolean).map(stopApp));
     await Promise.all([backend,other].filter(Boolean).map(({server})=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();})));
-    await fs.rm(profile,{recursive:true,force:true,maxRetries:5});
+    await Promise.all([profile,profileB].map(dir=>fs.rm(dir,{recursive:true,force:true,maxRetries:5})));
     generate(env);
   }
 }
