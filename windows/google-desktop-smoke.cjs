@@ -143,17 +143,42 @@ async function run() {
     assert.equal(await app.evaluate(()=>globalThis.fixtureExternalLinks.length),2);
     await page.getByRole('button',{name:'Odgovori',exact:true}).click();
     const compose = page.locator('#zg-compose');
+    // Reproduce fast focus of the address field before the deferred auto-focus.
+    const keepsRecipientFocus=await page.evaluate(async()=>{
+      const composer=document.querySelector('#zg-compose');
+      const address=composer.querySelector('input[type=email]');
+      const opener=document.querySelector('#nav button[onclick*="gmail"]');
+      opener.focus();
+      void window.zagMailCompose();
+      address.focus();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      return document.activeElement===address;
+    });
+    assert.equal(keepsRecipientFocus,true,'Delayed composer focus must not steal focus from the recipient field');
     await compose.locator('input[type=email]').fill('test@example.invalid');
     await compose.locator('textarea').fill('Preizkus s PDF prilogo');
     await compose.locator('#zg-signature-preview iframe').waitFor();
+    const entered=await page.evaluate(()=>({
+      recipient:mailState.recipient,message:mailState.message,
+      emailElement:document.querySelector('#zg-compose input[type=email]').value,
+      messageElement:document.querySelector('#zg-compose textarea').value,
+    }));
+    assert.equal(entered.recipient,'test@example.invalid',JSON.stringify(entered));
+    assert.equal(entered.message,'Preizkus s PDF prilogo',JSON.stringify(entered));
     const send = compose.getByRole('button',{name:'Pošlji',exact:true});
     const undo = page.getByRole('button',{name:'Razveljavi',exact:true});
     // Isolate grace-period behavior from PDF rendering; both must still pass.
     await send.click();
-    try { await undo.click(); }
+    try {
+      await undo.waitFor();
+      assert.deepEqual(await page.evaluate(()=>window.fixtureConfirm),['Pošljem sporočilo na test@example.invalid?']);
+      await undo.click();
+    }
     catch(error) {
       const details=await page.evaluate(()=>({recipient:mailState.recipient,
-        signature:zgSignatureReady,toast:document.getElementById('toast').textContent,confirm:window.fixtureConfirm}));
+        signaturePreview:!!document.querySelector('#zg-signature-preview iframe'),toast:document.getElementById('toast')?.textContent,
+        confirmationPrompts:window.fixtureConfirm,sendDisabled:document.querySelector('#zg-compose button[onclick*=zagSendMail]')?.disabled,
+        composeHidden:document.getElementById('zg-compose')?.hidden}));
       throw new Error('Cancel-send fixture did not reach countdown: '+JSON.stringify(details),{cause:error});
     }
     assert.equal(await app.evaluate(()=>globalThis.fixtureSent.length),0);
@@ -179,12 +204,17 @@ async function run() {
     await page.locator('#nav button[onclick*="settings"]').click();
     await page.getByRole('button',{name:'Preveri zadnjo kopijo'}).click();
     await page.getByText(/Zadnja uspešna kopija:.*2026/).waitFor();
+    await page.evaluate(()=>window.zagPreviewFlush());
+    assert.equal(await page.evaluate(()=>localStorage.getItem('windows-test-user:fixture@example.invalid')),'fixture-google');
     await app.close(); app=null;
     page = await open();
     await page.locator('dialog [name=email]').fill('fixture@example.invalid');
     await page.locator('[name=vault]').fill('fixture-vault-password');
     await page.getByRole('button',{name:'Nadaljuj shranjeno prijavo'}).click();
-    await page.getByRole('button',{name:'Odjavi se',exact:true}).click();
+    try { await page.getByRole('button',{name:'Odjavi se',exact:true}).click(); }
+    catch(error) {
+      throw new Error('Remembered-session fixture did not unlock: '+await page.locator('dialog[open] [role=status]').textContent({timeout:1500}),{cause:error});
+    }
     await page.getByRole('button',{name:'Nadaljuj shranjeno prijavo'}).waitFor();
     await installFixtures(app,page,isolatedOrigin);
     await page.locator('dialog [name=email]').fill('fixture@example.invalid');
