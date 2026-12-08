@@ -1,0 +1,79 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {generateKeyPairSync,sign,createHash}=require('node:crypto');
+const {mkdtemp,readFile,writeFile,rm,readdir,chmod}=require('node:fs/promises');
+const {join}=require('node:path');
+const {tmpdir}=require('node:os');
+const {updatePolicy,checkUpdate,stageInstaller}=require('./desktop-update-verifier.cjs');
+
+const {publicKey,privateKey}=generateKeyPairSync('ed25519');
+const fixed=Date.UTC(2026,11,8,12),origin='https://updates.example.invalid';
+const bytes=Buffer.from('fixture payload, not executable');
+const sha256=createHash('sha256').update(bytes).digest('hex');
+const cfg={origin,channel:'development',arch:'x64',version:'0.1.9',publicKeys:{fixture:publicKey},now:()=>fixed};
+const m={schema:1,project:'si.zagorc.kamenzagi',channel:'development',arch:'x64',version:'0.1.10',
+ issuedAt:fixed-60000,expires:fixed+86400000,path:'/dist/development/kamenZAGI-Setup-0.1.10-x64.exe',size:bytes.length,sha256};
+function envelope(manifest=m,key=privateKey,keyId='fixture'){
+ const payload=Buffer.from(JSON.stringify(manifest));
+ return JSON.stringify({keyId,payload:payload.toString('base64url'),signature:sign(null,Buffer.concat([
+  Buffer.from('kamenZAGI desktop update manifest v1\n'),payload,
+ ]),key).toString('base64url')});
+}
+test('accepts a pinned Ed25519 signature, compares versions numerically and refuses downgrades',()=>{
+ const policy=updatePolicy(cfg);
+ const result=policy.read(envelope());
+ assert.equal(result.version,'0.1.10');assert.equal(result.url,origin+m.path);assert.equal(result.size,bytes.length);
+ assert.ok(Object.isFrozen(result));
+ assert.equal(policy.read(envelope({...m,version:'0.1.8'})),null);
+ assert.equal(policy.read(envelope({...m,version:cfg.version})),null);
+ assert.equal(updatePolicy({...cfg,version:'1.0.0'}).read(envelope()),null);
+ assert.throws(()=>policy.read(envelope({...m,version:'0.1.999-beta'})),/različica/);
+});
+test('rejects untrusted, altered, expired, wrong channel or wrong architecture manifests',()=>{
+ const policy=updatePolicy(cfg);
+ const replacement=generateKeyPairSync('ed25519');
+ assert.throws(()=>policy.read(envelope(m,replacement.privateKey)),/podpis/i);
+ assert.throws(()=>policy.read(envelope(m,privateKey,'unknown')),/podpis/i);
+ const altered=JSON.parse(envelope());
+ altered.payload=Buffer.from(JSON.stringify({...m,sha256:'f'.repeat(64)})).toString('base64url');
+ assert.throws(()=>policy.read(JSON.stringify(altered)),/podpis/i);
+ for(const data of [
+  {...m,channel:'stable'},{...m,arch:'arm64'},{...m,issuedAt:fixed+3600000},{...m,expires:fixed},
+  {...m,expires:fixed+20*86400000},{...m,path:'https://example.invalid/update.exe'},{...m,sha256:'bad'},
+  {...m,path:'/dist/development/../stable/update.exe'},{...m,size:400*1024*1024},{...m,field:'extra'},
+ ])assert.throws(()=>policy.read(envelope(data)));
+ assert.throws(()=>updatePolicy({...cfg,origin:'http://updates.example.invalid'}));
+ assert.throws(()=>updatePolicy({...cfg,publicKeys:{}}));
+});
+test('manifest fetch refuses redirects and bounded oversized bodies without contacting a live server', async()=>{
+ const policy=updatePolicy(cfg);
+ const fetched=await checkUpdate(policy,async(url,opts)=>{
+  assert.equal(url,origin+'/dist/development/x64.manifest.json');
+  assert.equal(opts.redirect,'error');
+  return new Response(envelope());
+ });
+ assert.equal(fetched.url,origin+m.path);
+ await assert.rejects(checkUpdate(policy,async()=>Response.redirect('https://example.invalid/',302)));
+ await assert.rejects(checkUpdate(policy,async()=>new Response('x'.repeat(1024*40))),/prevelik/);
+});
+test('stage and reverify the exact signed bytes, clean partial or wrong downloads, never run them',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'fixture-updates-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const installer=updatePolicy(cfg).read(envelope());
+ const opts={tempRoot:root,now:cfg.now};
+ const staged=await stageInstaller(installer,{...opts,fetch:async(url,req)=>{
+  assert.equal(url,origin+m.path);assert.equal(req.redirect,'error');
+  return new Response(bytes);
+ }});
+ assert.deepEqual(await readFile(staged.file),bytes);
+ await staged.reverify();
+ await chmod(staged.file,0o600);await writeFile(staged.file,Buffer.alloc(bytes.length,0));
+ await assert.rejects(staged.reverify(),/podpis/);
+ await staged.cleanup();
+ for(const wrong of [Buffer.alloc(1),Buffer.alloc(bytes.length,0),Buffer.alloc(bytes.length+1,0)]){
+  await assert.rejects(stageInstaller(installer,{...opts,fetch:async()=>new Response(wrong)}));
+  assert.deepEqual(await readdir(root),[]);
+ }
+ await assert.rejects(stageInstaller({...installer},{...opts,fetch:async()=>{throw Error('must not fetch');}}),/preverjena/);
+ await assert.rejects(stageInstaller(installer,{...opts,now:()=>m.expires,fetch:async()=>{throw Error('must not fetch');}}),/potekla/);
+});

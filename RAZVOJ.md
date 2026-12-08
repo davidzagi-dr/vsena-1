@@ -240,3 +240,8 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 
 - [Windows Electron 206](https://github.com/davidzagi-dr/vsena-1/actions/runs/48064179191), [nameščeni Windows preizkus 231](https://github.com/davidzagi-dr/vsena-1/actions/runs/48064179193) in [Drive CI 5](https://github.com/davidzagi-dr/vsena-1/actions/runs/48064179258) so uspešni. Namizni preizkus uporablja simulirano sistemsko obvestilo, ne fizične naprave.
 - Splet in izolirana namizna različica uporabljata isti zaslon Uporabniki. Izolirani Electron je skozi dejanski zaslon odobril sintetični račun, ki se prej ni mogel prijaviti; skrbnik je nato odobril in preklical dostop drugemu sintetičnemu računu. Ne-skrbnik ni prejel seznama, skrbnik nima gumba za odvzem svojega dostopa, produkcijski uporabniki niso bili odprti ali spremenjeni. Namizno upravljanje v običajnem paketu še ni omogočeno.
+
+## 8. 12. 2026 – podpis posodobitev
+
+- Dodano preverjanje podpisanega manifesta Ed25519 in prenosa točno teh podpisanih bajtov po SHA-256. Testi zavrnejo neznani ključ, spremenjeni ali zastareli manifest, napačen kanal oziroma arhitekturo, preusmeritev, starejšo različico, spremenjeno vsebino in nepopoln prenos. Za ponovni pregled datoteke tik pred namestitvijo je na voljo namenska funkcija. Uspešnih je 155 enotskih testov. Navodila so v `docs/windows-update-trust.md`.
+- Preverjanje še ni priključeno na samodejno namestitev in nima produkcijskih ključev ali distribucijskega strežnika. Naslednje: preveriti Windows CI, dodati zaščiten razvojni potek za preverjanje prenosa in stanje pred ponovnim zagonom; Windows Authenticode, namestitev in povrnitev preizkusiti ločeno. Ni izdaje ali spremembe produkcije.
