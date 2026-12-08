@@ -7,12 +7,12 @@ window.kamenPush = (() => {
       .catch(error=>{registration=null;throw error;});
   }
   async function subscription(){return (await worker()).pushManager.getSubscription();}
-  async function mount(panel,call,owner){
+  async function mount(panel,call,owner,{desktop=false}={}){
     if(!panel || panel.dataset.owner===owner) return;
     panel.dataset.owner=owner;
     const message=document.createElement("p"); message.setAttribute("role","status");
     panel.replaceChildren(Object.assign(document.createElement("h2"),{textContent:"Obvestila"}),message);
-    const supported="serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    const supported=!desktop&&"serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
     try {
       const stillActive=()=>panel.isConnected&&panel.dataset.owner===owner;
       // Device registration can fail independently of account preferences
@@ -50,6 +50,26 @@ window.kamenPush = (() => {
           if(stillActive())message.textContent="Nastavitve obvestil so shranjene.";
         }catch(e){message.textContent=e.message;}finally{save.disabled=false;}
       };
+      if(desktop){
+        const note=Object.assign(document.createElement("p"),{textContent:"Namizna obvestila delujejo, ko je aplikacija odprta in odklenjena. Ta izbira velja za ta račun na tem računalniku."});
+        const toggle=Object.assign(document.createElement("button"),{type:"button",className:"btn primary"});
+        const test=Object.assign(document.createElement("button"),{type:"button",className:"btn",textContent:"Prikaži testno obvestilo"});
+        let active=config.active===true;
+        const update=()=>{toggle.textContent=active?"Izključi namizna obvestila":"Vključi namizna obvestila";test.hidden=!active;};
+        toggle.onclick=async()=>{
+          if(!stillActive())return;
+          toggle.disabled=true;
+          try{active=(await call({action:"desktop-toggle"})).active;update();}
+          catch(error){message.textContent=error.message;}finally{toggle.disabled=false;}
+        };
+        test.onclick=async()=>{
+          if(!stillActive())return;
+          test.disabled=true;
+          try{await call({action:"test"});message.textContent="Preveri obvestila na tem računalniku.";}
+          catch(error){message.textContent=error.message;}finally{test.disabled=false;}
+        };
+        update();panel.insertBefore(note,form);panel.insertBefore(toggle,form);panel.insertBefore(test,form);return;
+      }
       if(!supported){message.textContent="Na iPhonu dodaj aplikacijo na domači zaslon in jo odpri z ikono. Na računalniku uporabi brskalnik s podporo za potisna obvestila.";return;}
       if(deviceError){message.textContent="Potisna obvestila na tej napravi niso dosegljiva. Osebne nastavitve lahko vseeno shraniš.";return;}
       if(config.occupied){message.textContent="Ta naprava je naročena na obvestila drugega uporabnika. Pred zamenjavo jih izključi v prejšnjem računu.";return;}
@@ -105,11 +125,14 @@ window.kamenPush = (() => {
     for(const k of ["obvestilo","zapis","uporabnik"])u.searchParams.delete(k);
     history.replaceState(null,"",u);
     if(!same){toast("To obvestilo pripada drugemu uporabniku.");return;}
+    openRecord(kind,id);
+  }
+  function openRecord(kind,id){
     if(["project","deadline"].includes(kind)&&db.projects.some(x=>x.id===id))openProject(id);
     else if(kind==="invoice"&&db.invoices.some(x=>x.id===id))openForm("invoices",id);
     else if(["task","important"].includes(kind)&&db.calendarTasks.some(x=>x.id===id)){go("calendar");editCalendarTask(id);}
     else if(kind==="backup"||kind==="test")go("settings");
     else toast("Zapis ni več na voljo.");
   }
-  return {mount,openTarget};
+  return {mount,openTarget,openRecord};
 })();

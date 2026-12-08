@@ -326,6 +326,49 @@ async function run(){
     assert.equal(remote.data.projects.find(p=>p.id===idB)?.objectLocation,'Online location');
     assert.deepEqual(writes,['b','a','b','a']);assert.equal(uploadCalls,1);assert.deepEqual(unexpected,[]);
     console.log('PASS: second profile received original attachment name and identical bytes; explicitly resolved edit synchronized without losing the other project');
+    step('Exercising desktop notification IPC with a synthetic Windows notification surface');
+    await app.evaluate(({Notification})=>{
+      globalThis.fixtureDesktopNotifications=[];
+      Notification.isSupported=()=>true;
+      Notification.prototype.show=function(){
+        globalThis.fixtureDesktopNotifications.push(this);
+        this.emit('show');
+      };
+      Notification.prototype.close=function(){this.emit('close');};
+    });
+    const settings=page=>page.locator('#nav button[onclick="go(\'settings\')"]').click();
+    await settings(conflicted.page);
+    const panel=conflicted.page.locator('#kamen-push-panel');
+    await panel.getByRole('button',{name:'Shrani nastavitve obvestil'}).waitFor();
+    for(const group of await panel.getByRole('group').all()){
+      await group.getByRole('checkbox').uncheck();
+    }
+    const projects=panel.getByRole('group',{name:'Prihajajoči projekti',exact:true});
+    await projects.getByRole('checkbox').check();
+    await projects.locator('input[type=time]').fill('00:00');
+    await panel.getByRole('button',{name:'Shrani nastavitve obvestil'}).click();
+    await panel.getByRole('status').filter({hasText:'Nastavitve obvestil so shranjene.'}).waitFor({timeout:5000}).catch(async error=>{throw new Error('Notification preferences: '+await panel.getByRole('status').textContent(),{cause:error});});
+    await panel.getByRole('button',{name:'Vključi namizna obvestila'}).click();
+    await panel.getByRole('button',{name:'Prikaži testno obvestilo'}).click();
+    await panel.getByRole('status').filter({hasText:'Preveri obvestila na tem računalniku.'}).waitFor();
+    assert.equal(await app.evaluate(()=>globalThis.fixtureDesktopNotifications[0].title),'Preizkus obvestil kamenZAGI');
+    // Keep the notification deadline update scoped to the isolated UI renderer.
+    await conflicted.page.evaluate(projectId=>{
+      const date=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Ljubljana'});
+      for(const project of db.projects)project.deadline=project.id===projectId?date:'2000-01-01';
+      window.dispatchEvent(new Event('online'));
+    },id);
+    for(let i=0;i<20&&await app.evaluate(()=>globalThis.fixtureDesktopNotifications.length)<2;i++)await pause(150);
+    assert.deepEqual(await app.evaluate(()=>globalThis.fixtureDesktopNotifications.map(n=>[n.title,n.body])),[
+      ['Preizkus obvestil kamenZAGI','Odpri zapis v aplikaciji kamenZAGI.'],
+      ['Prihajajoči projekt','Odpri zapis v aplikaciji kamenZAGI.'],
+    ]);
+    await app.evaluate(()=>globalThis.fixtureDesktopNotifications[1].emit('click'));
+    await conflicted.page.getByRole('heading',{name:'Offline fixture project',level:2,exact:true}).waitFor();
+    await settings(refreshedB.page);
+    await refreshedB.page.getByRole('button',{name:'Vključi namizna obvestila'}).waitFor();
+    assert.equal(await refreshedB.page.getByRole('button',{name:'Prikaži testno obvestilo'}).count(),0);
+    console.log('PASS: desktop IPC opens the right project without revealing its name and leaves the other account disabled');
     step('Closing both profiles normally after resolution');
     await Promise.all([stopApp(app),stopApp(appB)]);app=appB=undefined;
   }catch(error){

@@ -1,10 +1,11 @@
-const {app,BrowserWindow,protocol,net,session,ipcMain,shell,dialog}=require("electron");
+const {app,BrowserWindow,protocol,net,session,ipcMain,shell,dialog,Notification}=require("electron");
 const path=require("node:path");
 const fs=require("node:fs/promises");
 const mime={".html":"text/html; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".js":"text/javascript; charset=utf-8",".jpg":"image/jpeg",".webmanifest":"application/manifest+json"};
 async function serve(file){try{return new Response(await fs.readFile(file),{headers:{"Content-Type":mime[path.extname(file)]||"application/octet-stream"}});}catch{return new Response("Not found",{status:404});}}
 protocol.registerSchemesAsPrivileged([{scheme:"kamenzagi-dev",privileges:{standard:true,secure:true,supportFetchAPI:true,codeCache:true}}]);
 app.whenReady().then(async()=>{
+ if(process.platform==='win32')app.setAppUserModelId('si.zagorc.kamenzagi.dev');
  const cloudWrite=process.argv.includes("--cloud-write-test");
  const cloud=cloudWrite||process.argv.includes("--cloud-preview");
  const preview=!cloud&&process.argv.includes("--business-preview");
@@ -23,7 +24,7 @@ app.whenReady().then(async()=>{
  ses.protocol.handle("kamenzagi-dev",request=>{
   const u=new URL(request.url);
   const name=u.pathname.slice(1);
-  if((connected||preview||(cloud&&name==="vendor/supabase.js")) && u.hostname==="local" && request.method==="GET" && ["index.html","connected-test.html","iskanje.js","obvestila.js","kamen.webmanifest","logo kam.jpg","vendor/qrcode.js","vendor/supabase.js","vendor/html2canvas.js","vendor/jspdf.js"].includes(decodeURIComponent(name))) {
+  if((connected||preview||(cloud&&name==="vendor/supabase.js")) && u.hostname==="local" && request.method==="GET" && ["index.html","connected-test.html","offline-notification-rules.mjs","iskanje.js","obvestila.js","kamen.webmanifest","logo kam.jpg","vendor/qrcode.js","vendor/supabase.js","vendor/html2canvas.js","vendor/jspdf.js"].includes(decodeURIComponent(name))) {
    return serve(path.join(base,decodeURIComponent(name)));
   }
   if(u.hostname!=="local"||request.method!=="GET"||!/^offline-[a-z-]+\.(mjs|html)$/.test(name)||name.endsWith(".test.mjs"))return new Response("Not found",{status:404});
@@ -49,6 +50,17 @@ app.whenReady().then(async()=>{
  });
  if(connected){
  const verify=e=>{if(e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame||e.senderFrame.url!==entry)throw Error('Invalid OAuth sender');};
+ const {desktopNotificationWindow}=require('./desktop-notifications.cjs');
+ const notices=desktopNotificationWindow({create:opts=>new Notification(opts),supported:()=>Notification.isSupported(),
+  activate:(scope,kind,id)=>{
+   if(win.isDestroyed())return;
+   if(win.isMinimized())win.restore();
+   win.focus();win.webContents.send('zag-desktop-activate',scope,kind,id);
+  }});
+ win.webContents.on('did-start-navigation',()=>notices.clear());
+ win.webContents.on('render-process-gone',()=>notices.clear());
+ ipcMain.handle('zag-desktop-show',(event,scope,kind,id)=>{verify(event);return notices.show(scope,kind,id);});
+ ipcMain.handle('zag-desktop-clear',(event,scope)=>{verify(event);if(typeof scope==='string')notices.clear(scope);});
  const {callGoogleService}=require('./google-service.cjs');
  const requestGoogle=(service,body,token)=>callGoogleService(service,body,token,globalThis.fetch,origin);
  ipcMain.handle('zag-google-service',(event,service,body,token)=>{
@@ -93,6 +105,8 @@ app.whenReady().then(async()=>{
  ipcMain.handle('zag-google-cancel',event=>{verify(event);return cancelOAuth();});
  win.on('closed',()=>{
   void cancelOAuth()?.catch(()=>{});
+  notices.clear();
+  for(const name of ['show','clear'])ipcMain.removeHandler('zag-desktop-'+name);
   for(const name of ['begin','complete','cancel','service','connect-gmail'])ipcMain.removeHandler('zag-google-'+name);
  });
  }

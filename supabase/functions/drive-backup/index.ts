@@ -262,6 +262,7 @@ Deno.serve(async (req) => {
         needsReconnect,
         lastSuccessAt: r.data?.last_success_at,
         running,
+        backupFailed: !!r.data?.backup_error || (!!until && !running),
         backupError: statusError || r.data?.backup_error ||
           (until && !running ? "Prejšnje kopiranje se ni dokončalo." : null),
       });

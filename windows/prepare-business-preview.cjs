@@ -50,16 +50,45 @@ import {openTestAttachmentQueue} from "./offline-test-attachment-queue.mjs";
 import {openAuthenticatedAttachments} from "./offline-authenticated-attachments.mjs";
 import {openAttachmentCatalog} from "./offline-attachment-catalog.mjs";
 import {moveDraftAttachments} from "./offline-draft-attachments.mjs";
+import {desktopEvents,desktopNotifier} from "./offline-desktop-notifier.mjs";
+import * as notificationRules from "./offline-notification-rules.mjs";
+import {createGoogleService} from "./offline-google-service.mjs";
 const connected=false; // Enabled only in a separately generated test entry.
 const googleBuild=null;
 const gate=document.createElement('dialog');
 gate.innerHTML=connected?'<form><h2>TEST – povezava s Supabase</h2><input name="email" type="email" required placeholder="E-pošta"><input name="loginPassword" type="password" required placeholder="Geslo za prijavo"><input name="vault" type="password" minlength="12" required placeholder="Ločeno lokalno geslo"><label><input type="checkbox" name="remember"> Ohrani prijavo na tem računalniku</label><button>Prijava</button><button type="submit" value="resume" formnovalidate>Nadaljuj shranjeno prijavo</button><button type="submit" value="google" formnovalidate>Prijava z Google</button><button type="submit" value="offline" formnovalidate>Odpri brez interneta</button><p role="status"></p></form>':'<form><h2>Odkleni testno shrambo</h2><p>Uporabi izmišljeno geslo, ne poslovnega.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
 document.body.append(gate);
+async function connectDesktopNotifications(userId,password,identity=null){
+ if(!window.zagDesktopNotifications)return null;
+ let session;
+ try{
+  session=await createOfflineSession('desktop-notifications:'+userId,password);
+  let backup=null,checkedAt=0;
+  const read=identity?createGoogleService({...identity,request:(service,body,token)=>window.zagGoogleServices.request(service,body,token)}):null;
+  const notifier=await desktopNotifier({session,engine:notificationRules,desktop:window.zagDesktopNotifications,events:async(clock,rules,time)=>{
+   if(read&&rules.backup.enabled&&clock.time>=rules.backup.time&&navigator.onLine&&time.getTime()-checkedAt>=1800000){
+    checkedAt=time.getTime();
+    try{backup=await read('drive-backup',{action:'status'});}catch{backup=null;}
+   }
+   return desktopEvents(db,backup,clock);
+  }});
+  const mount=()=>{void window.kamenPush.mount(document.getElementById('kamen-push-panel'),notifier.call,userId,{desktop:true});};
+  const observer=new MutationObserver(mount);observer.observe(document.getElementById('app'),{childList:true});
+  const unlisten=notifier.listen((kind,id)=>{
+   if(gate.open||document.querySelector('dialog[open],#overlay,#docForm,#expenseForm,#zg-compose:not([hidden])')){toast('Najprej zaključi odprti obrazec.');return;}
+   window.kamenPush.openRecord(kind,id);
+  });
+  const tick=()=>{void notifier.tick().catch(error=>console.warn('Namizna obvestila:',error.message));};
+  const timer=setInterval(tick,60000);
+  window.addEventListener('online',tick);
+  return {start(){mount();tick();},flush:()=>notifier.flush(),async close(){clearInterval(timer);observer.disconnect();window.removeEventListener('online',tick);unlisten();await notifier.close();}};
+ }catch(error){await session?.close().catch(()=>{});console.warn('Namizna obvestila:',error.message);return null;}
+}
 gate.addEventListener('cancel',e=>e.preventDefault());
 gate.showModal();
 gate.querySelector('form').onsubmit=async e=>{
  e.preventDefault();const input=gate.querySelector(connected?'[name=vault]':'input'),button=gate.querySelector('button');if(button.disabled)return;button.disabled=true;
- let session,auth,syncSession,photoSession,catalogSession,remembered;
+ let session,auth,syncSession,photoSession,catalogSession,remembered,notifications;
  try{if(connected){
  const localOnly=e.submitter?.value==='offline';
  let email=gate.querySelector('[name=email]').value.trim().toLowerCase();
@@ -80,7 +109,8 @@ gate.querySelector('form').onsubmit=async e=>{
   window.zagPreviewPhotoSave=(projectId,files)=>photoTask(async()=>{for(const file of Array.from(files||[])){const metadata={id:crypto.randomUUID(),projectId,name:file.name||'priponka',type:file.type,created:Date.now()};await photos.save(metadata,file);await catalog.add(metadata);}await refreshProjectAttachments();});
   window.zagPreviewPhotoTransfer=(from,to)=>photoTask(()=>moveDraftAttachments(catalog,photos.load,(metadata,blob)=>photos.save(metadata,blob),from,to));
   window.zagPreviewPhotoRemove=id=>photoTask(async()=>{if(catalog.get(id)&&confirm('Odstranim testno fotografijo?')){await catalog.markDeleted(id);await refreshProjectAttachments();}});
-  window.zagPreviewFlush=async()=>{await tail;await editor.flush();await photoTail;if(photoFailure)throw photoFailure;await catalog.flush();};
+  notifications=await connectDesktopNotifications(userId,input.value);
+  window.zagPreviewFlush=async()=>{await notifications?.flush();await tail;await editor.flush();await photoTail;if(photoFailure)throw photoFailure;await catalog.flush();};
   window.zagIssueInvoice=async()=>{throw Error('Za izdajo računa je potrebna povezava.');};
   const reconnect=document.createElement('button');reconnect.textContent='Brez povezave – ponovno se prijavi za sinhronizacijo';reconnect.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';
   reconnect.disabled=!navigator.onLine;document.body.append(reconnect);
@@ -89,14 +119,14 @@ gate.querySelector('form').onsubmit=async e=>{
   reconnect.onclick=async()=>{
    if(!navigator.onLine||!confirm('Shranim lokalne spremembe in ponovno odprem prijavo?'))return;
    reconnect.disabled=true;
-   try{await window.zagPreviewFlush();await photos.close();await catalog.close();await photoSession.close();await editor.close();location.reload();}
+   try{await window.zagPreviewFlush();await photos.close();await catalog.close();await photoSession.close();await editor.close();await notifications?.close();location.reload();}
    catch(error){reconnect.disabled=false;toast('Ponovna prijava ni uspela: '+error.message);}
   };
   mountDesktopGoogle(null);
   const lock=document.createElement('button');lock.className='btn';lock.textContent='Zakleni';
-  lock.onclick=async()=>{try{await window.zagPreviewFlush();location.reload();}catch{toast('Shranjevanje ni uspelo.');}};
+  lock.onclick=async()=>{try{await window.zagPreviewFlush();await notifications?.close();location.reload();}catch{toast('Shranjevanje ni uspelo.');}};
   document.querySelector('.sidefoot').replaceChildren(lock);
-  gate.close();render();toast('Lokalno delo – za sinhronizacijo se ponovno prijavi prek spleta.');return;
+  gate.close();render();notifications?.start();toast('Lokalno delo – za sinhronizacijo se ponovno prijavi prek spleta.');return;
  }
  auth=createDesktopAuth(window.supabase.createClient,googleBuild?.config,googleBuild?.policy);
  let identity;
@@ -230,7 +260,8 @@ gate.querySelector('form').onsubmit=async e=>{
  const task=photoTail.then(async()=>{await catalog.markDeleted(id);try{if(navigator.onLine)await photos.markDeleted(entry.projectId,id,catalog);}catch{toast('Izbris shranjen lokalno; sinhronizacija čaka.');}await refreshProjectAttachments();});
  photoTail=task.then(()=>{photoError=null;},error=>{photoError=error;toast('Izbris ni dokončan.');});return task;
  };
- window.zagPreviewFlush=async()=>{await saveTail;if(saveBlocked)throw saveBlocked;await photoTail;await pullTail;if(photoError)throw photoError;await catalog.flush();await bridge.flush();await remembered.flush();};
+ notifications=await connectDesktopNotifications(identity.userId,input.value,identity);
+ window.zagPreviewFlush=async()=>{await notifications?.flush();await saveTail;if(saveBlocked)throw saveBlocked;await photoTail;await pullTail;if(photoError)throw photoError;await catalog.flush();await bridge.flush();await remembered.flush();};
  void photos.drain().catch(()=>{});
  mountDesktopGoogle(identity,window.zagGoogleServices);
  const foot=document.querySelector('.sidefoot');
@@ -240,13 +271,13 @@ gate.querySelector('form').onsubmit=async e=>{
   if(logout.disabled)return;
   logout.disabled=true;
   const blocker=document.createElement('dialog');blocker.textContent='Shranjujem in zaključujem sejo …';blocker.oncancel=e=>e.preventDefault();document.body.append(blocker);blocker.showModal();
-  try{await window.zagPreviewFlush();await remembered.forget();localStorage.removeItem('windows-test-user:'+email);}
+  try{await window.zagPreviewFlush();await remembered.forget();await notifications?.close();localStorage.removeItem('windows-test-user:'+email);}
   catch{blocker.remove();logout.disabled=false;toast('Shranjevanje ni uspelo. Seja ostaja odprta.');return;}
   try{await auth.logout();}catch{alert('Lokalna prijava je odstranjena. Strežnik spletne odjave ni potrdil.');}
   location.reload();
  };
  foot.replaceChildren(account,logout);
- render();ready=true;gate.close();return;
+ render();ready=true;gate.close();notifications?.start();return;
  }session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();const syncStatus=document.createElement('p');syncStatus.setAttribute('role','status');syncStatus.textContent='TEST – simulirana sinhronizacija';document.body.append(syncStatus);
  let syncStored;
  const sync=await openPreviewSyncBridge({session:{async restore(){return syncStored;},async persist(data,baseline,revision){syncStored=structuredClone({data,baseline,revision});},async close(){}},initialData:db,online:()=>navigator.onLine,events:window,onStatus:s=>{syncStatus.textContent='TEST – '+s;}});
@@ -268,7 +299,7 @@ gate.querySelector('form').onsubmit=async e=>{
  await adapter.save(db);
  });
  window.zagPreviewFlush=async()=>{await previewPhotoMove;await photos.flush();await adapter.flush();await sync.flush();};mountDesktopGoogle(null);gate.close();}
- catch(error){console.error('Preview unlock failed:',error);if(session)await session.close().catch(()=>{});if(photoSession)await photoSession.close().catch(()=>{});if(catalogSession)await catalogSession.close().catch(()=>{});if(syncSession)await syncSession.close().catch(()=>{});if(remembered)await remembered.close().catch(()=>{});if(auth)await auth.logout().catch(()=>{});
+ catch(error){console.error('Preview unlock failed:',error);if(notifications)await notifications.close().catch(()=>{});if(session)await session.close().catch(()=>{});if(photoSession)await photoSession.close().catch(()=>{});if(catalogSession)await catalogSession.close().catch(()=>{});if(syncSession)await syncSession.close().catch(()=>{});if(remembered)await remembered.close().catch(()=>{});if(auth)await auth.logout().catch(()=>{});
  gate.querySelector('[role=status]').textContent=error?.name==='OperationError'?'Napačno lokalno geslo ali poškodovana shramba.':error.message||'Odklepanje ni uspelo.';}
  finally{input.value='';if(connected)gate.querySelector('[name=loginPassword]').value='';button.disabled=false;}
 };
@@ -296,6 +327,7 @@ sources.push([path.join(__dirname,'node_modules/html2canvas/dist/html2canvas.min
  [path.join(__dirname,'node_modules/jspdf/dist/jspdf.umd.min.js'),'jspdf.js']);
 for(const [source,name] of sources) fs.copyFileSync(source,path.join(out,'vendor',name));
 for(const name of assets) fs.copyFileSync(path.join(root,name),path.join(out,name));
+fs.copyFileSync(path.join(root,'supabase/functions/poslovna-obvestila/rules.js'),path.join(out,'offline-notification-rules.mjs'));
 // Escape embedded image markup in inline JS strings to prevent speculative HTML requests.
 // The JS runtime still produces the original image tags when rendering actual photos.
 html=html.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,(_all,start,code,end)=>start+code.replace(/<img(?=\s)/gi,()=>String.fromCharCode(92)+'x3cimg')+end);

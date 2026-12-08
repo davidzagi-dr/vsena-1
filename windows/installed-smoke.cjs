@@ -7,7 +7,7 @@ const { _electron } = require('playwright');
 async function run(executablePath) {
   assert.ok(executablePath, 'Pass the installed executable path');
   const resources = path.join(path.dirname(executablePath), 'resources');
-  await Promise.all(['app.asar', 'business-preview/connected-test.html', 'business-preview/google-build.json',
+  await Promise.all(['app.asar', 'business-preview/connected-test.html', 'business-preview/google-build.json','business-preview/offline-notification-rules.mjs',
     'business-preview/vendor/supabase.js', 'business-preview/vendor/qrcode.js',
     'business-preview/vendor/html2canvas.js', 'business-preview/vendor/jspdf.js'
   ].map(file => fs.access(path.join(resources, file))));

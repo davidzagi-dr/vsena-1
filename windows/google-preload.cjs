@@ -8,3 +8,13 @@ contextBridge.exposeInMainWorld('zagGoogleServices',{
  request:(service,body,token)=>ipcRenderer.invoke('zag-google-service',service,body,token),
  connectGmail:token=>ipcRenderer.invoke('zag-google-connect-gmail',token)
 });
+
+contextBridge.exposeInMainWorld('zagDesktopNotifications',{
+ show:(scope,kind,id)=>ipcRenderer.invoke('zag-desktop-show',scope,kind,id),
+ clear:scope=>ipcRenderer.invoke('zag-desktop-clear',scope),
+ listen:listener=>{
+  const forward=(_event,scope,kind,id)=>listener(scope,kind,id);
+  ipcRenderer.on('zag-desktop-activate',forward);
+  return ()=>ipcRenderer.removeListener('zag-desktop-activate',forward);
+ }
+});
