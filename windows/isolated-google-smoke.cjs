@@ -100,6 +100,12 @@ async function run(){
   let remote={revision:0,data:{projects:[],clients:[],offers:[],invoices:[],calendarTasks:[],shoppingList:[],expenses:[],trash:[]}};
   let loseUploadResponse=true,uploadCalls=0;
   const adminWrites=[];
+  const refreshTokens=new Map(),resumed=[];
+  const issueFixtureSession=id=>{
+   const token='fixture-refresh-'+id+'-'+(refreshTokens.size+resumed.length);
+   refreshTokens.set(token,id);
+   return {access_token:'fixture-access-'+id,refresh_token:token,expires_in:3600,token_type:'bearer',user:users[id]};
+  };
   async function launchProfile(dir,id){
     const instance=await launch({args:['.','--user-data-dir='+dir,...(process.platform==='linux'&&!process.env.DISPLAY?['--disable-gpu']:[])],cwd:__dirname,timeout:20000});
     try{
@@ -120,10 +126,12 @@ async function run(){
       return {instance,page};
     }catch(error){await interrupt(instance).catch(console.error);throw error;}
   }
-  async function login(page,id){
+  async function login(page,id,{remember=false,resume=false}={}){
     const gate=dialog(page);
     await gate.locator('[name=vault]').fill(vault);
-    await gate.getByRole('button',{name:'Prijava z Google',exact:true}).click();
+    if(remember)await gate.locator('[name=remember]').check();
+    if(resume)await gate.locator('[name=email]').fill(users[id].email);
+    await gate.getByRole('button',{name:resume?'Nadaljuj shranjeno prijavo':'Prijava z Google',exact:true}).click();
     try{await gate.waitFor({state:'hidden',timeout:8500});await page.getByText(users[id].email,{exact:true}).waitFor();}
     catch(error){throw new Error('Fixture login: '+await gate.textContent()+'; requests: '+unexpected.join(', '),{cause:error});}
   }
@@ -156,11 +164,19 @@ async function run(){
         let result;
         if(url.pathname==='/auth/v1/token'){
           assert.equal(req.headers.apikey,KEY);
-          const code=codes.get(body.auth_code);
-          assert.ok(code&&!code.used);
-          assert.equal(createHash('sha256').update(body.code_verifier).digest('base64url'),code.challenge);
-          code.used=true;exchanged.add(code.id);
-          result={access_token:'fixture-access-'+code.id,refresh_token:'fixture-refresh-'+code.id,expires_in:3600,token_type:'bearer',user:users[code.id]};
+          if(url.searchParams.get('grant_type')==='refresh_token'){
+            const resumedId=refreshTokens.get(body.refresh_token);
+            assert.ok(resumedId);
+            refreshTokens.delete(body.refresh_token);
+            resumed.push(resumedId);
+            result=issueFixtureSession(resumedId);
+          }else{
+            const code=codes.get(body.auth_code);
+            assert.ok(code&&!code.used);
+            assert.equal(createHash('sha256').update(body.code_verifier).digest('base64url'),code.challenge);
+            code.used=true;exchanged.add(code.id);
+            result=issueFixtureSession(code.id);
+          }
         }else if(url.pathname==='/auth/v1/user'){assert.ok(user);result=user;}
         else if(url.pathname==='/auth/v1/logout'){assert.ok(user);res.writeHead(204).end();return;}
         else if(url.pathname==='/rest/v1/app_users'){
@@ -226,7 +242,7 @@ async function run(){
     generate({...env,KAMENZAGI_INTEGRATION_BUILD:'1',KAMENZAGI_ISOLATED_ORIGIN:allowedOrigin,KAMENZAGI_ISOLATED_PUBLIC_KEY:KEY});
     const a=await launchProfile(profile,'a');app=a.instance;
     const b=await launchProfile(profileB,'b');appB=b.instance;
-    await login(a.page,'a');
+    await login(a.page,'a',{remember:true});
     await dialog(b.page).locator('[name=vault]').fill(vault);
     await dialog(b.page).getByRole('button',{name:'Prijava z Google',exact:true}).click();
     await dialog(b.page).getByRole('status').filter({hasText:/odobren/i}).waitFor();
@@ -263,6 +279,30 @@ async function run(){
       {exchanged:['a','b'],drive:true,gmail:['a','b'],reached:false,blockedHits:0});
     console.log('PASS: independent approvals, isolated PKCE, account-specific Gmail status, Drive status, blocked second origin');
 
+    step('Protecting local editing during an isolated update preparation');
+    await a.page.locator('#nav button[onclick="go(\'home\')"]').click();
+    // Reject even an untouched editor; do not make room for a restart by closing it.
+    await a.page.getByRole('button',{name:'Nov projekt',exact:false}).first().click();
+    const prepareUpdate=()=>app.evaluate(async({BrowserWindow})=>{
+      const window=BrowserWindow.getAllWindows()[0];
+      globalThis.fixtureUpdateHold=await window.kamenPrepareUpdateForIsolation();
+      return globalThis.fixtureUpdateHold.flush();
+    });
+    await assert.rejects(prepareUpdate(),/Zaključi odprto urejanje/);
+    assert.equal(await a.page.locator('#editor').isVisible(),true);
+    await a.page.locator('#editor').getByRole('button',{name:'Prekliči',exact:true}).click();
+    assert.equal(await prepareUpdate(),true);
+    assert.equal(await a.page.evaluate(()=>window.zagReadyDesktopUpdate()),true);
+    await a.page.getByRole('dialog',{name:'Priprava na posodobitev'}).waitFor();
+    await a.page.keyboard.press('Escape');
+    assert.equal(await a.page.getByRole('dialog',{name:'Priprava na posodobitev'}).isVisible(),true);
+    assert.equal(await a.page.evaluate(()=>window.zagPrepareDesktopUpdate()),false);
+    await app.evaluate(()=>globalThis.fixtureUpdateHold.release());
+    await a.page.getByRole('dialog',{name:'Priprava na posodobitev'}).waitFor({state:'detached'});
+    assert.equal(await a.page.evaluate(()=>window.zagReadyDesktopUpdate()),false);
+    assert.equal(await a.page.evaluate(()=>Object.values(localStorage).some(x=>x.includes('fixture-refresh-'))),false);
+    console.log('PASS: update preflight waits for a durable flush and neither bypasses nor discards the business editor');
+
     step('Preparing offline project and photo');
     await offline(app,a.page,true);
     const id=await createProject(a.page,'Offline fixture project','Offline location');
@@ -297,7 +337,11 @@ async function run(){
 
     step('Reconnecting first profile');
     const onlineAgain=await launchProfile(profile,'a');app=onlineAgain.instance;
-    await login(onlineAgain.page,'a');
+    const oauthBefore=codes.size;
+    await login(onlineAgain.page,'a',{resume:true});
+    assert.deepEqual(resumed,['a']);
+    assert.equal(codes.size,oauthBefore);
+    console.log('PASS: restarting the unlocked profile resumes its encrypted session through refresh without opening Google');
     await until(()=>remote.data.projects.length===2,'reconnect merge');
     await until(()=>objects.size===1,'attachment upload');
     assert.deepEqual(remote.data.projects.map(p=>[p.id,p.objectLocation]).sort(),

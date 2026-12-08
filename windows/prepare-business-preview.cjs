@@ -54,6 +54,7 @@ import {desktopEvents,desktopNotifier} from "./offline-desktop-notifier.mjs";
 import * as notificationRules from "./offline-notification-rules.mjs";
 import {createGoogleService} from "./offline-google-service.mjs";
 import {desktopUserAdmin} from "./offline-user-admin.mjs";
+import {createUpdateGuard,desktopUpdateOverlay} from "./offline-update-guard.mjs";
 const connected=false; // Enabled only in a separately generated test entry.
 const googleBuild=null;
 const gate=document.createElement('dialog');
@@ -263,6 +264,16 @@ gate.querySelector('form').onsubmit=async e=>{
  };
  notifications=await connectDesktopNotifications(identity.userId,input.value,identity);
  window.zagPreviewFlush=async()=>{await notifications?.flush();await saveTail;if(saveBlocked)throw saveBlocked;await photoTail;await pullTail;if(photoError)throw photoError;await catalog.flush();await bridge.flush();await remembered.flush();};
+ if(googleBuild?.kind==='isolated'){
+  const updateGuard=createUpdateGuard({
+   canFreeze:()=>ready&&!gate.open&&!dirty&&!saveBlocked&&!bridge.conflictDraft&&page!=='project-measurements'&&
+    !document.querySelector('#overlay, dialog[open], #editor, #docForm, #expenseForm, #project-photo-viewer, #zg-compose:not([hidden])'),
+   cover:()=>desktopUpdateOverlay(document),flush:()=>window.zagPreviewFlush(),
+  });
+  window.zagPrepareDesktopUpdate=()=>updateGuard.prepare();
+  window.zagReleaseDesktopUpdate=()=>updateGuard.release();
+  window.zagReadyDesktopUpdate=()=>updateGuard.ready();
+ }
  void photos.drain().catch(()=>{});
  mountDesktopGoogle(identity,window.zagGoogleServices);
  if(googleBuild?.kind==='isolated'){

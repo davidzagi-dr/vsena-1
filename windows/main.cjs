@@ -49,6 +49,10 @@ app.whenReady().then(async()=>{
   win.webContents.executeJavaScript("typeof window.zagPreviewFlush === 'function' ? window.zagPreviewFlush().then(()=>true) : true").then(ok=>{if(ok){allowClose=true;win.close();}}).catch(()=>{require("electron").dialog.showMessageBox(win,{type:"error",message:"Shranjevanje ni uspelo. Program ostaja odprt."});}).finally(()=>{closing=false;});
  });
  if(connected){
+ if(build.record.kind==='isolated'){
+  const {desktopUpdateQuiesce}=require('./desktop-update-window.cjs');
+  Object.defineProperty(win,'kamenPrepareUpdateForIsolation',{value:desktopUpdateQuiesce(win)});
+ }
  const verify=e=>{if(e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame||e.senderFrame.url!==entry)throw Error('Invalid OAuth sender');};
  const {desktopNotificationWindow}=require('./desktop-notifications.cjs');
  const notices=desktopNotificationWindow({create:opts=>new Notification(opts),supported:()=>Notification.isSupported(),

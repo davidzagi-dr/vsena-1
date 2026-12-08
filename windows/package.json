@@ -35,6 +35,7 @@
       "main.cjs",
       "google-preload.cjs",
       "desktop-notifications.cjs",
+      "desktop-update-window.cjs",
       "google-service.cjs",
       "google-loopback.cjs",
       "package.json",
