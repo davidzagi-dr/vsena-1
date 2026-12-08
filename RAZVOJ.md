@@ -273,3 +273,8 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - Prvi mobilni predogled zgradi iste obrazce iz `index.html`. Uporablja šifrirano lokalno shrambo, ne običajnega localStorage. Predpomnilnik hrani samo statične datoteke za ponovni zagon brez interneta. Aplikacija nima povezave do produkcije in ne vsebuje resničnih testnih računov.
 - Emulirana zaslona Pixel 7 in iPhone 13 v Chromiumu sta uspešno odprla predogled brez interneta, dodala dejanski projekt in fotografijo prek izbirnika ter po ponovnem nalaganju preverila enako ime in bajte fotografije. Ni bilo nobene zunanje omrežne zahteve. To še ni fizični telefon ali iOS Safari.
 - Generirana in pregledana sta oba izolirana projekta Capacitor; Android prepreči cleartext in samodejne varnostne kopije aplikacijskih podatkov. CI bo preveril WebKit in prevajanje Android APK ter iOS simulatorja brez objave. Še manjkajo kamere, nativno shranjevanje PDF, odobrena prijava, zanesljiva sinhronizacija in obvestila na napravah. Spletna produkcija ostaja nespremenjena.
+
+## 8. 12. 2026 – ponovitev mobilnega CI s podprtimi okolji
+
+- [Mobilni CI 1](https://github.com/davidzagi-dr/vsena-1/actions/runs/48111680253) se je ustavil pred brskalniškimi testi in gradnjo APK: nova slika Ubuntu ni podpirala pripete različice Playwrighta, ukaz sdkmanager pa ni bil na PATH. iOS prevajanje je bilo preklicano, ne potrjeno.
+- Za Chromium/WebKit in Android je zdaj izrecno izbran Ubuntu 24.04. Android najprej uporabi že nameščena API 36 in Build Tools 36.0.0, sicer poišče ukaz v SDK mapi. iOS simulator se v celoti ponovi, brez računa Apple in brez objave.

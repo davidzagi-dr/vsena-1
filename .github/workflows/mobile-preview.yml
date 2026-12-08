@@ -14,7 +14,7 @@ permissions:
 jobs:
   browser:
     if: github.ref == 'refs/heads/windows-development'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +33,7 @@ jobs:
           KAMENZAGI_WEBKIT: '1'
   android:
     if: github.ref == 'refs/heads/windows-development'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -50,8 +50,14 @@ jobs:
       - name: Compile unsigned-for-release Android sandbox
         working-directory: mobile/android
         run: |
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-          bash gradlew --no-daemon assembleDebug
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Android SDK: $sdk"
+          if [[ ! -d "$sdk/platforms/android-36" || ! -d "$sdk/build-tools/36.0.0" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' -print | sort -V | tail -n 1)"
+            [[ -n "$manager" && -x "$manager" ]] || { echo "Android SDK command-line tools unavailable"; exit 1; }
+            "$manager" --sdk_root="$sdk" 'platforms;android-36' 'build-tools;36.0.0'
+          fi
+          ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" bash gradlew --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: kamenzagi-android-synthetic-preview
