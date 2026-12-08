@@ -4,13 +4,18 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 (async()=>{
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zag-smoke-'));
  let app;
+ const allowedConfirmations=[
+  'Trajno izbrišem testno fotografijo?',
+  'Premaknem projekt »Synthetic UI project« v koš? Projekt boš lahko obnovil.',
+  'Zaključim projekt? Projekt bo odstranjen iz koledarja in premaknjen med zaključene projekte.',
+ ];
  const deadline=setTimeout(()=>{console.error('Smoke exceeded 120 seconds');try{app?.process().kill();}finally{process.exit(1);}},120000);
  async function launch(){app=await launchElectron({args:['.', '--business-preview','--user-data-dir='+profile]});const page=await app.firstWindow();page.setDefaultTimeout(15000);if(process.platform==='linux'&&!process.env.DISPLAY){
-  await page.evaluate(()=>{window.confirm=message=>{
-   if(['Trajno izbrišem testno fotografijo?','Premaknem projekt »Synthetic UI project« v koš? Projekt boš lahko obnovil.'].includes(message))return true;
+  await page.evaluate(allowed=>{window.confirm=message=>{
+   if(allowed.includes(message))return true;
    throw Error('Nepričakovano potrditveno okno: '+message);
-  };});
- }page.on('response',r=>{if(r.status()>=400)console.error('HTTP',r.status(),r.url());});page.on('dialog',async d=>{if(d.type()==='confirm'&&(d.message()==='Trajno izbrišem testno fotografijo?'||d.message()==='Premaknem projekt »Synthetic UI project« v koš? Projekt boš lahko obnovil.')){await d.accept();return;}console.error('Unexpected dialog:',d.message());await d.dismiss();});page.on('pageerror',e=>console.error('Renderer:',e.message));page.on('console',m=>{if(m.type()==='error')console.error('Console:',m.text());});console.log('Preview URL:',page.url());console.log('Waiting for unlock');await page.locator('dialog input[type=password]').fill('synthetic-password-123');await page.locator('dialog button').click();await page.waitForFunction(()=>typeof window.zagPreviewPhotoSave==='function'&&!document.querySelector('dialog[open]'),null,{timeout:15000}).catch(async e=>{console.error('Unlock status:',await page.locator('dialog [role=status]').textContent().catch(()=>''));throw e;});console.log('Unlocked');return page;}
+  };},allowedConfirmations);
+ }page.on('response',r=>{if(r.status()>=400)console.error('HTTP',r.status(),r.url());});page.on('dialog',async d=>{if(d.type()==='confirm'&&allowedConfirmations.includes(d.message())){await d.accept();return;}console.error('Unexpected dialog:',d.message());await d.dismiss();});page.on('pageerror',e=>console.error('Renderer:',e.message));page.on('console',m=>{if(m.type()==='error')console.error('Console:',m.text());});console.log('Preview URL:',page.url());console.log('Waiting for unlock');await page.locator('dialog input[type=password]').fill('synthetic-password-123');await page.locator('dialog button').click();await page.waitForFunction(()=>typeof window.zagPreviewPhotoSave==='function'&&!document.querySelector('dialog[open]'),null,{timeout:15000}).catch(async e=>{console.error('Unlock status:',await page.locator('dialog [role=status]').textContent().catch(()=>''));throw e;});console.log('Unlocked');return page;}
  try{
  let page=await launch();
  console.log('Creating project through UI');
@@ -18,6 +23,8 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  await page.locator('#editor [name=name]').fill('Synthetic UI project');
  await page.locator('#editor [name=clientName]').fill('Synthetic UI client');
  await page.locator('#editor [name=objectLocation]').fill('Test location');
+ const localDate=await page.evaluate(()=>new Date().toLocaleDateString('sv-SE'));
+ await page.locator('#editor [name=deadline]').fill(localDate);
  await page.locator('#editor [name=status]').selectOption('V izdelavi');
  await page.locator('.measurement-choice').getByText('PRAZEN LIST',{exact:true}).click();
  await page.locator('.measurement-editor textarea').fill('Testna polica');
@@ -184,6 +191,78 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
   rows:[[2,15],[1,250]],net:252,gross:252,number:'',status:'Osnutek',printedReverse:true});
  console.log('PASS: invoice form, catalog and manual lines, discount, both VAT rates, reverse charge and draft persistence');
 
+ const nav=route=>page.locator(`#nav button[onclick="go('${route}')"]`).click();
+ const money=el=>Number(el.textContent.replace(/[^0-9,.-]/g,'').replace(',','.'));
+ await nav('calendar');
+ const calendarProject=page.locator(`#app button[onclick="openProject('${projectId}')"]`).filter({hasText:'Synthetic UI project'});
+ await calendarProject.click();
+ await page.getByRole('button',{name:'Zaključi projekt',exact:false}).click();
+ await page.getByRole('button',{name:'Ponovno odpri projekt',exact:false}).waitFor();
+ await nav('calendar');
+ assert.equal(await calendarProject.count(),0,'Completed project must be removed from the calendar');
+ await nav('projects');
+ assert.equal(await page.getByText('Synthetic UI project',{exact:true}).count(),0);
+ await nav('completed-projects');
+ await page.getByText('Synthetic UI project',{exact:true}).click();
+ await page.getByRole('button',{name:'Ponovno odpri projekt',exact:false}).click();
+ await nav('calendar');
+ await calendarProject.waitFor();
+ await nav('completed-projects');
+ assert.equal(await page.getByText('Synthetic UI project',{exact:true}).count(),0);
+ console.log('PASS: project completion and reopening move the project between lists and update its calendar entry');
+
+ const reportCost=page.locator('.stat').filter({has:page.getByText('Vneseni stroški',{exact:true})}).locator('strong');
+ await nav('reports');
+ const originalCost=await reportCost.evaluate(money);
+ await nav('expenses');
+ await page.getByRole('button',{name:'Dodaj novo',exact:false}).click();
+ const expense=page.locator('#expenseForm');
+ await expense.locator('[name=supplier]').fill('Synthetic fixture supplier');
+ await expense.locator('[name=category]').fill('Material');
+ await expense.locator('[name=desc]').fill('Synthetic fixture adhesive');
+ await expense.locator('[name=projectId]').selectOption(projectId);
+ await expense.locator('[name=amount]').fill('24,85');
+ await expense.getByRole('button',{name:'Shrani strošek',exact:true}).click();
+ await page.getByText('Synthetic fixture supplier',{exact:true}).click();
+ assert.equal(await expense.locator('[name=projectId]').inputValue(),projectId);
+ assert.equal(await expense.locator('[name=desc]').inputValue(),'Synthetic fixture adhesive');
+ await expense.locator('[name=amount]').fill('37,90');
+ await expense.getByRole('button',{name:'Shrani strošek',exact:true}).click();
+ const expenseId=await page.evaluate(()=>db.expenses.find(x=>x.supplier==='Synthetic fixture supplier').id);
+ await nav('reports');
+ assert.equal(Math.round((await reportCost.evaluate(money)-originalCost)*100),3790);
+ const projectReport=page.locator('#app tr').filter({has:page.getByRole('button',{name:'Synthetic UI project',exact:true})});
+ assert.equal(await projectReport.locator('td').nth(2).evaluate(money),37.9);
+ console.log('PASS: project-linked expense can be entered, edited and appears once in reports');
+
+ await nav('settings');
+ await page.getByRole('heading',{name:'Uporabniški račun',exact:true}).waitFor();
+ const company=page.locator('form[onsubmit="saveSettings(event)"]');
+ await company.locator('[name=name]').fill('Synthetic fixture business');
+ await company.locator('[name=address]').fill('Testna ulica 8');
+ await company.locator('[name=defaultVat]').fill('9.5');
+ await company.getByRole('button',{name:'Shrani podatke',exact:true}).click();
+ assert.equal(await company.locator('[name=address]').inputValue(),'Testna ulica 8');
+ await page.getByRole('button',{name:'Nova storitev',exact:false}).click();
+ const catalog=page.locator('tr').filter({has:page.getByRole('textbox',{name:'Storitev',exact:true})}).last();
+ for(const [name,value] of [['Storitev','Synthetic edged stone'],['Zahtevnost','test'],['Enota','m']]){
+  const field=catalog.getByRole('textbox',{name,exact:true});
+  await field.fill(value);
+  await field.press('Tab');
+ }
+ const price=catalog.getByRole('spinbutton',{name:'Cena',exact:true});
+ await price.fill('37.90');
+ await price.press('Tab');
+ await nav('home');
+ await page.getByRole('button',{name:'Nov račun',exact:false}).first().click();
+ await finance.locator('#invoiceCatalogChoice').selectOption({label:await finance.locator('#invoiceCatalogChoice option').filter({hasText:'Synthetic edged stone'}).textContent()});
+ const priced=finance.locator('#itemrows .invoicerows').last();
+ assert.equal(Number((await priced.getByRole('textbox',{name:'Cena',exact:true}).inputValue()).replace(',','.')),37.9);
+ assert.equal(await finance.locator('[name=vat]').inputValue(),'9.5');
+ await finance.getByRole('button',{name:'Prekliči',exact:true}).click();
+ assert.equal(await page.evaluate(id=>db.invoices.find(x=>x.id===id).items[0].price,financeData.id),15);
+ console.log('PASS: edited settings and new catalog price flow into new invoices without changing prior drafts');
+
  console.log('Saving snapshot and photo');await page.evaluate(async()=>{db.previewSmoke='synthetic';await window.zagPreviewSave(db);await window.zagPreviewPhotoSave('smoke-project',[new File(['test-photo'],'test.png',{type:'image/png'})]);await window.zagPreviewFlush();});
  assert.equal(await page.evaluate(async()=> (await window.zagPreviewPhotoList('smoke-project')).length),1);
 
@@ -210,6 +289,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  assert.equal(disk.legacyStorageBlocked,true);
  assert.equal(disk.legacyPhotoStoreBlocked,true);
  assert.match(disk.raw,/ciphertext/);
+ assert.doesNotMatch(disk.raw,/Synthetic fixture (supplier|business)|Synthetic edged stone/);
  assert.doesNotMatch(disk.raw,/Synthetic UI (project|client)|ui-photo\.png|test-photo/);
  console.log('PASS: offline business data and attachments bypass the plaintext web stores');
  console.log('Saved; restarting');await app.close();app=null;
@@ -219,6 +299,10 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  assert.equal(await page.evaluate(id=>db.shoppingList.find(x=>x.id===id)?.done,shoppingId),true);
  assert.equal(await page.evaluate(ids=>db.projects.some(x=>x.id===ids.p)&&db.clients.some(x=>x.id===ids.c)&&db.offers.some(x=>x.id===ids.o)&&db.invoices.some(x=>x.id===ids.i&&x.number===''),ids),true);
  assert.equal(await page.evaluate(id=>{const d=db.invoices.find(x=>x.id===id);return d?.number===''&&d?.amount===252&&d?.taxMode==='reverse';},financeData.id),true);
+ assert.equal(await page.evaluate(id=>db.expenses.find(x=>x.id===id)?.amount,expenseId),37.9);
+ await nav('settings');
+ assert.equal(await page.locator('form[onsubmit="saveSettings(event)"] [name=name]').inputValue(),'Synthetic fixture business');
+ assert.equal(await page.getByRole('textbox',{name:'Storitev',exact:true}).last().inputValue(),'Synthetic edged stone');
  console.log('PASS: UI-created business records survive restart');
  assert.equal(await page.evaluate(async id=>{const f=(await window.zagPreviewPhotoList(id))[0];return f.name==='ui-photo.png'&&f.blob.size>0;},projectId),true);
  assert.equal(await page.evaluate(async id=>await window.zagPreviewPhotoLoad(id),deletedId),null);
