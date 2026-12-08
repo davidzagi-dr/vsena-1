@@ -1,0 +1,39 @@
+name: Drive recovery regression (disposable PostgreSQL)
+on:
+  push:
+    branches: ['windows-development']
+    paths:
+      - 'supabase/migrations/*drive*.sql'
+      - 'supabase/tests/drive-recovery-regression.*'
+      - '.github/workflows/drive-recovery-regression.yml'
+permissions:
+  contents: read
+jobs:
+  drive-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local_fixture_password
+          POSTGRES_DB: zagorc_drive_regression
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d zagorc_drive_regression"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Verify historical restore data and retention (always rolls back)
+        env:
+          PGPASSWORD: local_fixture_password
+        run: node supabase/tests/drive-recovery-regression.mjs postgresql://postgres@127.0.0.1:5432/zagorc_drive_regression

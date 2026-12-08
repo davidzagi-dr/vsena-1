@@ -24,11 +24,18 @@ function bounded(promise,ms,message){
   return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms);})])
     .finally(()=>clearTimeout(timer));
 }
+function terminateTree(child){
+  if(process.platform!=='win32'){child.kill('SIGKILL');return;}
+  // On Windows a signal to the Electron parent leaves renderer/utility processes
+  // alive (including Chromium's IndexedDB process). Stop this fixture PID tree.
+  const result=spawnSync('taskkill.exe',['/PID',String(child.pid),'/T','/F'],{encoding:'utf8',timeout:6000,windowsHide:true});
+  if(result.error||result.status!==0)throw Error('Could not terminate fixture process tree: '+(result.error?.message||result.stderr));
+}
 async function interrupt(app){
   const child=app.process();
   if(child.exitCode!==null||child.signalCode!==null)return;
   const exited=once(child,'exit');
-  child.kill('SIGKILL');
+  terminateTree(child);
   await bounded(exited,5000,'Electron process did not exit after interruption');
 }
 async function stopApp(app){
@@ -82,7 +89,10 @@ async function run(){
   const step=label=>{stage=label;console.log(label);};
   const hardDeadline=setTimeout(()=>{
     console.error('Isolated Electron smoke exceeded 120 seconds during: '+stage);
-    for(const instance of [app,appB])if(instance)instance.process().kill('SIGKILL');
+    for(const instance of [app,appB])if(instance){
+      const child=instance.process();
+      if(child.exitCode===null&&child.signalCode===null)try{terminateTree(child);}catch(error){console.error(error.message);}
+    }
     process.exit(1);
   },120000);
   let drive=false;
