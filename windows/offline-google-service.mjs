@@ -8,11 +8,11 @@ export function createGoogleService({client, userId, request, online = () => nav
   }
   return async (service, body) => {
     if (!online()) throw Error('Za Google storitve je potrebna internetna povezava.');
-    const current = await session();
+    await session();
     const approval = await client.from('app_users').select('user_id').eq('user_id',userId).maybeSingle();
     if (approval.error || approval.data?.user_id !== userId) throw Error('Uporabnik ni odobren.');
-    await session();
-    const result = await request(service, body, current.access_token);
+    const fresh = await session();
+    const result = await request(service, body, fresh.access_token);
     await session();
     return result;
   };
