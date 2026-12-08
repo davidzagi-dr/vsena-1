@@ -106,15 +106,7 @@ begin
   if invoice->>'status' is distinct from 'Osnutek' then raise exception 'NOT_DRAFT'; end if;
 
   select coalesce(max(split_part(number,'-',1)::numeric),0)+1 into next_sequence
-  from public.zagorc_invoice_number_reservations where workspace_id='zagorc' and number ~ ('^[0-9]+-'||year_suffix||'
-  assigned := lpad(next_sequence::text,greatest(3,length(next_sequence::text)),'0')||'-'||year_suffix;
-  invoice := invoice||jsonb_build_object('number',assigned,'status','Poslano','issuedAt',now());
-  snapshot := jsonb_set(snapshot,array['invoices',item_index::text],invoice);
-  update public.business_data set data=snapshot,revision=revision_before+1,updated_at=now() where id='zagorc';
-  return jsonb_build_object('data',snapshot,'revision',revision_before+1);
-end;
-$$;
-);
+  from public.zagorc_invoice_number_reservations where workspace_id='zagorc' and number ~ ('^[0-9]+-'||year_suffix||'$');
   assigned := lpad(next_sequence::text,greatest(3,length(next_sequence::text)),'0')||'-'||year_suffix;
   invoice := invoice||jsonb_build_object('number',assigned,'status','Poslano','issuedAt',now());
   snapshot := jsonb_set(snapshot,array['invoices',item_index::text],invoice);
