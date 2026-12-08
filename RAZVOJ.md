@@ -323,3 +323,9 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - Mobilni gumb »Natisni izmere« v pregledu in urejevalniku uporabi skupno tiskovno predlogo izmer in isti lokalni izvoz PDF kot ponudbe. Pri prehodu med predlogami začne novo stran. V brskalniku je na voljo prenos, v mobilnem ovoju pa izrecna izbira deljenja pripravljene datoteke.
 - Lokalna Chromium in WebKit sta po zaustavitvi testnega strežnika iz šifriranega projekta prenesla dve strani PDF za predlogi IMPALA in PRAZEN LIST. V izrisu obeh dokumentov so bili prebrani ime testne stranke, naslov predloge IMPALA, opis »Podest 120 x 80 cm« in znesek 125,00. To ne potrjuje deljenja na fizičnem telefonu.
 - GitHubov brskalniški preizkus prejšnjega popravka je uspel v mobilnem postopku 8. Nadaljevati s preverjanjem emulatorja, iOS prevajanja in ločene mobilne prijave.
+
+## 8. 12. 2026 – potrjen hladen Android zagon in preverjanje sistemskega deljenja
+
+- Android WebView v [mobilnem preizkusu 8](https://github.com/davidzagi-dr/vsena-1/actions/runs/48138354301/job/147734172450) je po popravku emulatorja uspešno namestil APK, v načinu letala vnesel stranko in projekt, prisilno zaprl aplikacijo in po odklepu prebral shranjeni projekt. Uspešna sta tudi gradnja APK in brskalniški preizkus, opravilo iOS je čakalo na izvajalnik.
+- Izolirani preizkus na emulatorju je razširjen s pripravo PDF iz shranjenih projektnih mer, odprtjem Androidovega sistemskega izbirnika za deljenje ter preverjanjem začetka in konca pripravljene datoteke. Izbirnik se zapre brez izbire prejemnika. Rezultat razširjenega testa preveriti pri naslednjem mobilnem postopku.
+- Na različici 7da2800 so lokalno uspeli namizni preizkusi poslovnih obrazcev in PDF, Googlove prijave s simuliranim ponudnikom ter dveh ločenih profilov z nasprotnimi spremembami, prekinitvijo procesa in izrecno razrešitvijo konflikta. Povezani Supabase ima en poslovni projekt in nobene razvojne veje.
