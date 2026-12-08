@@ -1,0 +1,65 @@
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {_electron}=require('playwright');
+
+const project='Fixture nesinhroniziran projekt';
+const client='Fixture stranka';
+const attachment='fixture-upgrade.png';
+const contents=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0ioAAAAASUVORK5CYII=','base64');
+const password='synthetic-installed-upgrade-vault';
+async function run(mode,executablePath,profile,version){
+ assert.ok(['seed','verify'].includes(mode)&&path.isAbsolute(executablePath)&&path.isAbsolute(profile)&&version);
+ assert.match(path.basename(profile),/^kamenzagi-upgrade-[a-zA-Z0-9-]+$/);
+ let app;
+ try{
+  const desktop=process.platform==='linux'&&!process.env.DISPLAY?['--ozone-platform=headless','--disable-gpu']:[];
+  app=await _electron.launch({executablePath,args:[...desktop,'--business-preview','--user-data-dir='+profile]});
+  const page=await app.firstWindow();
+  page.setDefaultTimeout(20000);
+  await page.context().route('https://**/*',route=>route.abort());
+  assert.equal(await app.evaluate(({app})=>app.getVersion()),version);
+  await page.waitForURL('kamenzagi-dev://local/index.html');
+  const gate=page.locator('dialog[open]');
+  await gate.getByRole('button',{name:'Odkleni',exact:true}).waitFor();
+  const cdp=await app.context().newCDPSession(page);
+  await cdp.send('Network.enable');
+  const disconnect=async()=>{
+   await cdp.send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+   await page.waitForFunction(()=>!navigator.onLine);
+  };
+  if(mode==='verify')await disconnect();
+  await gate.locator('input[type=password]').fill(password);
+  await gate.getByRole('button',{name:'Odkleni',exact:true}).click();
+  await gate.waitFor({state:'hidden'});
+  if(mode==='seed'){
+   await disconnect();
+   await page.getByRole('button',{name:'Nov projekt',exact:false}).first().click();
+   await page.locator('#editor [name=name]').fill(project);
+   await page.locator('#editor [name=clientName]').fill(client);
+   await page.getByRole('button',{name:'Shrani projekt',exact:true}).click();
+   await page.getByRole('heading',{name:project,exact:true,level:2}).waitFor();
+   await page.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
+   await page.getByLabel('Dodaj slike ali datoteke',{exact:true}).setInputFiles({name:attachment,mimeType:'image/png',buffer:contents});
+   await page.locator('.project-attachment-list img[alt="'+attachment+'"]').waitFor();
+   await page.evaluate(()=>window.zagPreviewFlush());
+   const server=await page.evaluate(()=>window.zagPreviewCloudRead());
+   assert.equal(server.data.projects.some(p=>p.name===project),false,'The preview must remain unsynchronized before installing');
+  }else{
+   await page.locator('#nav button[onclick="go(\'projects\')"]').click();
+   await page.getByText(project,{exact:true}).click();
+   assert.equal(await page.getByRole('heading',{name:project,exact:true,level:2}).count(),1);
+   await page.getByText(client,{exact:true}).first().waitFor();
+   await page.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
+   await page.locator('.project-attachment-list img[alt="'+attachment+'"]').waitFor();
+   const bytes=await page.evaluate(async({project,attachment})=>{
+    const p=db.projects.find(x=>x.name===project);
+    const file=(await window.zagPreviewPhotoList(p.id)).find(x=>x.name===attachment);
+    return file?[...new Uint8Array(await file.blob.arrayBuffer())]:null;
+   },{project,attachment});
+   assert.deepEqual(bytes,[...contents]);
+  }
+  await app.close();app=null;
+  console.log('PASS:',mode,version,'encrypted project and attachment in isolated installed profile');
+ }finally{if(app)await app.close();}
+}
+run(...process.argv.slice(2)).catch(error=>{console.error(error);process.exitCode=1;});

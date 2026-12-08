@@ -12,6 +12,7 @@ const DAY=86400000;
 const PROJECT='si.zagorc.kamenzagi';
 const domain=Buffer.from('kamenZAGI desktop update manifest v1\n','utf8');
 const issued=new WeakSet();
+const stagedFiles=new WeakSet();
 const bytes=(text,expected)=>typeof text==='string'&&/^[a-zA-Z0-9_-]+$/.test(text)&&
   Buffer.from(text,'base64url').toString('base64url')===text&&(!expected||Buffer.from(text,'base64url').length===expected);
 function semver(text){
@@ -109,10 +110,12 @@ async function stageInstaller(m,{fetch=globalThis.fetch,tempRoot=os.tmpdir(),now
   if(length!==m.size||hash.digest('hex')!==m.sha256)throw Error('Vsebina posodobitve se ne ujema s podpisom.');
   if(m.expires<=now())throw Error("Posodobitev je potekla.");
   await chmod(file,0o400);
-  return Object.freeze({file,version:m.version,cleanup,async reverify(){
+  const staged=Object.freeze({file,version:m.version,cleanup,async reverify(){
    if(m.expires<=now())throw Error('Posodobitev je potekla.');
    await verifyFile(file,m);
   }});
+  stagedFiles.add(staged);
+  return staged;
  }catch(error){await cleanup();throw error;}
 }
-module.exports={updatePolicy,checkUpdate,stageInstaller};
+module.exports={updatePolicy,checkUpdate,stageInstaller,isVerifiedStaged:value=>stagedFiles.has(value),isNewerVersion:newer};

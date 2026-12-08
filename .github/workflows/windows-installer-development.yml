@@ -36,18 +36,42 @@ jobs:
         run: npm run build -- --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Install and open the built Windows application
+      - name: Verify that an in-place NSIS upgrade preserves encrypted offline records
         working-directory: windows
         shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           npm install --no-save playwright
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $installer = @(Get-ChildItem dist -Filter '*.exe')
-          if ($installer.Count -ne 1) { throw 'Expected one NSIS installer' }
-          $destination = Join-Path $env:RUNNER_TEMP 'kamenZAGI-NSIS-test'
-          $install = Start-Process -FilePath $installer[0].FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "NSIS exit $($install.ExitCode)" }
-          node installed-smoke.cjs (Join-Path $destination 'kamenZAGI razvoj.exe')
+          $current = @(Get-ChildItem dist -Filter '*.exe')
+          if ($current.Count -ne 1) { throw 'Expected one current NSIS fixture' }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $previous = '0.0.0'
+          $tag = [Guid]::NewGuid().ToString('N')
+          $oldOutput = Join-Path $env:RUNNER_TEMP "kamenzagi-build-$tag"
+          $destination = Join-Path $env:RUNNER_TEMP "kamenzagi-upgrade-bin-$tag"
+          $profile = Join-Path $env:RUNNER_TEMP "kamenzagi-upgrade-$tag"
+          $originalManifest = [IO.File]::ReadAllBytes((Resolve-Path package.json))
+          try {
+            npm run build -- --publish never "--config.directories.output=$oldOutput" "--config.extraMetadata.version=$previous"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $old = @(Get-ChildItem $oldOutput -Filter '*.exe')
+            if ($old.Count -ne 1) { throw 'Expected one prior NSIS fixture' }
+            $exe = Join-Path $destination 'kamenZAGI razvoj.exe'
+            $install = Start-Process -FilePath $old[0].FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
+            if ($install.ExitCode -ne 0) { throw "Prior NSIS exit $($install.ExitCode)" }
+            node installed-upgrade-smoke.cjs seed $exe $profile $previous
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $install = Start-Process -FilePath $current[0].FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
+            if ($install.ExitCode -ne 0) { throw "Upgrade NSIS exit $($install.ExitCode)" }
+            node installed-upgrade-smoke.cjs verify $exe $profile $version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            node installed-smoke.cjs $exe
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            [IO.File]::WriteAllBytes((Resolve-Path package.json), $originalManifest)
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: kamenzagi-development-installer
