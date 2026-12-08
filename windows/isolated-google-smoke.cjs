@@ -9,7 +9,7 @@ const path = require('node:path');
 const {launch} = require('./smoke-launch.cjs');
 
 const KEY='sb_publishable_fixture';
-const users=Object.fromEntries(['a','b'].map(id=>[id,{id:'isolated-'+id,email:id+'@example.invalid',
+const users=Object.fromEntries(['a','b','c'].map(id=>[id,{id:'isolated-'+id,email:id+'@example.invalid',
   aud:'authenticated',role:'authenticated',app_metadata:{},user_metadata:{},identities:[],created_at:'2026-12-01T00:00:00Z'}]));
 const vault='synthetic-isolated-vault';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0ioAAAAASUVORK5CYII=','base64');
@@ -99,6 +99,7 @@ async function run(){
   const exchanged=new Set(),gmail=new Set(),approvals=new Set(['a']),codes=new Map(),writes=[],objects=new Map(),unexpected=[];
   let remote={revision:0,data:{projects:[],clients:[],offers:[],invoices:[],calendarTasks:[],shoppingList:[],expenses:[],trash:[]}};
   let loseUploadResponse=true,uploadCalls=0;
+  const adminWrites=[];
   async function launchProfile(dir,id){
     const instance=await launch({args:['.','--user-data-dir='+dir,...(process.platform==='linux'&&!process.env.DISPLAY?['--disable-gpu']:[])],cwd:__dirname,timeout:20000});
     try{
@@ -165,6 +166,19 @@ async function run(){
         else if(url.pathname==='/rest/v1/app_users'){
           assert.equal(url.searchParams.get('user_id'),'eq.'+user.id);
           result=approvals.has(id)?[{user_id:user.id}]:[];
+        }else if(url.pathname==='/rest/v1/rpc/zagorc_users'||url.pathname==='/rest/v1/rpc/zagorc_approve'){
+          mustApprove();
+          if(id!=='a'){res.writeHead(403).end(JSON.stringify({message:'Admin required'}));return;}
+          if(url.pathname.endsWith('/zagorc_users')){
+            result=Object.entries(users).map(([key,user])=>({user_id:user.id,email:user.email,approved:approvals.has(key)}));
+          }else{
+            const [target]=Object.entries(users).find(([,user])=>user.id===body.target)||[];
+            assert.ok(['b','c'].includes(target));
+            assert.equal(typeof body.allow_access,'boolean');
+            adminWrites.push([target,body.allow_access]);
+            if(body.allow_access)approvals.add(target);else approvals.delete(target);
+            result=null;
+          }
         }else if(url.pathname==='/rest/v1/business_data'){
           mustApprove();assert.equal(url.searchParams.get('id'),'eq.windows-test');result=remote;
         }else if(url.pathname==='/rest/v1/rpc/save_business_data'){
@@ -217,9 +231,27 @@ async function run(){
     await dialog(b.page).getByRole('button',{name:'Prijava z Google',exact:true}).click();
     await dialog(b.page).getByRole('status').filter({hasText:/odobren/i}).waitFor();
     assert.equal(await b.page.evaluate(()=>typeof window.zagPreviewSave),'undefined');
-    approvals.add('b');
-    await login(b.page,'b');
+    step('Managing synthetic approvals through the shared Settings panel');
     await a.page.locator('#nav button[onclick*="settings"]').click();
+    const admin=a.page.locator('#zag-users-slot');
+    await admin.getByText('a@example.invalid – Administrator',{exact:true}).waitFor();
+    assert.equal(await admin.getByRole('button',{name:/a@example\.invalid/}).count(),0);
+    await a.page.evaluate(()=>{window.confirm=text=>{
+      if(!['Odobri – b@example.invalid?','Odobri – c@example.invalid?','Odvzemi dostop – c@example.invalid?'].includes(text))throw Error('Unexpected request: '+text);
+      return true;
+    };});
+    await admin.getByRole('button',{name:'Odobri – b@example.invalid',exact:true}).click();
+    await admin.getByText('b@example.invalid – Odobren',{exact:true}).waitFor();
+    await admin.getByRole('button',{name:'Odobri – c@example.invalid',exact:true}).click();
+    await admin.getByRole('button',{name:'Odvzemi dostop – c@example.invalid',exact:true}).click();
+    await admin.getByText('c@example.invalid – Brez dostopa / čaka na odobritev',{exact:true}).waitFor();
+    assert.deepEqual(adminWrites,[['b',true],['c',true],['c',false]]);
+    await login(b.page,'b');
+    await b.page.locator('#nav button[onclick*="settings"]').click();
+    const nonAdmin=b.page.locator('#zag-users-slot');
+    await nonAdmin.getByRole('status').filter({hasText:'samo odobrenemu skrbniku'}).waitFor();
+    assert.equal(await nonAdmin.getByText(/@example\.invalid/).count(),0);
+    assert.deepEqual([...approvals].sort(),['a','b']);
     await a.page.getByRole('button',{name:'Preveri zadnjo kopijo'}).click();
     await a.page.getByText(/Zadnja uspešna kopija:.*2026/).waitFor();
     for(const [id,page] of [['a',a.page],['b',b.page]]){

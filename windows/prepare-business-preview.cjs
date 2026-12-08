@@ -6,7 +6,7 @@ async function prepare() {
 fs.rmSync(path.join(out,'google-build.json'),{force:true});
 const {readGoogleBuildEnvironment} = await import('./offline-google-build-config.mjs');
 const {record, backend} = readGoogleBuildEnvironment(process.env);
-const assets = ['iskanje.js','obvestila.js','kamen.webmanifest','logo kam.jpg'];
+const assets = ['iskanje.js','obvestila.js','uporabniki.js','kamen.webmanifest','logo kam.jpg'];
 const dependencies = [
  ['https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js','qrcode-generator/qrcode.js','qrcode.js'],
  ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2','@supabase/supabase-js/dist/umd/supabase.js','supabase.js']
@@ -53,6 +53,7 @@ import {moveDraftAttachments} from "./offline-draft-attachments.mjs";
 import {desktopEvents,desktopNotifier} from "./offline-desktop-notifier.mjs";
 import * as notificationRules from "./offline-notification-rules.mjs";
 import {createGoogleService} from "./offline-google-service.mjs";
+import {desktopUserAdmin} from "./offline-user-admin.mjs";
 const connected=false; // Enabled only in a separately generated test entry.
 const googleBuild=null;
 const gate=document.createElement('dialog');
@@ -264,6 +265,12 @@ gate.querySelector('form').onsubmit=async e=>{
  window.zagPreviewFlush=async()=>{await notifications?.flush();await saveTail;if(saveBlocked)throw saveBlocked;await photoTail;await pullTail;if(photoError)throw photoError;await catalog.flush();await bridge.flush();await remembered.flush();};
  void photos.drain().catch(()=>{});
  mountDesktopGoogle(identity,window.zagGoogleServices);
+ if(googleBuild?.kind==='isolated'){
+  const users=desktopUserAdmin({...identity,isolated:true});
+  const mountUsers=()=>window.kamenUsers.mount(document.getElementById('zag-users-slot'),{owner:identity.userId,...users});
+  new MutationObserver(mountUsers).observe(document.getElementById('app'),{childList:true});
+  mountUsers();
+ }
  const foot=document.querySelector('.sidefoot');
  const account=document.createElement('p');account.textContent=email;
  const logout=document.createElement('button');logout.className='btn';logout.textContent='Odjavi se';

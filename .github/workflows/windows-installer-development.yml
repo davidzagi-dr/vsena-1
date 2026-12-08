@@ -9,6 +9,7 @@ on:
       - 'index.html'
       - 'iskanje.js'
       - 'obvestila.js'
+      - 'uporabniki.js'
       - 'supabase/functions/poslovna-obvestila/rules.js'
       - 'kamen.webmanifest'
       - 'logo kam.jpg'

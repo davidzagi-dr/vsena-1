@@ -2,7 +2,7 @@ name: Windows business preview smoke
 on:
   push:
     branches: [windows-development]
-    paths: ['windows/**', '.github/workflows/windows-preview-smoke.yml', 'index.html', 'obvestila.js', 'supabase/functions/poslovna-obvestila/rules.js']
+    paths: ['windows/**', '.github/workflows/windows-preview-smoke.yml', 'index.html', 'obvestila.js', 'uporabniki.js', 'supabase/functions/poslovna-obvestila/rules.js']
 jobs:
   smoke:
     runs-on: windows-latest

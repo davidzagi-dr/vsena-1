@@ -24,7 +24,7 @@ app.whenReady().then(async()=>{
  ses.protocol.handle("kamenzagi-dev",request=>{
   const u=new URL(request.url);
   const name=u.pathname.slice(1);
-  if((connected||preview||(cloud&&name==="vendor/supabase.js")) && u.hostname==="local" && request.method==="GET" && ["index.html","connected-test.html","offline-notification-rules.mjs","iskanje.js","obvestila.js","kamen.webmanifest","logo kam.jpg","vendor/qrcode.js","vendor/supabase.js","vendor/html2canvas.js","vendor/jspdf.js"].includes(decodeURIComponent(name))) {
+  if((connected||preview||(cloud&&name==="vendor/supabase.js")) && u.hostname==="local" && request.method==="GET" && ["index.html","connected-test.html","offline-notification-rules.mjs","iskanje.js","obvestila.js","uporabniki.js","kamen.webmanifest","logo kam.jpg","vendor/qrcode.js","vendor/supabase.js","vendor/html2canvas.js","vendor/jspdf.js"].includes(decodeURIComponent(name))) {
    return serve(path.join(base,decodeURIComponent(name)));
   }
   if(u.hostname!=="local"||request.method!=="GET"||!/^offline-[a-z-]+\.(mjs|html)$/.test(name)||name.endsWith(".test.mjs"))return new Response("Not found",{status:404});
