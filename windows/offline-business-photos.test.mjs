@@ -23,3 +23,17 @@ test('invalid file is rejected',()=>{const a=openBusinessPhotos(fixture().sessio
 
 test('deleted encrypted photo is absent after reopening',async()=>{const f=fixture(),a=openBusinessPhotos(f.session());await a.save('p',new Blob(['x'],{type:'image/png'}),'photo');await a.remove('photo');await a.flush();assert.equal(f.records.size,0);assert.equal(await openBusinessPhotos(f.session()).load('photo'),null);});
 test('failed deletion can be retried',async()=>{const f=fixture(),a=openBusinessPhotos(f.session());await a.save('p',new Blob(['x'],{type:'image/png'}),'photo');f.fail(true);await assert.rejects(a.remove('photo'),/disk/);await assert.rejects(a.flush());f.fail(false);await a.remove('photo');await a.flush();assert.equal(f.records.size,0);});
+
+test('normalizes PDF/office type when the mobile picker omits it, but refuses executable and disguised active content',async()=>{
+ const f=fixture(),a=openBusinessPhotos(f.session());
+ const saved=await a.save('project-1',new File(['%PDF-1.4 fixture'],'meritev.pdf'),'pdf');
+ assert.equal(saved.type,'application/pdf');
+ const restored=await a.load('pdf');
+ assert.equal(restored.blob.type,'application/pdf');
+ assert.equal(await restored.blob.text(),'%PDF-1.4 fixture');
+ for(const file of [
+  new File(['x'],'anything.exe'),new File(['x'],'remote.svg',{type:'image/svg+xml'}),
+  new File(['x'],'mislabelled.pdf',{type:'text/html'}),new File([],'empty.pdf'),
+ ])assert.throws(()=>a.save('project-1',file),/Neveljavna/);
+ assert.equal(f.records.size,1);
+});

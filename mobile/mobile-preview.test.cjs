@@ -6,9 +6,13 @@ const path=require('node:path');
 const {test}=require('node:test');
 const {build}=require('./build-preview.cjs');
 const {chromium,webkit,devices}=require('playwright');
+const {jsPDF}=require('../windows/node_modules/jspdf');
 
 const www=path.join(__dirname,'www');
 const img=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0ioAAAAASUVORK5CYII=','base64');
+const documentFixture=new jsPDF();
+documentFixture.text('Priloga mobilnega preizkusa',12,12);
+const pdf=Buffer.from(documentFixture.output('arraybuffer'));
 const headers={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8',
  '.css':'text/css','.svg':'image/svg+xml','.jpg':'image/jpeg','.webmanifest':'application/manifest+json'};
 async function listen(){
@@ -19,7 +23,7 @@ async function listen(){
    const file=path.resolve(www,relative);
    if(!file.startsWith(www+path.sep))throw Error('Invalid fixture path');
    const content=await fs.readFile(file);
-   res.writeHead(200,{'content-type':headers[path.extname(file)]||'application/octet-stream'}).end(content);
+   res.writeHead(200,{'content-type':headers[path.extname(file)]||'application/octet-stream','cache-control':'no-store'}).end(content);
   }catch{res.writeHead(404).end();}
  });
  server.listen(0,'127.0.0.1');
@@ -28,23 +32,31 @@ async function listen(){
 }
 test('emulated mobile screen stays usable and saves through the real encrypted browser store after offline reload',async t=>{
  await build();
- const {server,origin}=await listen();
- t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();}));
  for(const [name,type,options] of [
   ['Pixel 7',chromium,process.env.KAMENZAGI_CHROMIUM_PATH?{executablePath:process.env.KAMENZAGI_CHROMIUM_PATH}:{}],
   ['iPhone 13',process.env.KAMENZAGI_WEBKIT==='1'?webkit:chromium,process.env.KAMENZAGI_WEBKIT==='1'?{}:process.env.KAMENZAGI_CHROMIUM_PATH?{executablePath:process.env.KAMENZAGI_CHROMIUM_PATH}:{}],
- ])await t.test(name,async()=>{
+ ])await t.test(name,async t=>{
+  const {server,origin}=await listen();
+  const disconnect=()=>new Promise(resolve=>{
+   if(!server.listening)return resolve();
+   server.close(resolve);
+   server.closeAllConnections();
+  });
+  t.after(disconnect);
   const browser=await type.launch(options);
   try{
    const context=await browser.newContext(devices[name]);
-   const page=await context.newPage();
-   page.setDefaultTimeout(15000);
+   const open=async()=>{
+    const page=await context.newPage();
+    page.setDefaultTimeout(15000);
+    await page.goto(origin+'/');
+    return page;
+   };
    const external=[];
-   await context.route('**/*',route=>{
-    if(route.request().url().startsWith(origin+'/'))return route.continue();
+   await context.route(url=>/^https?:$/.test(url.protocol)&&url.origin!==origin,route=>{
     external.push(route.request().url());return route.abort();
    });
-   await page.goto(origin+'/');
+   let page=await open();
    await page.waitForFunction(()=>document.documentElement.dataset.mobileOffline==='ready'||document.documentElement.dataset.mobileOffline==='unsupported');
    assert.equal(await page.locator('html').getAttribute('data-mobile-offline'),'ready','WebCrypto, IndexedDB, Web Locks and SW are required');
    await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
@@ -54,9 +66,12 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
     await gate.getByRole('button',{name:'Odkleni',exact:true}).click();
     await gate.waitFor({state:'hidden'});
    };
-   await unlock();
-   await context.setOffline(true);
-   await page.reload();
+   // Take the fixture server down. WebKit's DevTools offline emulation can
+   // fail a reload before the SW, whereas a cold launch tests the cached shell.
+   await page.close();
+   await disconnect();
+   await assert.rejects(fetch(origin+'/'));
+   page=await open();
    await unlock();
    const title='Mobilni testni projekt';
    await page.getByRole('button',{name:'Nov projekt',exact:false}).first().click();
@@ -65,10 +80,15 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    await page.getByRole('button',{name:'Shrani projekt',exact:true}).click();
    await page.getByRole('heading',{name:title,level:2,exact:true}).waitFor();
    await page.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
-   await page.getByLabel('Dodaj slike ali datoteke',{exact:true}).setInputFiles({name:'mobilni-test.png',mimeType:'image/png',buffer:img});
+   await page.getByLabel('Dodaj slike ali datoteke',{exact:true}).setInputFiles([
+    {name:'mobilni-test.png',mimeType:'image/png',buffer:img},
+    {name:'mobilni-nacrt.pdf',mimeType:'application/pdf',buffer:pdf},
+   ]);
    await page.locator('img[alt="mobilni-test.png"]').waitFor();
+   await page.getByText('mobilni-nacrt.pdf',{exact:true}).waitFor();
    await page.evaluate(()=>window.zagPreviewFlush());
-   await page.reload();
+   await page.close();
+   page=await open();
    await unlock();
    await page.evaluate(()=>go('projects'));
    await page.getByText(title,{exact:true}).click();
@@ -76,9 +96,9 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    await page.locator('img[alt="mobilni-test.png"]').waitFor();
    const actual=await page.evaluate(async()=>{
     const files=await window.zagPreviewPhotoList(selectedProjectId);
-    return [...new Uint8Array(await files[0].blob.arrayBuffer())];
+    return Object.fromEntries(await Promise.all(files.map(async file=>[file.name,[...new Uint8Array(await file.blob.arrayBuffer())]])));
    });
-   assert.deepEqual(actual,[...img]);
+   assert.deepEqual(actual,{'mobilni-test.png':[...img],'mobilni-nacrt.pdf':[...pdf]});
    assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),[]);
    assert.equal(await page.evaluate(()=>typeof window.zagPreviewCloudRead),'undefined');
    assert.deepEqual(external,[]);
