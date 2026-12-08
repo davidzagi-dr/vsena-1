@@ -18,3 +18,10 @@ contextBridge.exposeInMainWorld('zagDesktopNotifications',{
   return ()=>ipcRenderer.removeListener('zag-desktop-activate',forward);
  }
 });
+
+contextBridge.exposeInMainWorld('zagDesktopMailLinks',{
+ open:url=>{
+  if(!navigator.userActivation?.isActive)return Promise.reject(Error('Povezavo odpri s klikom.'));
+  return ipcRenderer.invoke('zag-mail-open-link',url);
+ }
+});

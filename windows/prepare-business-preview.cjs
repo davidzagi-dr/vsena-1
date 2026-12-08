@@ -5,7 +5,7 @@ async function prepare({out=path.join(__dirname, 'generated-business-preview'),e
 fs.rmSync(path.join(out,'google-build.json'),{force:true});
 const {readGoogleBuildEnvironment} = await import('./offline-google-build-config.mjs');
 const {record, backend} = readGoogleBuildEnvironment(env);
-const assets = ['iskanje.js','obvestila.js','uporabniki.js','kamen.webmanifest','logo kam.jpg'];
+const assets = ['iskanje.js','obvestila.js','uporabniki.js','mail-links.js','kamen.webmanifest','logo kam.jpg'];
 const dependencies = [
  ['https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js','qrcode-generator/qrcode.js','qrcode.js'],
  ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2','@supabase/supabase-js/dist/umd/supabase.js','supabase.js']

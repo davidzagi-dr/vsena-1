@@ -278,3 +278,10 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 
 - [Mobilni CI 1](https://github.com/davidzagi-dr/vsena-1/actions/runs/48111680253) se je ustavil pred brskalniškimi testi in gradnjo APK: nova slika Ubuntu ni podpirala pripete različice Playwrighta, ukaz sdkmanager pa ni bil na PATH. iOS prevajanje je bilo preklicano, ne potrjeno.
 - Za Chromium/WebKit in Android je zdaj izrecno izbran Ubuntu 24.04. Android najprej uporabi že nameščena API 36 in Build Tools 36.0.0, sicer poišče ukaz v SDK mapi. iOS simulator se v celoti ponovi, brez računa Apple in brez objave.
+
+## 8. 12. 2026 – povezava »Odgovori« znotraj oblikovanega sporočila
+
+- V izoliranem Electronu je ponovljiv primer pokazal, da naslov v samem oblikovanem sporočilu ni odprl brskalnika. To je ločeno od gumba »Odgovori«, ki sestavi e-pošto v aplikaciji.
+- Po popravku se javna povezava HTTPS odpre v privzetem brskalniku šele po uporabnikovem kliku ali tipkovnični potrditvi. Ogled sporočila in programski klik ne odpreta ničesar. Mail okvir ne more odpirati pojavnih oken ali izvajati skript; glavni proces zavrne datoteke, lokalne naslove, HTTP in druge sheme.
+- Lokalni preizkus iz sintetičnega sporočila potrdil pravilen ciljni URL in ohranitev namiznega okna; brskalnik je bil prestrežen in ni obiskal dejanskega ponudnika. Dodan je še preizkus istega primera iz izoliranega paketa, ki ga namesti Windows NSIS. Zunanje pošiljanje ali poslovni računi niso bili uporabljeni.
+- Naslednje: preveriti Windows nameščeni preizkus in ponovitev mobilnega CI. Produkcija je nespremenjena.

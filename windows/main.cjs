@@ -25,7 +25,7 @@ app.whenReady().then(async()=>{
  ses.protocol.handle("kamenzagi-dev",request=>{
   const u=new URL(request.url);
   const name=u.pathname.slice(1);
-  if((connected||preview||(cloud&&name==="vendor/supabase.js")) && u.hostname==="local" && request.method==="GET" && ["index.html","connected-test.html","offline-notification-rules.mjs","iskanje.js","obvestila.js","uporabniki.js","kamen.webmanifest","logo kam.jpg","vendor/qrcode.js","vendor/supabase.js","vendor/html2canvas.js","vendor/jspdf.js"].includes(decodeURIComponent(name))) {
+  if((connected||preview||(cloud&&name==="vendor/supabase.js")) && u.hostname==="local" && request.method==="GET" && ["index.html","connected-test.html","offline-notification-rules.mjs","iskanje.js","obvestila.js","uporabniki.js","mail-links.js","kamen.webmanifest","logo kam.jpg","vendor/qrcode.js","vendor/supabase.js","vendor/html2canvas.js","vendor/jspdf.js"].includes(decodeURIComponent(name))) {
    return serve(path.join(base,decodeURIComponent(name)));
   }
   if(u.hostname!=="local"||request.method!=="GET"||!/^offline-[a-z-]+\.(mjs|html)$/.test(name)||name.endsWith(".test.mjs"))return new Response("Not found",{status:404});
@@ -66,6 +66,12 @@ app.whenReady().then(async()=>{
  win.webContents.on('render-process-gone',()=>notices.clear());
  ipcMain.handle('zag-desktop-show',(event,scope,kind,id)=>{verify(event);return notices.show(scope,kind,id);});
  ipcMain.handle('zag-desktop-clear',(event,scope)=>{verify(event);if(typeof scope==='string')notices.clear(scope);});
+ const {mailboxExternalUrl}=require('./mail-external-link.cjs');
+ ipcMain.handle('zag-mail-open-link',async(event,raw)=>{
+  verify(event);
+  if(!origin)throw Error('Pošta zahteva ločen razvojni paket.');
+  await shell.openExternal(mailboxExternalUrl(raw));
+ });
  const {callGoogleService}=require('./google-service.cjs');
  const requestGoogle=(service,body,token)=>{
   if(!origin)throw Error('Google storitve zahtevajo ločen razvojni paket.');
@@ -114,6 +120,7 @@ app.whenReady().then(async()=>{
  win.on('closed',()=>{
   void cancelOAuth()?.catch(()=>{});
   notices.clear();
+  ipcMain.removeHandler('zag-mail-open-link');
   for(const name of ['show','clear'])ipcMain.removeHandler('zag-desktop-'+name);
   for(const name of ['begin','complete','cancel','service','connect-gmail'])ipcMain.removeHandler('zag-google-'+name);
  });

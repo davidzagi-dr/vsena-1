@@ -7,6 +7,7 @@ on:
       - 'windows/prepare-business-preview.cjs'
       - 'windows/offline-*.mjs'
       - 'index.html'
+      - 'mail-links.js'
       - '.github/workflows/mobile-preview.yml'
   workflow_dispatch:
 permissions:

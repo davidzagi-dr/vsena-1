@@ -37,6 +37,7 @@
       "desktop-notifications.cjs",
       "desktop-update-window.cjs",
       "google-service.cjs",
+      "mail-external-link.cjs",
       "google-loopback.cjs",
       "package.json",
       "offline-*.mjs",

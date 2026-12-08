@@ -13,8 +13,14 @@ async function installFixtures(app, page, isolatedOrigin) {
   await page.context().route('https://**/*', route => route.abort());
   await app.evaluate(({shell},isolatedOrigin) => {
     const localFetch = globalThis.fetch;
+    globalThis.fixtureExternalLinks = [];
     shell.openExternal = async target => {
-      const redirect = new URL(target).searchParams.get('redirect_to');
+      const address=new URL(target);
+      if(address.origin!==isolatedOrigin){
+        globalThis.fixtureExternalLinks.push(target);
+        return; // No real business or fixture link is opened.
+      }
+      const redirect = address.searchParams.get('redirect_to');
       const callback = new URL(redirect);
       if (callback.hostname !== '127.0.0.1') throw Error('Expected local callback');
       callback.searchParams.set('code','fixture-code');
@@ -36,7 +42,7 @@ async function installFixtures(app, page, isolatedOrigin) {
         case 'list': return Response.json({ok:true,messages:[message]});
         case 'unreadCount': return Response.json({ok:true,count:1});
         case 'signature': return Response.json({ok:true,signature:'<b>Testni podpis</b>'});
-        case 'read': return Response.json({ok:true,message:{...message,threadId:'t1',payload:{headers,mimeType:'text/html',body:{data:Buffer.from('<p>Vsebina sporočila</p>').toString('base64url')}}}});
+        case 'read': return Response.json({ok:true,message:{...message,threadId:'t1',payload:{headers,mimeType:'text/html',body:{data:Buffer.from('<p>Vsebina sporočila</p><a href="https://www.primerjam.si/odgovori?fixture=mail-only">Odgovori</a><a href="https://127.0.0.1/ignore">Lokalna povezava</a><a href="file:///do-not-open">Datoteka</a>').toString('base64url')}}}});
         case 'send': globalThis.fixtureSent.push(Buffer.from(body.raw,'base64url').toString());return Response.json({ok:true,id:'test-sent'});
         case 'modify': return Response.json({ok:true});
         default: throw Error('Unexpected action');
@@ -69,7 +75,9 @@ async function installFixtures(app, page, isolatedOrigin) {
 
 async function run() {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(),'kamen-google-test-'));
-  let app,hits=0;
+  let app,hits=0,isolatedInstallerDir;
+  const installedFixture=process.argv.includes('--installed-fixture');
+  if(installedFixture&&(process.platform!=='win32'||process.env.GITHUB_ACTIONS!=='true'))throw Error('Use an isolated Windows CI runner.');
   const server=createServer((_req,res)=>{hits++;res.writeHead(500).end('Unexpected fixture request');});
   const env={...process.env};
   for(const name of ['KAMENZAGI_INTEGRATION_BUILD','KAMENZAGI_ISOLATED_ORIGIN','KAMENZAGI_ISOLATED_PUBLIC_KEY','KAMENZAGI_ALLOWED_STAGING_ORIGIN'])delete env[name];
@@ -81,8 +89,23 @@ async function run() {
     server.listen(0,'127.0.0.1');await once(server,'listening');
     const isolatedOrigin='http://127.0.0.1:'+server.address().port;
     generate({KAMENZAGI_INTEGRATION_BUILD:'1',KAMENZAGI_ISOLATED_ORIGIN:isolatedOrigin,KAMENZAGI_ISOLATED_PUBLIC_KEY:'sb_publishable_gmail_fixture'});
+    let executablePath;
+    if(installedFixture){
+      isolatedInstallerDir=await fs.mkdtemp(path.join(os.tmpdir(),'kamen-mail-install-'));
+      const dist=path.join(isolatedInstallerDir,'dist'),destination=path.join(isolatedInstallerDir,'program');
+      const pack=spawnSync(process.execPath,[require.resolve('electron-builder/cli.js'),'--win','nsis','--publish','never','--config.directories.output='+dist],
+        {cwd:__dirname,env:{...env,CSC_IDENTITY_AUTO_DISCOVERY:'false'},stdio:'inherit',timeout:360000});
+      if(pack.status!==0)throw Error('Could not package isolated Gmail fixture: '+(pack.error?.message||pack.status));
+      const installers=(await fs.readdir(dist)).filter(name=>name.endsWith('.exe'));
+      assert.equal(installers.length,1);
+      const install=spawnSync(path.join(dist,installers[0]),['/S','/D='+destination],
+        {windowsVerbatimArguments:true,stdio:'inherit',timeout:120000});
+      if(install.status!==0)throw Error('Could not install isolated Gmail fixture: '+(install.error?.message||install.status));
+      executablePath=path.join(destination,'kamenZAGI razvoj.exe');
+      await fs.access(executablePath);
+    }
     async function open() {
-      app = await launch({args:['.','--user-data-dir='+profile],cwd:__dirname});
+      app=await launch({...(executablePath?{executablePath}:{}),args:[...(executablePath?[]:['.']),'--user-data-dir='+profile],cwd:__dirname});
       const page = await app.firstWindow();
       page.setDefaultTimeout(15000);
       await page.locator('dialog[open]').getByRole('button',{name:'Prijava z Google',exact:true}).waitFor();
@@ -101,7 +124,23 @@ async function run() {
     }
     await page.locator('#zg-search').fill('Preizkus');
     await page.locator('#zg-messages').getByText('Preizkus pošte',{exact:true}).click();
-    await page.frameLocator('iframe[title="Oblikovano e-poštno sporočilo"]').getByText('Vsebina sporočila').waitFor();
+    const formatted=page.frameLocator('iframe[title="Oblikovano e-poštno sporočilo"]');
+    await formatted.getByText('Vsebina sporočila').waitFor();
+    const provider=formatted.getByRole('link',{name:'Odgovori',exact:true});
+    assert.deepEqual(await app.evaluate(()=>globalThis.fixtureExternalLinks),[]);
+    await provider.evaluate(anchor=>anchor.click()); // not a user gesture
+    assert.deepEqual(await app.evaluate(()=>globalThis.fixtureExternalLinks),[]);
+    await page.locator('iframe[data-kamen-links="ready"]').waitFor();
+    await provider.click();
+    for(let i=0;i<20&&await app.evaluate(()=>globalThis.fixtureExternalLinks.length)===0;i++)await new Promise(r=>setTimeout(r,50));
+    assert.deepEqual(await app.evaluate(()=>globalThis.fixtureExternalLinks),['https://www.primerjam.si/odgovori?fixture=mail-only']);
+    assert.equal(app.windows().length,1);
+    await provider.press('Enter');
+    for(let i=0;i<20&&await app.evaluate(()=>globalThis.fixtureExternalLinks.length)<2;i++)await new Promise(r=>setTimeout(r,50));
+    assert.deepEqual(await app.evaluate(()=>globalThis.fixtureExternalLinks),Array(2).fill('https://www.primerjam.si/odgovori?fixture=mail-only'));
+    assert.equal(await formatted.getByText('Datoteka',{exact:true}).getAttribute('href'),null);
+    await formatted.getByText('Lokalna povezava',{exact:true}).click();
+    assert.equal(await app.evaluate(()=>globalThis.fixtureExternalLinks.length),2);
     await page.getByRole('button',{name:'Odgovori',exact:true}).click();
     const compose = page.locator('#zg-compose');
     await compose.locator('input[type=email]').fill('test@example.invalid');
@@ -156,11 +195,12 @@ async function run() {
     await page.getByRole('button',{name:'Odpri brez interneta'}).click();
     await page.getByText('Najprej se prijavi prek spleta.').waitFor();
     assert.equal(hits,0,'Fixture never contacts a backend');
-    console.log('PASS: Google callback, shared mailbox, PDF attachment, undo send, Drive status, encrypted resume and logout');
+    console.log('PASS: '+(installedFixture?'installed NSIS ':'')+'Google callback, formatted provider link, shared mailbox, PDF attachment, undo send, Drive status, encrypted resume and logout');
   } finally {
     await app?.close();
     await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
     await fs.rm(profile,{recursive:true,force:true,maxRetries:5});
+    if(isolatedInstallerDir)await fs.rm(isolatedInstallerDir,{recursive:true,force:true,maxRetries:5});
     generate();
   }
 }

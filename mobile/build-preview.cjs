@@ -35,7 +35,7 @@ async function build(){
    .replace('TEST – samo izmišljeni podatki','MOBILNI TEST – samo izmišljeni podatki')
    .replace('<title>TEST – ','<title>MOBILNI TEST – ')
    .replace('</head>','<link rel="stylesheet" href="./mobile.css"><script defer src="./mobile-preview.js"></script></head>'));
-  for(const name of ['vendor','iskanje.js','obvestila.js','uporabniki.js','logo kam.jpg','offline-notification-rules.mjs']){
+  for(const name of ['vendor','iskanje.js','obvestila.js','uporabniki.js','mail-links.js','logo kam.jpg','offline-notification-rules.mjs']){
    await fs.cp(path.join(rendered,name),path.join(out,name),{recursive:true});
   }
   for(const name of ['kamenZAGI.svg','kamen.webmanifest'])await fs.copyFile(path.join(root,name),path.join(out,name));

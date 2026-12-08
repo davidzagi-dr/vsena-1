@@ -7,6 +7,7 @@ on:
       - '.github/workflows/windows-installer-development.yml'
       - 'windows/**'
       - 'index.html'
+      - 'mail-links.js'
       - 'iskanje.js'
       - 'obvestila.js'
       - 'uporabniki.js'
@@ -72,6 +73,9 @@ jobs:
           } finally {
             [IO.File]::WriteAllBytes((Resolve-Path package.json), $originalManifest)
           }
+      - name: Verify the provider link in an installed synthetic Gmail package
+        working-directory: windows
+        run: node google-desktop-smoke.cjs --installed-fixture
       - uses: actions/upload-artifact@v4
         with:
           name: kamenzagi-development-installer
