@@ -1,11 +1,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
-const out = path.join(__dirname, 'generated-business-preview');
-async function prepare() {
+async function prepare({out=path.join(__dirname, 'generated-business-preview'),env=process.env}={}) {
 fs.rmSync(path.join(out,'google-build.json'),{force:true});
 const {readGoogleBuildEnvironment} = await import('./offline-google-build-config.mjs');
-const {record, backend} = readGoogleBuildEnvironment(process.env);
+const {record, backend} = readGoogleBuildEnvironment(env);
 const assets = ['iskanje.js','obvestila.js','uporabniki.js','kamen.webmanifest','logo kam.jpg'];
 const dependencies = [
  ['https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js','qrcode-generator/qrcode.js','qrcode.js'],
@@ -56,6 +55,7 @@ import {createGoogleService} from "./offline-google-service.mjs";
 import {desktopUserAdmin} from "./offline-user-admin.mjs";
 import {createUpdateGuard,desktopUpdateOverlay} from "./offline-update-guard.mjs";
 const connected=false; // Enabled only in a separately generated test entry.
+const mobileOfflinePreview=false; // Enabled only in the isolated mobile package.
 const googleBuild=null;
 const gate=document.createElement('dialog');
 gate.innerHTML=connected?'<form><h2>TEST – povezava s Supabase</h2><input name="email" type="email" required placeholder="E-pošta"><input name="loginPassword" type="password" required placeholder="Geslo za prijavo"><input name="vault" type="password" minlength="12" required placeholder="Ločeno lokalno geslo"><label><input type="checkbox" name="remember"> Ohrani prijavo na tem računalniku</label><button>Prijava</button><button type="submit" value="resume" formnovalidate>Nadaljuj shranjeno prijavo</button><button type="submit" value="google" formnovalidate>Prijava z Google</button><button type="submit" value="offline" formnovalidate>Odpri brez interneta</button><p role="status"></p></form>':'<form><h2>Odkleni testno shrambo</h2><p>Uporabi izmišljeno geslo, ne poslovnega.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
@@ -302,9 +302,10 @@ gate.querySelector('form').onsubmit=async e=>{
  render();ready=true;gate.close();notifications?.start();return;
  }session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();const syncStatus=document.createElement('p');syncStatus.setAttribute('role','status');syncStatus.textContent='TEST – simulirana sinhronizacija';document.body.append(syncStatus);
  let syncStored;
- const sync=await openPreviewSyncBridge({session:{async restore(){return syncStored;},async persist(data,baseline,revision){syncStored=structuredClone({data,baseline,revision});},async close(){}},initialData:db,online:()=>navigator.onLine,events:window,onStatus:s=>{syncStatus.textContent='TEST – '+s;}});
- window.zagPreviewCloudRead=()=>sync.readSimulatedCloud();
- window.zagPreviewSave=async next=>{await adapter.save(next);await sync.save(next);};const photos=openBusinessPhotos(session);
+ const sync=mobileOfflinePreview?null:await openPreviewSyncBridge({session:{async restore(){return syncStored;},async persist(data,baseline,revision){syncStored=structuredClone({data,baseline,revision});},async close(){}},initialData:db,online:()=>navigator.onLine,events:window,onStatus:s=>{syncStatus.textContent='TEST – '+s;}});
+ if(sync)window.zagPreviewCloudRead=()=>sync.readSimulatedCloud();
+ else syncStatus.textContent='MOBILNI TEST – samo lokalna šifrirana shramba';
+ window.zagPreviewSave=async next=>{await adapter.save(next);await sync?.save(next);};const photos=openBusinessPhotos(session);
  for(const id of (db.previewPhotoDeletes||[])){await photos.remove(id);db.previewPhotos=(db.previewPhotos||[]).filter(f=>f.id!==id);}
  if(db.previewPhotoDeletes?.length){db.previewPhotoDeletes=[];await adapter.save(db);}
  window.zagPreviewPhotoSave=async(projectId,files)=>{try{for(const file of Array.from(files||[])){const metadata=await photos.save(projectId,file);db.previewPhotos??=[];db.previewPhotos.push(metadata);await adapter.save(db);}await refreshProjectAttachments();toast('Fotografije šifrirano shranjene.');}catch(error){console.error('Preview photo save failed:',error);toast('Shranjevanje fotografij ni uspelo.');throw error;}};
@@ -320,7 +321,7 @@ gate.querySelector('form').onsubmit=async e=>{
  }
  await adapter.save(db);
  });
- window.zagPreviewFlush=async()=>{await previewPhotoMove;await photos.flush();await adapter.flush();await sync.flush();};mountDesktopGoogle(null);gate.close();}
+ window.zagPreviewFlush=async()=>{await previewPhotoMove;await photos.flush();await adapter.flush();await sync?.flush();};mountDesktopGoogle(null);gate.close();}
  catch(error){console.error('Preview unlock failed:',error);if(notifications)await notifications.close().catch(()=>{});if(session)await session.close().catch(()=>{});if(photoSession)await photoSession.close().catch(()=>{});if(catalogSession)await catalogSession.close().catch(()=>{});if(syncSession)await syncSession.close().catch(()=>{});if(remembered)await remembered.close().catch(()=>{});if(auth)await auth.logout().catch(()=>{});
  gate.querySelector('[role=status]').textContent=error?.name==='OperationError'?'Napačno lokalno geslo ali poškodovana shramba.':error.message||'Odklepanje ni uspelo.';}
  finally{input.value='';if(connected)gate.querySelector('[name=loginPassword]').value='';button.disabled=false;}
@@ -362,4 +363,5 @@ fs.writeFileSync(path.join(out,'connected-test.html'),connectedHtml);
 fs.writeFileSync(path.join(out,'google-build.json'),JSON.stringify(record));
 console.log('Prepared business previews. No account or test data was accessed.');
 }
-prepare().catch(error=>{console.error(error.message);process.exitCode=1;});
+module.exports={prepare};
+if(require.main===module)prepare().catch(error=>{console.error(error.message);process.exitCode=1;});

@@ -1,0 +1,5 @@
+@media (max-width: 720px) {
+  input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px; }
+  dialog { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow: auto; }
+  .mobile-compat { position: relative; z-index: 20; padding: 8px; background: #fee2e2; color: #431407; }
+}

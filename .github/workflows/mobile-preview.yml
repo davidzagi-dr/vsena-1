@@ -1,0 +1,75 @@
+name: Isolated mobile preview
+on:
+  push:
+    branches: [windows-development]
+    paths:
+      - 'mobile/**'
+      - 'windows/prepare-business-preview.cjs'
+      - 'windows/offline-*.mjs'
+      - 'index.html'
+      - '.github/workflows/mobile-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/windows-development'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix windows --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix mobile --ignore-scripts --no-audit --no-fund
+      - name: Install Chromium and WebKit engines
+        working-directory: mobile
+        run: npx playwright install --with-deps chromium webkit
+      - name: Verify offline mobile forms in both browser engines
+        working-directory: mobile
+        run: npm test
+        env:
+          KAMENZAGI_WEBKIT: '1'
+  android:
+    if: github.ref == 'refs/heads/windows-development'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --prefix windows --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix mobile --ignore-scripts --no-audit --no-fund
+      - run: npm run android:init --prefix mobile
+      - name: Compile unsigned-for-release Android sandbox
+        working-directory: mobile/android
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          bash gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kamenzagi-android-synthetic-preview
+          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+  ios-simulator:
+    if: github.ref == 'refs/heads/windows-development'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix windows --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix mobile --ignore-scripts --no-audit --no-fund
+      - run: npm run ios:init --prefix mobile
+      - name: Compile iOS simulator app without signing
+        working-directory: mobile
+        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -derivedDataPath /tmp/kamenzagi-ios-build CODE_SIGNING_ALLOWED=NO build

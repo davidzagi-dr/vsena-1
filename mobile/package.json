@@ -1,0 +1,24 @@
+{
+  "name": "kamenzagi-mobile-preview",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Isolated iPhone and Android preview. No production backend.",
+  "scripts": {
+    "prepare:preview": "node build-preview.cjs",
+    "test": "node --test mobile-preview.test.cjs",
+    "android:init": "npm run prepare:preview && cap add android && node verify-native.cjs android",
+    "ios:init": "npm run prepare:preview && cap add ios && node verify-native.cjs ios",
+    "android:sync": "npm run prepare:preview && cap sync android && node verify-native.cjs android",
+    "ios:sync": "npm run prepare:preview && cap sync ios && node verify-native.cjs ios",
+    "native:sync": "npm run prepare:preview && cap sync && node verify-native.cjs android && node verify-native.cjs ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.3.0",
+    "@capacitor/core": "8.3.0",
+    "@capacitor/ios": "8.3.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.3.0",
+    "playwright": "1.58.2"
+  }
+}

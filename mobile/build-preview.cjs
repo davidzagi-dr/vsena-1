@@ -1,0 +1,67 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const {createHash}=require('node:crypto');
+const path=require('node:path');
+const os=require('node:os');
+const {prepare}=require('../windows/prepare-business-preview.cjs');
+const root=path.resolve(__dirname,'..');
+const output=path.join(__dirname,'www');
+const noBackend=input=>input
+ .replaceAll('https://hxvwahlwcyztwzomfupy.supabase.co','https://network-disabled.invalid')
+ .replaceAll('sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr','sb_publishable_mobile_preview_disabled');
+async function allFiles(dir){
+ const found=[];
+ for(const entry of await fs.readdir(dir,{withFileTypes:true})){
+  if(entry.isDirectory())for(const sub of await allFiles(path.join(dir,entry.name)))found.push(entry.name+'/'+sub);
+  else if(entry.isFile())found.push(entry.name);
+ }
+ return found.sort();
+}
+
+async function build(){
+ const temp=await fs.mkdtemp(path.join(os.tmpdir(),'kamen-mobile-'));
+ try{
+  const rendered=path.join(temp,'renderer'),out=path.join(temp,'mobile');
+  await prepare({out:rendered,env:{}});
+  await fs.mkdir(out);
+  const html=await fs.readFile(path.join(rendered,'index.html'),'utf8');
+  assert.match(html,/const connected=false;/);
+  assert.match(html,/const mobileOfflinePreview=false;/);
+  assert.match(html,/connect-src 'self';/,'Mobile preview must not allow external connections');
+  assert.ok(html.includes('TEST – samo izmišljeni podatki'));
+  await fs.writeFile(path.join(out,'index.html'),noBackend(html)
+   .replaceAll('kamenzagi-dev://local/vendor/','./vendor/')
+   .replace('const mobileOfflinePreview=false;', 'const mobileOfflinePreview=true;')
+   .replace('TEST – samo izmišljeni podatki','MOBILNI TEST – samo izmišljeni podatki')
+   .replace('<title>TEST – ','<title>MOBILNI TEST – ')
+   .replace('</head>','<link rel="stylesheet" href="./mobile.css"><script defer src="./mobile-preview.js"></script></head>'));
+  for(const name of ['vendor','iskanje.js','obvestila.js','uporabniki.js','logo kam.jpg','offline-notification-rules.mjs']){
+   await fs.cp(path.join(rendered,name),path.join(out,name),{recursive:true});
+  }
+  for(const name of ['kamenZAGI.svg','kamen.webmanifest'])await fs.copyFile(path.join(root,name),path.join(out,name));
+  const manifest=JSON.parse(await fs.readFile(path.join(out,'kamen.webmanifest'),'utf8'));
+  manifest.name='kamenZAGI mobilni predogled';
+  manifest.short_name='kamenZAGI TEST';
+  manifest.id='./?test=mobile';
+  await fs.writeFile(path.join(out,'kamen.webmanifest'),JSON.stringify(manifest,null,2));
+  for(const name of await fs.readdir(path.join(root,'windows'))){
+   if(!/^offline-[a-z-]+\.mjs$/.test(name))continue;
+   await fs.writeFile(path.join(out,name),noBackend(await fs.readFile(path.join(root,'windows',name),'utf8')));
+  }
+  for(const name of ['mobile.css','mobile-preview.js'])await fs.copyFile(path.join(__dirname,name),path.join(out,name));
+  const files=await allFiles(out);
+  const hash=createHash('sha256');
+  for(const entry of files){hash.update(entry+'\0');hash.update(await fs.readFile(path.join(out,entry)));}
+  const worker=await fs.readFile(path.join(__dirname,'mobile-sw.js'),'utf8');
+  hash.update(worker);
+  const id=hash.digest('hex').slice(0,20);
+  await fs.writeFile(path.join(out,'mobile-sw.js'),
+   'const VERSION='+JSON.stringify(id)+', STATIC='+JSON.stringify(files)+';\n'+worker);
+  assert.ok(!(await allFiles(out)).includes('connected-test.html'));
+  await fs.rm(output,{recursive:true,force:true});
+  await fs.cp(out,output,{recursive:true});
+  console.log('Prepared isolated mobile preview with '+files.length+' cached assets. No backend was accessed.');
+ }finally{await fs.rm(temp,{recursive:true,force:true});}
+}
+if(require.main===module)build().catch(error=>{console.error(error.message);process.exitCode=1;});
+module.exports={build};

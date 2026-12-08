@@ -1,0 +1,12 @@
+{
+  "appId": "si.zagorc.kamenzagi.mobile.preview",
+  "appName": "kamenZAGI TEST",
+  "webDir": "www",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https",
+    "iosScheme": "capacitor",
+    "allowNavigation": [],
+    "cleartext": false
+  }
+}
