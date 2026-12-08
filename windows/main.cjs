@@ -1,22 +1,29 @@
-const {app,BrowserWindow,protocol,net,session,ipcMain,shell}=require("electron");
+const {app,BrowserWindow,protocol,net,session,ipcMain,shell,dialog}=require("electron");
 const path=require("node:path");
 const fs=require("node:fs/promises");
 const mime={".html":"text/html; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".js":"text/javascript; charset=utf-8",".jpg":"image/jpeg",".webmanifest":"application/manifest+json"};
 async function serve(file){try{return new Response(await fs.readFile(file),{headers:{"Content-Type":mime[path.extname(file)]||"application/octet-stream"}});}catch{return new Response("Not found",{status:404});}}
 protocol.registerSchemesAsPrivileged([{scheme:"kamenzagi-dev",privileges:{standard:true,secure:true,supportFetchAPI:true,codeCache:true}}]);
-app.whenReady().then(()=>{
+app.whenReady().then(async()=>{
  const cloudWrite=process.argv.includes("--cloud-write-test");
  const cloud=cloudWrite||process.argv.includes("--cloud-preview");
  const preview=!cloud&&process.argv.includes("--business-preview");
  const connected=!cloud&&!preview&&!process.argv.includes("--offline-demo");
- const ses=session.fromPartition(connected?"persist:business-cloud-test-isolated":cloudWrite?"persist:cloud-write-isolated":cloud?"persist:cloud-read-isolated":preview?"persist:business-preview-isolated":"persist:offline-development");
- ses.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!details.url.startsWith("kamenzagi-dev://local/")&&!details.url.startsWith("data:")&&!details.url.startsWith("blob:kamenzagi-dev://local/")&&!((cloud||connected)&&details.url.startsWith("https://hxvwahlwcyztwzomfupy.supabase.co/"))}));
+ const base=app.isPackaged?path.join(process.resourcesPath,"business-preview"):path.join(__dirname,"generated-business-preview");
+ const {resolveGoogleBuildRecord}=require('./offline-google-build-config.mjs');
+ // Required in network modes: a missing manifest never falls back to another backend.
+ const build=(cloud||connected)?resolveGoogleBuildRecord(JSON.parse(await fs.readFile(path.join(base,'google-build.json'),'utf8'))):null;
+ if(cloud&&build.record.kind==='isolated') throw Error('V ločenem paketu uporabi običajni zagon.');
+ const origin=build?.backend.origin;
+ const partition=connected&&build.record.kind==='isolated'?'persist:business-'+build.backend.storageNamespace.replace(':','-'):
+  connected?'persist:business-cloud-test-isolated':cloudWrite?'persist:cloud-write-isolated':cloud?'persist:cloud-read-isolated':preview?'persist:business-preview-isolated':'persist:offline-development';
+ const ses=session.fromPartition(partition);
+ ses.webRequest.onBeforeRequest((details,callback)=>callback({cancel:!details.url.startsWith("kamenzagi-dev://local/")&&!details.url.startsWith("data:")&&!details.url.startsWith("blob:kamenzagi-dev://local/")&&!(origin&&new URL(details.url).origin===origin)}));
  ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
  ses.protocol.handle("kamenzagi-dev",request=>{
   const u=new URL(request.url);
   const name=u.pathname.slice(1);
   if((connected||preview||(cloud&&name==="vendor/supabase.js")) && u.hostname==="local" && request.method==="GET" && ["index.html","connected-test.html","iskanje.js","obvestila.js","kamen.webmanifest","logo kam.jpg","vendor/qrcode.js","vendor/supabase.js","vendor/html2canvas.js","vendor/jspdf.js"].includes(decodeURIComponent(name))) {
-   const base=app.isPackaged?path.join(process.resourcesPath,"business-preview"):path.join(__dirname,"generated-business-preview");
    return serve(path.join(base,decodeURIComponent(name)));
   }
   if(u.hostname!=="local"||request.method!=="GET"||!/^offline-[a-z-]+\.(mjs|html)$/.test(name)||name.endsWith(".test.mjs"))return new Response("Not found",{status:404});
@@ -43,13 +50,14 @@ app.whenReady().then(()=>{
  if(connected){
  const verify=e=>{if(e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame||e.senderFrame.url!==entry)throw Error('Invalid OAuth sender');};
  const {callGoogleService}=require('./google-service.cjs');
+ const requestGoogle=(service,body,token)=>callGoogleService(service,body,token,globalThis.fetch,origin);
  ipcMain.handle('zag-google-service',(event,service,body,token)=>{
   verify(event);
-  return callGoogleService(service,body,token);
+  return requestGoogle(service,body,token);
  });
  ipcMain.handle('zag-google-connect-gmail',async(event,token)=>{
   verify(event);
-  const result=await callGoogleService('gmail-api',{action:'connect'},token);
+  const result=await requestGoogle('gmail-api',{action:'connect'},token);
   const url=new URL(result.authorizationUrl);
   if(url.origin!=='https://accounts.google.com'||url.pathname!=='/o/oauth2/v2/auth'||url.username||url.password)throw Error('Neveljaven naslov Google.');
   await shell.openExternal(url.href);
@@ -73,7 +81,7 @@ app.whenReady().then(()=>{
   const flow=await opening;
   try{
    const target=new URL(url), params=target.searchParams;
-   if(target.origin!=='https://hxvwahlwcyztwzomfupy.supabase.co'||target.pathname!=='/auth/v1/authorize'||
+   if(target.origin!==origin||target.pathname!=='/auth/v1/authorize'||
       target.username||target.password||target.hash||params.get('provider')!=='google'||
       params.getAll('redirect_to').length!==1||params.get('redirect_to')!==flow.redirectTo||
       params.get('code_challenge_method')?.toLowerCase()!=='s256'||!/^[A-Za-z0-9_-]{43}$/.test(params.get('code_challenge')||''))throw Error('Neveljaven naslov prijave.');
@@ -90,5 +98,9 @@ app.whenReady().then(()=>{
  }
  win.loadURL(entry);
  }
+}).catch(error=>{
+ console.error('kamenZAGI startup:',error.message);
+ dialog.showErrorBox('kamenZAGI – zagon ni uspel', error.message);
+ app.quit();
 });
 app.on("window-all-closed",()=>app.quit());

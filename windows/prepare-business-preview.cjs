@@ -2,6 +2,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const out = path.join(__dirname, 'generated-business-preview');
+async function prepare() {
+fs.rmSync(path.join(out,'google-build.json'),{force:true});
+const {readGoogleBuildEnvironment} = await import('./offline-google-build-config.mjs');
+const {record, backend} = readGoogleBuildEnvironment(process.env);
 const assets = ['iskanje.js','obvestila.js','kamen.webmanifest','logo kam.jpg'];
 const dependencies = [
  ['https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js','qrcode-generator/qrcode.js','qrcode.js'],
@@ -47,6 +51,7 @@ import {openAuthenticatedAttachments} from "./offline-authenticated-attachments.
 import {openAttachmentCatalog} from "./offline-attachment-catalog.mjs";
 import {moveDraftAttachments} from "./offline-draft-attachments.mjs";
 const connected=false; // Enabled only in a separately generated test entry.
+const googleBuild=null;
 const gate=document.createElement('dialog');
 gate.innerHTML=connected?'<form><h2>TEST – povezava s Supabase</h2><input name="email" type="email" required placeholder="E-pošta"><input name="loginPassword" type="password" required placeholder="Geslo za prijavo"><input name="vault" type="password" minlength="12" required placeholder="Ločeno lokalno geslo"><label><input type="checkbox" name="remember"> Ohrani prijavo na tem računalniku</label><button>Prijava</button><button type="submit" value="resume" formnovalidate>Nadaljuj shranjeno prijavo</button><button type="submit" value="google" formnovalidate>Prijava z Google</button><button type="submit" value="offline" formnovalidate>Odpri brez interneta</button><p role="status"></p></form>':'<form><h2>Odkleni testno shrambo</h2><p>Uporabi izmišljeno geslo, ne poslovnega.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
 document.body.append(gate);
@@ -93,7 +98,7 @@ gate.querySelector('form').onsubmit=async e=>{
   document.querySelector('.sidefoot').replaceChildren(lock);
   gate.close();render();toast('Lokalno delo – za sinhronizacijo se ponovno prijavi prek spleta.');return;
  }
- auth=createDesktopAuth(window.supabase.createClient);
+ auth=createDesktopAuth(window.supabase.createClient,googleBuild?.config,googleBuild?.policy);
  let identity;
  const resume=e.submitter?.value==='resume';
  const remember=resume||gate.querySelector('[name=remember]').checked;
@@ -294,6 +299,12 @@ for(const name of assets) fs.copyFileSync(path.join(root,name),path.join(out,nam
 // The JS runtime still produces the original image tags when rendering actual photos.
 html=html.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,(_all,start,code,end)=>start+code.replace(/<img(?=\s)/gi,()=>String.fromCharCode(92)+'x3cimg')+end);
 fs.writeFileSync(path.join(out,'index.html'),html);
-const connectedHtml=html.replace('const connected=false;', 'const connected=true;').replace("connect-src 'self'", "connect-src 'self' https://hxvwahlwcyztwzomfupy.supabase.co").replace('TEST – samo izmišljeni podatki','TEST – windows-test');
+const connectedHtml=html.replace('const connected=false;', 'const connected=true;')
+ .replace('const googleBuild=null;', 'const googleBuild='+JSON.stringify(record)+';')
+ .replace("connect-src 'self'", "connect-src 'self' "+backend.origin)
+ .replace('TEST – samo izmišljeni podatki',record.kind==='isolated'?'TEST – ločeno okolje Supabase':'TEST – windows-test');
 fs.writeFileSync(path.join(out,'connected-test.html'),connectedHtml);
-console.log('Prepared isolated business previews; not enabled for production data.');
+fs.writeFileSync(path.join(out,'google-build.json'),JSON.stringify(record));
+console.log('Prepared business previews. No account or test data was accessed.');
+}
+prepare().catch(error=>{console.error(error.message);process.exitCode=1;});

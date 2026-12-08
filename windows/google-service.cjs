@@ -1,11 +1,11 @@
 // Fixed server functions only. The Edge Functions validate the user's bearer token and permissions.
-const origin = 'https://hxvwahlwcyztwzomfupy.supabase.co';
+const defaultOrigin = 'https://hxvwahlwcyztwzomfupy.supabase.co';
 const actions = {
   'gmail-api': new Set(['status','list','read','signature','unreadCount','attachment','send','modify','connect']),
   'drive-backup': new Set(['status'])
 };
 
-async function callGoogleService(service, body, accessToken, fetcher = fetch) {
+async function callGoogleService(service, body, accessToken, fetcher = fetch, origin = defaultOrigin) {
   if (!Object.hasOwn(actions, service) || !actions[service].has(body?.action)) {
     throw Error('Neznano Google dejanje.');
   }

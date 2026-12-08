@@ -59,7 +59,8 @@ async function installFixtures(app, page) {
       select(){return this;},eq(_key,id){if(id!==(table==='app_users'?user.id:'windows-test'))throw Error('Unexpected account');return this;},
       async maybeSingle(){return {data:{user_id:user.id}};},async single(){return {data:{data,revision:0}};}
     };}});
-    window.confirm = text => text === 'Pošljem sporočilo na test@example.invalid?';
+    window.fixtureConfirm = [];
+    window.confirm = text => { window.fixtureConfirm.push(text); return text === 'Pošljem sporočilo na test@example.invalid?'; };
   });
 }
 
@@ -97,7 +98,12 @@ async function run() {
     const undo = page.getByRole('button',{name:'Razveljavi',exact:true});
     // Isolate grace-period behavior from PDF rendering; both must still pass.
     await send.click();
-    await undo.click();
+    try { await undo.click(); }
+    catch(error) {
+      const details=await page.evaluate(()=>({recipient:mailState.recipient,
+        signature:zgSignatureReady,toast:document.getElementById('toast').textContent,confirm:window.fixtureConfirm}));
+      throw new Error('Cancel-send fixture did not reach countdown: '+JSON.stringify(details),{cause:error});
+    }
     assert.equal(await app.evaluate(()=>globalThis.fixtureSent.length),0);
     assert.equal(await compose.locator('textarea').inputValue(),'Preizkus s PDF prilogo');
     await compose.getByRole('button',{name:/Ponudbe/}).click();
