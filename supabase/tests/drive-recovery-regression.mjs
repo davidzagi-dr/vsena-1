@@ -38,6 +38,7 @@ export function recoveryFixture(){
    '20261204091534_drive_retain_after_removal.sql',
    '20261204104642_drive_recovery_metadata.sql',
    '20261204132854_drive_recovery_readable_checkpoints.sql',
+   '20261208104157_drive_readable_checkpoint_bootstrap.sql',
   ].map(read),readFileSync(new URL('./drive-recovery-regression.sql',import.meta.url),'utf8'),'rollback;'
  ].join('\n');
 }

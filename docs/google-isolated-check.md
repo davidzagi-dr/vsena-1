@@ -27,4 +27,4 @@ Uporabimo izključno ločene vrednosti za Google odjemalca in šifrirni ključ G
 3. Na testnem Drive računu z dobesedno izmišljenimi PDF-ji in slikami izvedemo ročno kopijo. Preverimo isto mapo pri ponovitvi, nespremenjene zgoščene vrednosti in prejšnjo pripeto različico po spremembi. Kopije odpremo v drugi prazni testni zbirki, ne v izvorni. Funkcija v tem okolju ne sprejme urnika.
 4. Izid zabeležimo posebej za pravega ponudnika in za simulirane teste. Ničesar ne objavimo v produkcijo.
 
-Pred prvo testno kopijo ima trenutni SQL checkpoint znano predpostavko, da vrstica trenutne kopije že obstaja. Pred pravim preizkusom pripravimo zagon na praznem projektu in ga preverimo lokalno. Ne kopiramo produkcijske vrstice ali njene zgodovine.
+Za prvo kopijo na praznem projektu je pripravljena in izolirano testirana migracija `20261208104157_drive_readable_checkpoint_bootstrap`. Ne prepisuje zgodovine in ne zahteva kopije produkcijske vrstice. Namestitev samo v ločeni testni zbirki; produkcijska namestitev potrebuje izrecno odobritev. Lokalni označevalnik trenutne kopije ni Drive ID in nikoli ne vstopi v čiščenje oddaljenih datotek.

@@ -25,7 +25,7 @@ function harness(){
   const capture=path=>Array.from(storage.values()).filter(v=>v.path.startsWith(path)).map(({bytes,...manifest})=>manifest);
   return structuredClone({revision,data,attachments:capture('p/'),printPdfs:capture('backup-prints/')});
  }
- let current={fingerprint:'initial',object_keys:[],drive_id:'fixture-checkpoint'};
+ let current=null;
  function from(table){
   let action='select',arg,filters={};
   const query={
@@ -74,7 +74,7 @@ function harness(){
    }
    if(method==='zagorc_drive_checkpoint'){
     assert.equal(args.p_run,runId);assert.equal(args.p_revision,revision);
-    checkpoints.push(structuredClone(args));current={...current,fingerprint:args.p_fingerprint,object_keys:args.p_keys};return ok(null);
+    checkpoints.push(structuredClone(args));current={drive_id:'@readable-checkpoint',...current,fingerprint:args.p_fingerprint,object_keys:args.p_keys};return ok(null);
    }
    if(method==='zagorc_drive_expired_objects'){assert.ok(Date.parse(args.p_cutoff));return ok([]);}
    throw Error('Unexpected RPC: '+method);

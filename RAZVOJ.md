@@ -189,3 +189,10 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - [Drive CI 2](https://github.com/davidzagi-dr/vsena-1/actions/runs/48033770587) je uspešno ponovil sintetični prenos datotek in obnovitvene SQL teste.
 - Funkciji Gmail in Drive lahko v ločenem projektu uporabita izrecno določen testni Supabase, HTTPS povratek in testne račune. Napačna, manjkajoča ali poslovna testna nastavitev ne preklopi na produkcijo. Gmail test uporablja bralno dovoljenje in izrecno zavrne pošiljanje ali spreminjanje pošte. Drive ponovno preveri identiteto testnega računa ob obnovi žetona in v izoliranem okolju zavrne urnik.
 - Uspešnih je 6 lokalnih testov konfiguracije in dejanskih Edge obdelovalnikov s prestreženimi zahtevami, vključno z napačnim Gmail/Drive računom in odobreno testno identiteto. Navodila: `docs/google-isolated-check.md`. Gostovani ločeni projekt in prava testna računa še niso uporabljeni. Nobena funkcija ni nameščena v produkcijo.
+
+## 8. 12. 2026 – prva kopija na praznem testnem projektu
+
+- [Drive CI 3](https://github.com/davidzagi-dr/vsena-1/actions/runs/48034153691) za ločene Google nastavitve je uspešen. Med povezanimi Supabase projekti je samo poslovni kamenZAGI, zato dejanske Google prijave in testnega Drive prenosa na gostovanem projektu nisem izvedel.
+- Migracija `20261208104157_drive_readable_checkpoint_bootstrap` omogoči prvi uspešni zapis brez prejšnje kopije. Označevalnik je interni zapis v bazi, ne Drive datoteka. Preizkus potrdi, da ne pride v čiščenje oddaljenih različic. Obstoječi pravi Drive ID ostane nespremenjen.
+- V izoliranem PostgreSQL (PGlite) so uspešni zavrnitev napačne revizije ali manjkajočega dovoljenja za zagon, prvi uspešen zapis, nespremenjena ponovitev, prehod na stari format in prejšnji testi obnove. Simulirani preizkus datotek zdaj začne brez prejšnje kopije. Migracija ni nameščena v produkcijo; CI jo preveri v prazni bazi PostgreSQL 17.
+- Naslednje: ponoviti SQL CI in nadaljevati s preverjanjem finančnih obrazcev, dokler ni na voljo ločen Google projekt z namenskimi testnimi računi.
