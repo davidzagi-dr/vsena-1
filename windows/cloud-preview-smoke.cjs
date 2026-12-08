@@ -60,7 +60,7 @@ async function isolateNetwork(page){
   console.log('Connected business entry loaded with locked login gate');
   // Replace the client only in this isolated test renderer; never send credentials or writes to the real API.
   await business.evaluate(()=>{
-   let remote={data:{projects:[],clients:[],offers:[],invoices:[],calendarTasks:[],shoppingList:[],expenses:[]},revision:0};
+   let remote={data:{projects:[],clients:[],offers:[],invoices:[],calendarTasks:[],shoppingList:[],expenses:[],company:{name:'Synthetic company',defaultVat:22}},revision:0};
    window.testRemote=()=>structuredClone(remote);
    window.supabase.createClient=()=>({auth:{async signInWithPassword(){return {data:{user:{id:'mock-user'}}};},async getUser(){return {data:{user:{id:'mock-user'}}};},async signOut(){}},from(table){return {select(){return this;},eq(key,id){if(id!==(table==='app_users'?'mock-user':'windows-test'))throw Error('Unexpected workspace');return this;},async maybeSingle(){return {data:{user_id:'mock-user'}};},async single(){return {data:structuredClone(remote)};}};},async rpc(name,args){if(name!=='save_business_data'||args.p_id!=='windows-test'||args.p_revision!==remote.revision)throw Error('Unexpected write');remote={data:structuredClone(args.p_data),revision:remote.revision+1};return {data:remote.revision};}});
   });
@@ -70,11 +70,59 @@ async function isolateNetwork(page){
   await business.getByRole('button',{name:'Prijava',exact:true}).click();
   await business.waitForFunction(()=>typeof window.zagPreviewSave==='function');
   assert.equal(await business.locator('dialog').evaluate(el=>el.open),false);
-  await business.evaluate(async()=>{const data=window.testRemote().data;data.projects.push({id:'mock-project',name:'TEST'});await window.zagPreviewSave(data);});
-  await business.waitForFunction(()=>window.testRemote().data.projects.some(p=>p.id==='mock-project'));
-  await business.evaluate(async()=>{const data=window.testRemote().data;data.invoices.push({id:'mock-invoice',number:'',status:'Osnutek',items:[],amount:0});await window.zagPreviewSave(data);await window.zagIssueInvoice('mock-invoice');});
-  await business.waitForFunction(()=>/^001-[0-9]{2}$/.test(window.testRemote().data.invoices.find(x=>x.id==='mock-invoice')?.number||''));
-  console.log('Connected invoice issue hook assigned number in mocked isolated cloud');
+  await business.getByRole('button',{name:'Nov projekt',exact:false}).first().click();
+  await business.locator('#editor [name=name]').fill('Synthetic preserved project');
+  await business.locator('#editor [name=clientName]').fill('Synthetic project client');
+  await business.getByRole('button',{name:'Shrani projekt',exact:true}).click();
+  await business.waitForFunction(()=>window.testRemote().data.projects.some(p=>p.name==='Synthetic preserved project'));
+  const projectId=await business.evaluate(()=>window.testRemote().data.projects.find(p=>p.name==='Synthetic preserved project').id);
+  // Real controls backed by the local mock transport. Nothing reaches the production project.
+  await business.locator('#nav button[onclick="go(\'home\')"]').click();
+  await business.getByRole('button',{name:'Nova ponudba',exact:false}).first().click();
+  const doc=business.locator('#docForm');
+  await doc.locator('[name=offerClientName]').fill('Synthetic payment client');
+  await doc.getByRole('textbox',{name:'Opis',exact:true}).fill('Synthetic paid work');
+  await doc.getByRole('textbox',{name:'Cena',exact:true}).fill('100');
+  await doc.locator('[name=discount]').fill('10');
+  await doc.locator('[name=vat]').selectOption('22');
+  await doc.locator('[name=status]').selectOption('Plačano');
+  await doc.getByRole('button',{name:'Shrani ponudbo',exact:true}).click();
+  const offerRow=business.locator('tr.project-row').filter({hasText:'Synthetic payment client'});
+  await offerRow.getByRole('button',{name:'Naredi račun',exact:true}).click();
+  assert.equal(await doc.locator('[name=number]').inputValue(),'');
+  assert.match(await doc.getByRole('textbox',{name:'Opis',exact:true}).first().inputValue(),/Narejeno po ponudbi št/);
+  assert.equal(Number((await doc.getByRole('textbox',{name:'Cena',exact:true}).first().inputValue()).replace(',','.')),90);
+  await business.evaluate(()=>{window.confirm=message=>{
+   if(message!=='Potrdi izdajo računa. Številka bo trajna.')throw Error('Unexpected confirmation: '+message);
+   return true;
+  };});
+  await doc.getByRole('button',{name:'Izdaj račun',exact:true}).click();
+  await business.waitForFunction(()=>window.testRemote().data.invoices.some(x=>/^001-[0-9]{2}$/.test(x.number)));
+  const invoice=(await business.evaluate(()=>window.testRemote().data.invoices))[0];
+  const year=new Intl.DateTimeFormat('sl-SI',{year:'2-digit',timeZone:'Europe/Ljubljana'}).format(new Date());
+  assert.equal(invoice.number,'001-'+year);
+  assert.equal(invoice.status,'Poslano');assert.ok(invoice.issuedAt);
+  const invoiceRow=business.locator('tr.project-row').filter({hasText:invoice.number});
+  await invoiceRow.getByLabel('Spremeni status',{exact:true}).selectOption('Plačano');
+  await business.waitForFunction(id=>window.testRemote().data.invoices.some(x=>x.id===id&&x.status==='Plačano'&&x.paidAt),invoice.id);
+  assert.equal(await business.evaluate(()=>window.testRemote().data.offers[0].status),'Potrjeno');
+  // Simulate a user later marking the same linked offer as paid again.
+  await business.locator('#nav button[onclick="go(\'offers\')"]').click();
+  await offerRow.getByLabel('Spremeni status',{exact:true}).selectOption('Plačano');
+  await business.waitForFunction(()=>window.testRemote().data.offers[0].status==='Plačano');
+  await business.locator('#nav button[onclick="go(\'home\')"]').click();
+  const paid=business.locator('.stat').filter({hasText:'Plačani računi + ponudbe'});
+  const amount=await paid.locator('strong').textContent();
+  assert.equal(Number(amount.replace(/[^0-9,.-]/g,'').replace(',','.')),109.8);
+  await paid.click();
+  const paidRows=business.locator('tr.project-row');
+  assert.equal(await paidRows.count(),1,'the linked offer must not be counted twice');
+  assert.match(await paidRows.first().textContent(),new RegExp(invoice.number));
+  await business.locator('#nav button[onclick="go(\'reports\')"]').click();
+  const estimated=await business.locator('.stat').filter({hasText:'Ocenjeni rezultat poslovanja'}).locator('strong').textContent();
+  assert.equal(Number(estimated.replace(/[^0-9,.-]/g,'').replace(',','.')),90);
+  const lastRevision=await business.evaluate(()=>window.testRemote().revision);
+  console.log('PASS: user controls issue and pay an invoice from an offer; home and reports do not count the offer twice');
   console.log('Connected business login and save hook reached mocked isolated cloud');
   await app.close();app=null;
   app=await launchElectron({args:['.','--business-cloud-test','--user-data-dir='+profile],cwd:__dirname});
@@ -85,7 +133,7 @@ async function isolateNetwork(page){
   await offline.locator('dialog input[name=vault]').fill('mock-vault-password-123');
   await offline.getByRole('button',{name:'Odpri brez interneta'}).click();
   await offline.waitForFunction(()=>typeof window.zagPreviewPhotoList==='function'&&!document.querySelector('dialog').open);
-  assert.equal(await offline.evaluate(()=>db.projects.some(p=>p.id==='mock-project')),true);
+  assert.equal(await offline.evaluate(id=>db.projects.some(p=>p.id===id),projectId),true);
   await offline.evaluate(async()=>{const next=structuredClone(db);next.projects.push({id:'offline-project',name:'Offline'});await window.zagPreviewSave(next);await window.zagPreviewFlush();});
   console.log('Cold offline unlock restored encrypted project data and saved local edits');
   const remoteBefore=await offline.evaluate(()=>structuredClone(db));
@@ -95,11 +143,11 @@ async function isolateNetwork(page){
   app=await launchElectron({args:['.','--business-cloud-test','--user-data-dir='+profile],cwd:__dirname});
   const resumed=await app.firstWindow();await isolateNetwork(resumed);
   await resumed.getByRole('button',{name:'Prijava',exact:true}).waitFor();
-  await resumed.evaluate(data=>{
-   let remote={data,revision:3};
+  await resumed.evaluate(({data,revision})=>{
+   let remote={data,revision};
    window.testRemote=()=>structuredClone(remote);
    window.supabase.createClient=()=>({auth:{async signInWithPassword(){return {data:{user:{id:'mock-user'}}};},async getUser(){return {data:{user:{id:'mock-user'}}};},async signOut(){}},from(table){return {select(){return this;},eq(key,id){if(id!==(table==='app_users'?'mock-user':'windows-test'))throw Error('Unexpected workspace');return this;},async maybeSingle(){return {data:{user_id:'mock-user'}};},async single(){return {data:structuredClone(remote)};}};},async rpc(name,args){if(name!=='save_business_data'||args.p_id!=='windows-test'||args.p_revision!==remote.revision)throw Error('Unexpected write');remote={data:structuredClone(args.p_data),revision:remote.revision+1};return {data:remote.revision};}});
-  },remoteBefore);
+  },{data:remoteBefore,revision:lastRevision});
   await resumed.locator('dialog input[name=email]').fill('mock@example.invalid');
   await resumed.locator('dialog input[name=loginPassword]').fill('mock-only-password');
   await resumed.locator('dialog input[name=vault]').fill('mock-vault-password-123');

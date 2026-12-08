@@ -202,3 +202,9 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - [Drive CI 4](https://github.com/davidzagi-dr/vsena-1/actions/runs/48042465761) je potrdil prvo kopijo brez prejšnjega zapisa, idempotentno ponovitev in obstoječe obnovitvene teste v praznem PostgreSQL 17. Migracija ni nameščena v produkcijo.
 - Preizkus dejanskega obrazca je pokazal, da »Prekliči« na računu odpre ponudbe. Po popravku se vrne na seznam računov, pri ponudbi pa ostane seznam ponudb.
 - Linux Electron je skozi dejanski obrazec preveril vnos stranke, postavko iz cenika in ročno postavko, 10-odstotni popust, stopnji 22 % in 9,5 %, znesek pri obrnjeni obveznosti, zahtevo po ID za DDV ter tisk in obstoj osnutka po ponovnem zagonu. Osnutek ni dobil številke. Uspešnih je tudi 144 razvojnih testov. Poznejše izdaje, plačila in primerjavo pregledov ponoviti v nadaljnjih uporabniških preizkusih.
+
+## 8. 12. 2026 – od ponudbe do plačanega računa
+
+- Razširjeni namizni preizkus izpolni dejanski obrazec ponudbe, prenese znesek s popustom v račun in ga izda prek gumba. Številko dodeli izolirani testni strežnik; plačilo zabeleži datum in potrdi povezano ponudbo.
+- Ko je ista povezana ponudba tudi označena kot plačana, jo Domov in podrobni pregled ne prištejeta k že plačanemu računu. Poročila ločeno pokažejo pričakovani znesek brez DDV. Lokalni Linux Electron je preizkus uspešno ponovil, vključno s ponovnim zagonom in sinhronizacijo brez povezave. Ni šlo za izdajo poslovnega računa ali za dejansko plačilo.
+- Naslednje: preveriti Windows CI, nato zaključene projekte, brisanje in obnovitev številčenih računov skozi prikaz; nadaljevati s preostalimi obrazci in uporabniškimi preizkusi.
