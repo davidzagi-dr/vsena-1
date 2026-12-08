@@ -292,3 +292,8 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - [Mobilni CI 3](https://github.com/davidzagi-dr/vsena-1/actions/runs/48120410435) je izdelal razvojni APK in uspešno opravil Chromium. WebKit je pri osvežitvi v vsiljenem načinu brez povezave vrnil notranjo napako. Novi preizkus za oba pogona dejansko ugasne testni spletni strežnik, zapre zavihek in znova zažene predogled iz predpomnilnika; HTTP predpomnilnik je izključen. iOS prevajanje še čaka na macOS izvajalnik.
 - Predogled poleg fotografij zdaj v šifrirani shrambi ohrani PDF in običajne dokumentne priponke. Datoteke brez podprte vrste, prazne datoteke in priponke nad 20 MB se zavrnejo. Test preveri imena in vse bajte fotografije in PDF-ja tudi po ponovnem odprtju brez strežnika. To še ne preverja izvornega PDF pregledovalnika ali kamere fizičnega iPhona.
 - Naslednje: preveriti nov WebKit CI in iOS prevajanje, nato namestiti sintetični paket v emulator za dejanski zagon WebViewa. Spletna in podatkovna produkcija ostajata nespremenjeni.
+
+## 8. 12. 2026 – izvorni preizkus Android brez interneta
+
+- Dodan je ločen CI preizkus za že zgrajeni sintetični APK. Na Android emulatorju namesti paket, izključi povezavo in zažene dejanski WebView, odklene lokalno shrambo ter vpiše projekt in stranko prek skupnega obrazca. Po prisilnem zaprtju preveri isti zapis brez omrežja in brez nešifriranega localStorage.
+- Ta preizkus je v teku in ni fizični telefon. Razhroščevanje WebView je dovoljeno samo posebej označenemu testnemu paketu; končna različica ga ne sme podedovati. Noben poslovni račun, podatek ali produkcijska objava ni vključen.
