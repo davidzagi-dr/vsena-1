@@ -15,6 +15,8 @@ CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE
 AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 CREATE TABLE public.app_users (user_id uuid PRIMARY KEY);
 CREATE TABLE public.business_data (id text PRIMARY KEY, data jsonb NOT NULL, revision bigint NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+INSERT INTO public.business_data (id, data, revision)
+VALUES ('windows-test', '{"invoices":[{"id":"legacy-a","number":"001-24"},{"id":"legacy-b","number":"1-24"}],"trash":[]}',0);
 \ir ../migrations/20261208051816_preserve_issued_invoice_numbers.sql
 
 INSERT INTO public.app_users VALUES ('10000000-0000-4000-8000-000000000001'), ('10000000-0000-4000-8000-000000000002');
@@ -71,6 +73,18 @@ BEGIN
     data->'invoices'||jsonb_build_array(trash_item->'data')) WHERE id='zagorc';
   PERFORM public.test_assert((SELECT data->'invoices'->4->>'number' FROM public.business_data WHERE id='zagorc')='1001-'||suffix,
     'restoring an archived invoice preserves its original number');
+
+  PERFORM public.test_assert((SELECT count(*) FROM public.zagorc_invoice_number_reservations
+    WHERE workspace_id='windows-test' AND number='1-24')=2,'backfill preserves both legacy owners');
+  UPDATE public.business_data SET data=data||'{"projects":[]}'::jsonb WHERE id='windows-test';
+  UPDATE public.business_data SET data=jsonb_set(data,'{invoices,1,number}','"002-24"') WHERE id='windows-test';
+  BEGIN
+    UPDATE public.business_data SET data=jsonb_set(data,'{invoices}',data->'invoices'||
+      '[{"id":"legacy-c","number":"0001-24"}]'::jsonb) WHERE id='windows-test';
+    RAISE EXCEPTION 'legacy historical claim was recycled';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'INVOICE_NUMBER_IN_USE' THEN RAISE; END IF;
+  END;
 
   -- Retain the successful baseline for the independent, parallel two-session test.
   UPDATE public.business_data SET data=jsonb_set(data,'{invoices}',data->'invoices'||
