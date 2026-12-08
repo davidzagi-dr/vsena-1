@@ -72,7 +72,8 @@ end;
 $$;
 revoke execute on function public.zagorc_check_invoice_numbers() from public;
 
-create trigger zagorc_check_invoice_numbers before insert or update of data, id on public.business_data
+-- AFTER avoids creating claims for an INSERT skipped by ON CONFLICT DO NOTHING.
+create trigger zagorc_check_invoice_numbers after insert or update of data, id on public.business_data
 for each row execute function public.zagorc_check_invoice_numbers();
 
 insert into public.zagorc_invoice_number_reservations(workspace_id,number,document_id)
