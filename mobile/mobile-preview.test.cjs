@@ -77,6 +77,11 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    await page.getByRole('button',{name:'Nov projekt',exact:false}).first().click();
    await page.locator('#editor [name=name]').fill(title);
    await page.locator('#editor [name=clientName]').fill('Testna mobilna stranka');
+   await page.getByRole('button',{name:'PRAZEN LIST',exact:true}).click();
+   await page.getByLabel('Opis storitve').fill('Podest 120 x 80 cm');
+   await page.getByLabel('Cena brez DDV').fill('125');
+   await page.getByRole('button',{name:'＋ Dodaj predlogo',exact:true}).click();
+   await page.getByRole('button',{name:'IMPALA',exact:true}).click();
    await page.getByRole('button',{name:'Shrani projekt',exact:true}).click();
    await page.getByRole('heading',{name:title,level:2,exact:true}).waitFor();
    await page.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
@@ -101,6 +106,16 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    assert.deepEqual(actual,{'mobilni-test.png':[...img],'mobilni-nacrt.pdf':[...pdf]});
    assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),[]);
    assert.equal(await page.evaluate(()=>typeof window.zagPreviewCloudRead),'undefined');
+   await page.getByRole('button',{name:'Mere',exact:true}).click();
+   await page.getByRole('button',{name:/Natisni izmere/}).click();
+   const measures=page.getByRole('dialog').filter({hasText:'PDF pripravljen'});
+   const downloadedMeasures=page.waitForEvent('download');
+   await measures.getByRole('link',{name:'Prenesi PDF'}).click();
+   const result=await downloadedMeasures;
+   assert.equal(result.suggestedFilename(),'Izmere - '+title+'.pdf');
+   const measureBytes=await fs.readFile(await result.path());
+   assert.equal((measureBytes.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,2,'Each template starts on its own PDF page');
+   await measures.getByRole('button',{name:'Zapri'}).click();
    await page.locator('#nav button[onclick="go(\'home\')"]').click();
    await page.getByRole('button',{name:'Nova ponudba',exact:false}).first().click();
    const offer=page.locator('#docForm');

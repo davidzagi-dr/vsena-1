@@ -1,5 +1,5 @@
 (() => {
- let render;
+ let render,renderHtml;
  const native=window.Capacitor?.isNativePlatform?.()===true;
  const plugins=window.Capacitor?.Plugins;
  const directory='CACHE',folder='kz-preview-pdf';
@@ -68,13 +68,29 @@
   if(current)current.close();
   current=dialog;document.body.append(dialog);dialog.showModal();
  }
+ function checkAndShow(file){
+  if(file.size<500||file.size>20*1024*1024||file.type!=='application/pdf')throw Error('Neveljaven PDF ali več kot 20 MB.');
+  show(file);
+ }
  window.kamenMobilePdf=Object.freeze({
-  setRenderer(callback){render=callback;},
+  setRenderer(callback,htmlCallback){render=callback;renderHtml=htmlCallback;},
+  async measurements(html,projectName){
+   if(!renderHtml)throw Error('Priprava PDF še ni na voljo.');
+   const doc=new DOMParser().parseFromString(html,'text/html');
+   if(!doc.querySelector('.print-page'))throw Error('Najprej izberi predlogo in vnesi mere.');
+   // The raster renderer uses screen media. Apply the print template's A4
+   // margins explicitly and keep each template on a separate page.
+   const style=doc.createElement('style');
+   style.textContent='body{margin:0}.print-page{min-height:1122px;padding:13mm}';
+   doc.head.append(style);
+   const name=safeName('Izmere - '+projectName+'.pdf');
+   const file=await renderHtml('<!doctype html>'+doc.documentElement.outerHTML,name);
+   checkAndShow(file);
+  },
   async document(type,id,draft){
    if(!render)throw Error('Priprava PDF še ni na voljo.');
    const file=await render(type+':'+id,{allowDraft:true,draft});
-   if(file.size<500||file.size>20*1024*1024||file.type!=='application/pdf')throw Error('Neveljaven PDF ali več kot 20 MB.');
-   show(file);
+   checkAndShow(file);
   }
  });
  void cleanup();

@@ -317,3 +317,9 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - Napako PDF smo ponovili v WebKitu 26.0. Predloga se je naložila, knjižnica html2canvas pa je čakala na dogodek v okvirju, v katerem je izvajanje skript prepovedano. Mobilni paket sedaj iz nadrejenega okna preverja pripravljenost kopije za izris in časovno omeji čakanje. Lokalni manifest je dovoljen v mobilnem predogledu.
 - Lokalno je uspelo vseh pet mobilnih testov. Tako Chromium kot WebKit sta po ustavitvi testnega strežnika prenesla PDF ponudbe, pred tem pa sta po ponovnem odprtju potrdila bajte projektne fotografije in PDF priloge. Namizni nabor je imel 169 uspešnih testov in enega, ki potrebuje Windows.
 - Android CI ustvarjalniku naprave in emulatorju nastavi isti imenik ter preveri registracijo naprave še pred zagonom. Preveriti rezultat novega Android WebView opravila in prevajanje iOS. Fizična naprava in pravi Google račun nista bila uporabljena.
+
+## 8. 12. 2026 – izvoz več projektnih predlog na telefonu
+
+- Mobilni gumb »Natisni izmere« v pregledu in urejevalniku uporabi skupno tiskovno predlogo izmer in isti lokalni izvoz PDF kot ponudbe. Pri prehodu med predlogami začne novo stran. V brskalniku je na voljo prenos, v mobilnem ovoju pa izrecna izbira deljenja pripravljene datoteke.
+- Lokalna Chromium in WebKit sta po zaustavitvi testnega strežnika iz šifriranega projekta prenesla dve strani PDF za predlogi IMPALA in PRAZEN LIST. V izrisu obeh dokumentov so bili prebrani ime testne stranke, naslov predloge IMPALA, opis »Podest 120 x 80 cm« in znesek 125,00. To ne potrjuje deljenja na fizičnem telefonu.
+- GitHubov brskalniški preizkus prejšnjega popravka je uspel v mobilnem postopku 8. Nadaljevati s preverjanjem emulatorja, iOS prevajanja in ločene mobilne prijave.

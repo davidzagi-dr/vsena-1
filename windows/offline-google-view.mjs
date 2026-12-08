@@ -17,7 +17,7 @@ export function mountDesktopGoogle(identity, desktop) {
     body.action === 'connect' ? desktop.connectGmail(token) : desktop.request(service,body,token)
   }) : async () => { throw Error('Za Google storitve se prijavi prek spleta.'); };
   const mailbox=window.zagMountMailbox(body => request('gmail-api',body), loadPdfLibraries);
-  window.kamenMobilePdf?.setRenderer(mailbox.documentPdf);
+  window.kamenMobilePdf?.setRenderer(mailbox.documentPdf,mailbox.htmlPdf);
   window.zagGmailTest = () => window.zagSettingsMailStatus();
   window.zagGmailConnect = async button => {
     button.disabled = true;
