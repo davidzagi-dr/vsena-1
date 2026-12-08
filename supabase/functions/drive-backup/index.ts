@@ -1,13 +1,14 @@
+import { googleEnvironment } from "../_shared/google-environment.ts";
 import { backup, BackupError } from "./backup.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 const env = (k: string) => Deno.env.get(k) || "";
+const config = googleEnvironment(env);
 const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
   auth: { persistSession: false },
 });
-const redirect = env("SUPABASE_URL") + "/functions/v1/drive-backup";
-const origin = "https://davidzagi-dr.github.io";
+const redirect = (config?.supabaseOrigin || "") + "/functions/v1/drive-backup";
 const headers = {
-  "Access-Control-Allow-Origin": origin,
+  ...(config ? { "Access-Control-Allow-Origin": config.appOrigin } : {}),
   "Access-Control-Allow-Headers":
     "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -84,7 +85,20 @@ async function refreshAccess() {
         : "Google ni obnovil dostopa do varnostnih kopij.",
     );
   }
+  if (config?.isolated && !await verifiedDriveAccount(token.access_token)) {
+    throw new BackupError("Testni račun Google Drive se ne ujema z nastavitvijo.");
+  }
   return token.access_token as string;
+}
+
+async function verifiedDriveAccount(accessToken: string) {
+  if (!config?.driveEmail) return false;
+  const response = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+    headers: { Authorization: "Bearer " + accessToken },
+    signal: AbortSignal.timeout(10_000),
+  });
+  const user = await response.json();
+  return response.ok && user.email === config.driveEmail && user.email_verified === true;
 }
 
 async function runBackup(runId: string) {
@@ -123,6 +137,9 @@ async function startBackup(secret: string | null) {
 
 Deno.serve(async (req) => {
   try {
+    if (!config?.driveAdmin || !config.driveEmail) {
+      return json({ error: "Ločeno okolje Google Drive ni pravilno nastavljeno." }, 503);
+    }
     if (req.method === "OPTIONS") return new Response(null, { headers });
     if (!env("DRIVE_CLIENT_ID") || !env("DRIVE_CLIENT_SECRET")) {
       return json({ error: "Manjkajo Google nastavitve." }, 503);
@@ -153,15 +170,9 @@ Deno.serve(async (req) => {
       if (!t.ok || !token.access_token) {
         return json({ error: "Google Drive dovoljenja ni bilo mogoče potrditi." }, 400);
       }
-      const u = await fetch(
-        "https://openidconnect.googleapis.com/v1/userinfo",
-        { headers: { Authorization: "Bearer " + token.access_token } },
-      );
-      const user = await u.json();
-      if (
-        !u.ok || user.email !== "kamnosestvo.zagorc1@gmail.com" ||
-        user.email_verified !== true
-      ) return json({ error: "Izberi poslovni Google račun." }, 403);
+      if (!await verifiedDriveAccount(token.access_token)) {
+        return json({ error: config.isolated ? "Izberi dovoljen testni Google račun." : "Izberi poslovni Google račun." }, 403);
+      }
       let encryptedRefreshToken: string;
       if (typeof token.refresh_token === "string" && token.refresh_token) {
         encryptedRefreshToken = await encrypt(token.refresh_token);
@@ -195,6 +206,7 @@ Deno.serve(async (req) => {
     if (req.method !== "POST") return json({ error: "Method" }, 405);
     const { action } = await req.json();
     if (action === "scheduled") {
+      if (config.isolated) return json({ error: "Urnik v ločenem okolju ni omogočen." }, 403);
       const secret = req.headers.get("X-Zagorc-Scheduler");
       if (!secret || !/^[a-f0-9]{64}$/.test(secret)) {
         return json({ error: "Dostop zavrnjen." }, 403);
@@ -204,7 +216,7 @@ Deno.serve(async (req) => {
     const jwt = req.headers.get("Authorization")?.replace(/^Bearer /i, "") ||
       "";
     const { data: { user }, error } = await db.auth.getUser(jwt);
-    if (error || user?.id !== "b1b7d463-f619-4358-8a31-9c87d1ad38cd") {
+    if (error || user?.id !== config.driveAdmin) {
       return json({ error: "Dostop zavrnjen." }, 403);
     }
     const membership = await db.from("app_users").select("user_id").eq(

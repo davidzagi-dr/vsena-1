@@ -1,7 +1,9 @@
+import { canMutateGmail, canOpenGmail, gmailFinishUrl, gmailScope, googleEnvironment } from "../_shared/google-environment.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+const config = googleEnvironment(name => Deno.env.get(name));
 const headers = {
-  "Access-Control-Allow-Origin": "https://davidzagi-dr.github.io",
+  ...(config ? { "Access-Control-Allow-Origin": config.appOrigin } : {}),
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
@@ -33,19 +35,13 @@ async function hash(value: string) {
 }
 
 Deno.serve(async (req) => {
+  if (!config) return reply({ error: "Ločeno okolje Google ni pravilno nastavljeno." }, 503);
   if (req.method === "OPTIONS") {
     return new Response(null, { headers });
   }
 
   if (req.method === "GET") {
-    const appUrl =
-      "https://davidzagi-dr.github.io/vsena-1/";
-
-    const finish = (status: string) =>
-      Response.redirect(
-        appUrl + "?gmail=" + status,
-        303
-      );
+    const finish = (status: string) => Response.redirect(gmailFinishUrl(config, status), 303);
 
     try {
       const params = new URL(req.url).searchParams;
@@ -56,7 +52,7 @@ Deno.serve(async (req) => {
         return finish("cancelled");
       }
 
-      const url = Deno.env.get("SUPABASE_URL")!;
+      const url = config.supabaseOrigin;
       const admin = createClient(
         url,
         Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
@@ -117,7 +113,7 @@ Deno.serve(async (req) => {
 
       const profile = await profileResponse.json();
 
-      if (!profileResponse.ok || !profile.emailAddress) {
+      if (!profileResponse.ok || !canOpenGmail(config, profile.emailAddress)) {
         return finish("profile_error");
       }
 
@@ -186,7 +182,7 @@ Deno.serve(async (req) => {
       return reply({ error: "Prijava je obvezna" }, 401);
     }
 
-    const url = Deno.env.get("SUPABASE_URL")!;
+    const url = config.supabaseOrigin;
 
     const supabase = createClient(
       url,
@@ -224,6 +220,9 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json().catch(() => ({}));
+    if (!canMutateGmail(config, body.action)) {
+      return reply({ error: "Preizkus Gmaila je samo za branje. Pošiljanje in spremembe niso dovoljeni." }, 403);
+    }
 
     if (body.action === "connect") {
       if (!clientId || !clientSecret || !encryptionReady) {
@@ -259,7 +258,7 @@ Deno.serve(async (req) => {
         client_id: clientId,
         redirect_uri: url + "/functions/v1/gmail-api",
         response_type: "code",
-        scope: "https://www.googleapis.com/auth/gmail.modify",
+        scope: gmailScope(config),
         access_type: "offline",
         prompt: "consent select_account",
         state,
@@ -299,6 +298,9 @@ Deno.serve(async (req) => {
         return reply({ error: "Gmail ni povezan" }, 409);
       }
 
+      if (!canOpenGmail(config, connection.gmail_email)) {
+        return reply({ error: "Ta Gmail račun ni dovoljen v testnem okolju." }, 403);
+      }
       const decode = (value: string) =>
         Uint8Array.from(
           atob(value.replace(/-/g, "+")
@@ -347,6 +349,17 @@ Deno.serve(async (req) => {
             throw new GmailReauthorizationRequired();
           }
           throw new Error("Google access token refresh failed");
+        }
+        if (config.isolated) {
+          const profileResponse = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", {
+            headers: { Authorization: "Bearer " + tokens.access_token },
+            signal: AbortSignal.timeout(10_000),
+          });
+          const profile = await profileResponse.json();
+          if (!profileResponse.ok || !canOpenGmail(config, profile.emailAddress) ||
+            String(profile.emailAddress).toLowerCase() !== connection.gmail_email.toLowerCase()) {
+            throw new GmailReauthorizationRequired();
+          }
         }
         const expiresIn = Number(tokens.expires_in) || 3600;
         accessTokenCache.set(user.id, {
