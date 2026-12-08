@@ -298,3 +298,8 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - Dodan je ločen CI preizkus za že zgrajeni sintetični APK. Na Android emulatorju namesti paket, izključi povezavo in zažene dejanski WebView, odklene lokalno shrambo ter vpiše projekt in stranko prek skupnega obrazca. Po prisilnem zaprtju preveri isti zapis brez omrežja in brez nešifriranega localStorage.
 - Ta preizkus je v teku in ni fizični telefon. Razhroščevanje WebView je dovoljeno samo posebej označenemu testnemu paketu; končna različica ga ne sme podedovati. Noben poslovni račun, podatek ali produkcijska objava ni vključen.
 - [Brskalniški preizkus 4](https://github.com/davidzagi-dr/vsena-1/actions/runs/48122628936/job/147677053809) je uspešen v obeh pogonih: Androidov Chromium in iPhone WebKit po ugasnjenem strežniku ohranita projekt ter točne bajte fotografije in PDF-ja. [Izvorni Android/WebView CI 5](https://github.com/davidzagi-dr/vsena-1/actions/runs/48122869214) še čaka na potrditev dejanskega zagona paketa.
+
+## 8. 12. 2026 – ponoven zagon Android emulatorja
+
+- [Android emulator CI 5](https://github.com/davidzagi-dr/vsena-1/actions/runs/48122869214/job/147679134804) je prekinil v preverjanju emulatorja/SDK, preden je zagnal APK. Gradnja APK, Chromium in WebKit so uspeli, iOS izvajalnik je bil znova preklican brez prevajanja.
+- Novo preverjanje izpiše manjkajoči SDK, poišče tudi povezane poti, po potrebi namesti emulator in brez KVM preizkusi programski zagon z daljšim časom za inicializacijo. Brez produkcijske objave ali pravega Google računa.

@@ -105,19 +105,29 @@ jobs:
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          tools="$(find "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' -print | sort -V | tail -n 1)"
-          [[ -x "$tools" && -x "$sdk/emulator/emulator" && -c /dev/kvm ]]
+          tools="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$tools" && -d "$sdk/cmdline-tools" ]]; then
+            tools="$(find -L "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' -print | sort -V | tail -n 1)"
+          fi
+          [[ -x "$tools" ]] || { echo "No executable SDK manager in $sdk"; ls -la "$sdk"; exit 1; }
           export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
           export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
-          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          [[ -x "$sdk/emulator/emulator" ]] || "$tools" --sdk_root="$sdk" emulator
+          accel=()
+          if [[ -c /dev/kvm ]]; then
+            sudo chown "$(id -u):$(id -g)" /dev/kvm
+          else
+            echo "KVM not exposed; using the software emulator."
+            accel=(-accel off)
+          fi
           image='system-images;android-36;google_apis;x86_64'
           "$tools" --sdk_root="$sdk" "$image"
           printf 'no\n' | "$(dirname "$tools")/avdmanager" create avd --force --name kamen-offline --package "$image"
-          emulator -avd kamen-offline -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > /tmp/kamen-emulator.log 2>&1 &
+          emulator "${accel[@]}" -avd kamen-offline -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > /tmp/kamen-emulator.log 2>&1 &
           engine=$!
           trap 'kill "$engine" 2>/dev/null || true' EXIT
-          timeout 160 adb wait-for-device
-          for i in {1..120}; do
+          timeout 360 adb wait-for-device || { cat /tmp/kamen-emulator.log; exit 1; }
+          for i in {1..240}; do
             if [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; then break; fi
             sleep 2
           done
