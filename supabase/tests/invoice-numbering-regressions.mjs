@@ -55,3 +55,11 @@ const regression = run([], "BEGIN; SET request.jwt.claim.sub='" + users[0] + "';
   "SELECT d->>'number' FROM jsonb_array_elements(public.zagorc_issue_invoice('after-purge',3)->'data'->'invoices') d WHERE d->>'id'='after-purge'; ROLLBACK;");
 assert.equal(regression, '1006-' + numbers[0].slice(-2), 'a permanently purged issued number was recycled');
 console.log('PASS: permanently purged issued numbers are not recycled.');
+
+run([], "BEGIN;" +
+  "UPDATE business_data SET data=jsonb_set(data,'{invoices}',(SELECT jsonb_agg(d) FROM jsonb_array_elements(data->'invoices') d WHERE d->>'number'<>'" + numbers[1] + "')) WHERE id='zagorc';" +
+  "DO $$ BEGIN UPDATE business_data SET data=jsonb_set(data,'{invoices}',data->'invoices'||jsonb_build_array(jsonb_build_object('id','manual-reuse','number','000" + numbers[1] + "'))) WHERE id='zagorc'; " +
+  "RAISE EXCEPTION 'a new document manually reused a reserved number'; EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'INVOICE_NUMBER_IN_USE' THEN RAISE; END IF; END $$;" +
+  "INSERT INTO business_data(id, data, revision) VALUES ('zagorc', '{\"invoices\":[{\"id\":\"not-inserted\",\"number\":\"99999-" + numbers[0].slice(-2) + "\"}],\"trash\":[]}',0) ON CONFLICT DO NOTHING;" +
+  "SELECT test_assert(NOT EXISTS(SELECT 1 FROM zagorc_invoice_number_reservations WHERE document_id='not-inserted'), 'skipped upsert must not reserve a number'); ROLLBACK;");
+console.log('PASS: manual assignments respect durable reservations, even with zero padding; skipped writes reserve nothing.');
