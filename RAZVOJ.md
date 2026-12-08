@@ -196,3 +196,9 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - Migracija `20261208104157_drive_readable_checkpoint_bootstrap` omogoči prvi uspešni zapis brez prejšnje kopije. Označevalnik je interni zapis v bazi, ne Drive datoteka. Preizkus potrdi, da ne pride v čiščenje oddaljenih različic. Obstoječi pravi Drive ID ostane nespremenjen.
 - V izoliranem PostgreSQL (PGlite) so uspešni zavrnitev napačne revizije ali manjkajočega dovoljenja za zagon, prvi uspešen zapis, nespremenjena ponovitev, prehod na stari format in prejšnji testi obnove. Simulirani preizkus datotek zdaj začne brez prejšnje kopije. Migracija ni nameščena v produkcijo; CI jo preveri v prazni bazi PostgreSQL 17.
 - Naslednje: ponoviti SQL CI in nadaljevati s preverjanjem finančnih obrazcev, dokler ni na voljo ločen Google projekt z namenskimi testnimi računi.
+
+## 8. 12. 2026 – finančni obrazec na namizju
+
+- [Drive CI 4](https://github.com/davidzagi-dr/vsena-1/actions/runs/48042465761) je potrdil prvo kopijo brez prejšnjega zapisa, idempotentno ponovitev in obstoječe obnovitvene teste v praznem PostgreSQL 17. Migracija ni nameščena v produkcijo.
+- Preizkus dejanskega obrazca je pokazal, da »Prekliči« na računu odpre ponudbe. Po popravku se vrne na seznam računov, pri ponudbi pa ostane seznam ponudb.
+- Linux Electron je skozi dejanski obrazec preveril vnos stranke, postavko iz cenika in ročno postavko, 10-odstotni popust, stopnji 22 % in 9,5 %, znesek pri obrnjeni obveznosti, zahtevo po ID za DDV ter tisk in obstoj osnutka po ponovnem zagonu. Osnutek ni dobil številke. Uspešnih je tudi 144 razvojnih testov. Poznejše izdaje, plačila in primerjavo pregledov ponoviti v nadaljnjih uporabniških preizkusih.

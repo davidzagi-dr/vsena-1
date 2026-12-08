@@ -140,6 +140,50 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  assert.equal(pdf.header,'%PDF-');assert.ok(pdf.size>1000);
  await printPage.close();
  console.log('PASS: shared document templates, offline QR generation and Electron PDF output');
+ // Fill and submit the real shared invoice form; do not inject draft values.
+ await page.locator('#nav button[onclick="go(\'home\')"]').click();
+ await page.getByRole('button',{name:'Nov račun',exact:false}).first().click();
+ const finance=page.locator('#docForm');
+ await finance.getByRole('button',{name:'Prekliči',exact:true}).click();
+ assert.equal(await page.evaluate(()=>page),'invoices','cancelling an invoice must return to the invoice list');
+ await page.locator('#nav button[onclick="go(\'home\')"]').click();
+ await page.getByRole('button',{name:'Nov račun',exact:false}).first().click();
+ await finance.locator('[name=offerClientName]').fill('Synthetic finance client');
+ await finance.locator('[name=offerClientAddress]').fill('Testna ulica 1');
+ await finance.locator('[name=offerClientEmail]').fill('fixture@example.invalid');
+ await finance.locator('#invoiceCatalogChoice').selectOption({label:await finance.locator('#invoiceCatalogChoice option').nth(1).textContent()});
+ const catalogLine=finance.locator('#itemrows .invoicerows').first();
+ await catalogLine.getByRole('textbox',{name:'Količina',exact:true}).fill('2');
+ await finance.getByRole('button',{name:'Dodaj poljubno postavko',exact:false}).click();
+ const manual=finance.locator('#itemrows .invoicerows').last();
+ await manual.getByRole('textbox',{name:'Opis',exact:true}).fill('Synthetic manual service');
+ await manual.getByRole('textbox',{name:'Cena',exact:true}).fill('250');
+ await finance.locator('[name=discount]').fill('10');
+ const gross=()=>finance.locator('#offerGross').evaluate(el=>el.textContent.replace(/[^0-9,.-]/g,'').replace(',','.'));
+ await finance.locator('[name=vat]').selectOption('22');
+ assert.equal(Number(await gross()),307.44);
+ await finance.locator('[name=vat]').selectOption('9.5');
+ assert.equal(Number(await gross()),275.94);
+ await finance.locator('[name=taxMode]').selectOption('reverse');
+ assert.equal(Number(await gross()),252);
+ await finance.getByRole('button',{name:'Shrani osnutek',exact:true}).click();
+ await page.getByText('Za 76.a člen vpiši ID za DDV naročnika',{exact:true}).waitFor();
+ await finance.locator('[name=offerClientTax]').fill('SI00000000');
+ await finance.getByRole('button',{name:'Shrani osnutek',exact:true}).click();
+ await page.evaluate(()=>window.zagPreviewFlush());
+ const financeData=await page.evaluate(()=>{
+  const client=db.clients.find(c=>c.name==='Synthetic finance client');
+  const draft=db.invoices.find(i=>i.client===client?.id);
+  const html=printDoc('invoices',draft.id,{...draft,number:'998-26'},true);
+  return {id:draft.id,client:client.email,discount:draft.discount,mode:draft.taxMode,vat:draft.vat,
+   rows:draft.items.map(item=>[item.qty,item.price]),net:draft.amount,gross:totalDoc(draft),
+   number:draft.number,status:draft.status,printedReverse:html.includes('76.a')};
+ });
+ assert.ok(financeData.id);
+ assert.deepEqual(financeData,{id:financeData.id,client:'fixture@example.invalid',discount:10,mode:'reverse',vat:9.5,
+  rows:[[2,15],[1,250]],net:252,gross:252,number:'',status:'Osnutek',printedReverse:true});
+ console.log('PASS: invoice form, catalog and manual lines, discount, both VAT rates, reverse charge and draft persistence');
+
  console.log('Saving snapshot and photo');await page.evaluate(async()=>{db.previewSmoke='synthetic';await window.zagPreviewSave(db);await window.zagPreviewPhotoSave('smoke-project',[new File(['test-photo'],'test.png',{type:'image/png'})]);await window.zagPreviewFlush();});
  assert.equal(await page.evaluate(async()=> (await window.zagPreviewPhotoList('smoke-project')).length),1);
 
@@ -174,6 +218,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  assert.equal(await page.evaluate(id=>db.calendarTasks.find(x=>x.id===id)?.title,taskId),'Testni ogled spremenjen');
  assert.equal(await page.evaluate(id=>db.shoppingList.find(x=>x.id===id)?.done,shoppingId),true);
  assert.equal(await page.evaluate(ids=>db.projects.some(x=>x.id===ids.p)&&db.clients.some(x=>x.id===ids.c)&&db.offers.some(x=>x.id===ids.o)&&db.invoices.some(x=>x.id===ids.i&&x.number===''),ids),true);
+ assert.equal(await page.evaluate(id=>{const d=db.invoices.find(x=>x.id===id);return d?.number===''&&d?.amount===252&&d?.taxMode==='reverse';},financeData.id),true);
  console.log('PASS: UI-created business records survive restart');
  assert.equal(await page.evaluate(async id=>{const f=(await window.zagPreviewPhotoList(id))[0];return f.name==='ui-photo.png'&&f.blob.size>0;},projectId),true);
  assert.equal(await page.evaluate(async id=>await window.zagPreviewPhotoLoad(id),deletedId),null);
