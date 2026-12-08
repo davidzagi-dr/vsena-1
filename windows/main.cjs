@@ -15,7 +15,8 @@ app.whenReady().then(async()=>{
  // Required in network modes: a missing manifest never falls back to another backend.
  const build=(cloud||connected)?resolveGoogleBuildRecord(JSON.parse(await fs.readFile(path.join(base,'google-build.json'),'utf8'))):null;
  if(cloud&&build.record.kind==='isolated') throw Error('V ločenem paketu uporabi običajni zagon.');
- const origin=build?.backend.origin;
+ // Development and legacy probe builds must never reach the production DB.
+ const origin=build?.record.kind==='isolated'?build.backend.origin:null;
  const partition=connected&&build.record.kind==='isolated'?'persist:business-'+build.backend.storageNamespace.replace(':','-'):
   connected?'persist:business-cloud-test-isolated':cloudWrite?'persist:cloud-write-isolated':cloud?'persist:cloud-read-isolated':preview?'persist:business-preview-isolated':'persist:offline-development';
  const ses=session.fromPartition(partition);
@@ -66,7 +67,10 @@ app.whenReady().then(async()=>{
  ipcMain.handle('zag-desktop-show',(event,scope,kind,id)=>{verify(event);return notices.show(scope,kind,id);});
  ipcMain.handle('zag-desktop-clear',(event,scope)=>{verify(event);if(typeof scope==='string')notices.clear(scope);});
  const {callGoogleService}=require('./google-service.cjs');
- const requestGoogle=(service,body,token)=>callGoogleService(service,body,token,globalThis.fetch,origin);
+ const requestGoogle=(service,body,token)=>{
+  if(!origin)throw Error('Google storitve zahtevajo ločen razvojni paket.');
+  return callGoogleService(service,body,token,globalThis.fetch,origin);
+ };
  ipcMain.handle('zag-google-service',(event,service,body,token)=>{
   verify(event);
   return requestGoogle(service,body,token);
@@ -97,7 +101,7 @@ app.whenReady().then(async()=>{
   const flow=await opening;
   try{
    const target=new URL(url), params=target.searchParams;
-   if(target.origin!==origin||target.pathname!=='/auth/v1/authorize'||
+   if(!origin||target.origin!==origin||target.pathname!=='/auth/v1/authorize'||
       target.username||target.password||target.hash||params.get('provider')!=='google'||
       params.getAll('redirect_to').length!==1||params.get('redirect_to')!==flow.redirectTo||
       params.get('code_challenge_method')?.toLowerCase()!=='s256'||!/^[A-Za-z0-9_-]{43}$/.test(params.get('code_challenge')||''))throw Error('Neveljaven naslov prijave.');

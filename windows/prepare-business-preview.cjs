@@ -60,6 +60,10 @@ const googleBuild=null;
 const gate=document.createElement('dialog');
 gate.innerHTML=connected?'<form><h2>TEST – povezava s Supabase</h2><input name="email" type="email" required placeholder="E-pošta"><input name="loginPassword" type="password" required placeholder="Geslo za prijavo"><input name="vault" type="password" minlength="12" required placeholder="Ločeno lokalno geslo"><label><input type="checkbox" name="remember"> Ohrani prijavo na tem računalniku</label><button>Prijava</button><button type="submit" value="resume" formnovalidate>Nadaljuj shranjeno prijavo</button><button type="submit" value="google" formnovalidate>Prijava z Google</button><button type="submit" value="offline" formnovalidate>Odpri brez interneta</button><p role="status"></p></form>':'<form><h2>Odkleni testno shrambo</h2><p>Uporabi izmišljeno geslo, ne poslovnega.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
 document.body.append(gate);
+if(connected&&googleBuild?.kind!=='isolated'){
+ const info=document.createElement('p');info.textContent='Ta razvojni paket ne dostopa do poslovne baze. Za spletno prijavo potrebuješ posebej pripravljen izolirani paket.';
+ gate.querySelector('h2').after(info);
+}
 async function connectDesktopNotifications(userId,password,identity=null){
  if(!window.zagDesktopNotifications)return null;
  let session;
@@ -352,8 +356,8 @@ html=html.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,(_all,start,code,e
 fs.writeFileSync(path.join(out,'index.html'),html);
 const connectedHtml=html.replace('const connected=false;', 'const connected=true;')
  .replace('const googleBuild=null;', 'const googleBuild='+JSON.stringify(record)+';')
- .replace("connect-src 'self'", "connect-src 'self' "+backend.origin)
- .replace('TEST – samo izmišljeni podatki',record.kind==='isolated'?'TEST – ločeno okolje Supabase':'TEST – windows-test');
+ .replace("connect-src 'self'", record.kind==='isolated'?"connect-src 'self' "+backend.origin:"connect-src 'self'")
+ .replace('TEST – samo izmišljeni podatki',record.kind==='isolated'?'TEST – ločeno okolje Supabase':'TEST – brez dostopa do poslovnega Supabase');
 fs.writeFileSync(path.join(out,'connected-test.html'),connectedHtml);
 fs.writeFileSync(path.join(out,'google-build.json'),JSON.stringify(record));
 console.log('Prepared business previews. No account or test data was accessed.');

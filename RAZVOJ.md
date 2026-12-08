@@ -260,3 +260,9 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - V izoliranem oknu je dodana zaščita pred posodabljanjem med odprtim obrazcem ali konfliktom. Pokrov ustavi urejanje pred čakanjem na trajni zapis; če zapis ne uspe, se sprosti. Priprava ne odpira ali zaganja namestitvene datoteke.
 - Izolirani preizkus SDK je razširjen s ponovno uporabo šifrirano zapomnjene prijave po ponovnem zagonu, z rotacijo sintetičnega žetona in brez ponovnega odpiranja brskalnika. Pri običajnem lokalnem odklepanju še vedno ne nastane strežniška prijava. Ta preizkus ni preizkus s pravim Google računom.
 - Naslednje: preveriti Windows ponovitev, pripraviti zaprt potek distribucijskega paketa in samodejne posodobitve z dejanskim podpisnikom. Nato ločen mobilni predogled. Produkcije nisem spreminjal.
+
+## 8. 12. 2026 – razvojni namestitveni program brez produkcijskih povezav
+
+- Privzeti razvojni paket nima dovoljenega zunanjega naslova v omrežnih pravilih in Content Security Policy. Glavni proces ločeno zavrne Google callback na zunanjem naslovu, Gmail in Drive, če ni izrecno zgrajen z ločenim naslovom in javnim ključem. Lokalni povratni kanal in šifrirani predogled ostaneta za testiranje.
+- Gmail preizkus zdaj ustvari svoj loopback integracijski paket, uporablja samo sintetične podatke in preveri, da testni strežnik ni prejel zahtev. Nameščeni preizkus preveri tudi izrecno blokado zunanje povezave; običajni razvojni paket ni paket za poslovno delo. Lokalni Electron je potrdil nič zahtev proti poslovnemu naslovu, simulirano pošiljanje PDF iz ločenega predogleda in ločeni pravi SDK PKCE skozi lokalni testni strežnik.
+- Naslednje: preveriti Windows ponovitev, obdržati ločeno mobilno in namizno testno okolje ter šele po ustreznem podpisu in potrditvi omogočiti poslovni namestitveni program. Spletna produkcija ostaja nespremenjena.

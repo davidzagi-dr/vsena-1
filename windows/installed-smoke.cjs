@@ -33,6 +33,9 @@ async function run(executablePath) {
     }
 
     const { page, gate } = await openLocked();
+    const csp=await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+    assert.match(csp,/connect-src 'self';/,'Default installer must deny all external network origins');
+    await assert.rejects(page.evaluate(()=>window.zagGoogleServices.request('drive-backup',{action:'status'},'fixture-only')),/ločen razvojni paket/);
     await page.keyboard.press('Escape');
     assert.equal(await gate.evaluate(node => node.matches(':modal')), true,
       'Escape must not dismiss the locked login screen');

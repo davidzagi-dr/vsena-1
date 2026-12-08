@@ -4,16 +4,18 @@ const os=require('node:os');
 const path=require('node:path');
 const assert=require('node:assert/strict');
 async function isolateNetwork(page){
- await page.context().route('https://hxvwahlwcyztwzomfupy.supabase.co/**',route=>route.fulfill({
-  status:403,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify({message:'Izoliran preizkus'})
- }));
+ let attempted=0;
+ // An additional test guard. The packaged process must block these requests
+ // first; the callback should never have to rescue the attempt.
+ await page.context().route('https://hxvwahlwcyztwzomfupy.supabase.co/**',route=>{attempted++;return route.abort();});
+ return ()=>attempted;
 }
 (async()=>{
  const profile=await fs.mkdtemp(path.join(os.tmpdir(),'kamen-cloud-'));
  let app;
  try{
   app=await launchElectron({args:['.','--cloud-preview','--user-data-dir='+profile],cwd:__dirname});
-  const page=await app.firstWindow();await isolateNetwork(page);
+  const page=await app.firstWindow();const readIntercepted=await isolateNetwork(page);
   await page.locator('#login').waitFor({timeout:15000});
   await page.waitForFunction(()=>typeof window.supabase?.createClient==='function');
   assert.equal(await page.locator('#refresh').isDisabled(),true);
@@ -22,12 +24,13 @@ async function isolateNetwork(page){
    const {data,error,status}=await client.from('business_data').select('id').eq('id','windows-test');
    return {status,denied:!!error||Array.isArray(data)&&data.length===0};
   });
-  assert.equal(result.status,403,'The route must be fulfilled by the local denial fixture');
+  assert.equal(result.status,0,'The native package must reject the request before a response exists');
+  assert.equal(readIntercepted(),0);
   assert.ok(result.denied,'Anonymous access must not reveal business records');
-  console.log('Cloud screen handled fixture denial',result.status);
+  console.log('Cloud screen blocked external traffic natively',result.status);
   await app.close();app=null;
   app=await launchElectron({args:['.','--cloud-write-test','--user-data-dir='+profile],cwd:__dirname});
-  const writePage=await app.firstWindow();await isolateNetwork(writePage);
+  const writePage=await app.firstWindow();const writeIntercepted=await isolateNetwork(writePage);
   const add=writePage.getByRole('button',{name:'Dodaj testni projekt'});
   await add.waitFor({timeout:15000});
   assert.equal(await add.isDisabled(),true);
@@ -36,9 +39,10 @@ async function isolateNetwork(page){
   const denied=await writePage.evaluate(async()=>{
    const client=window.supabase.createClient('https://hxvwahlwcyztwzomfupy.supabase.co','sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr',{auth:{persistSession:false,autoRefreshToken:false}});
    const {status}=await client.from('business_data').select('id').eq('id','windows-test');
-   return status===403;
+   return status===0;
   });
   assert.equal(denied,true);
+  assert.equal(writeIntercepted(),0);
   await writePage.evaluate(()=>{window.zagPreviewFlush=()=>new Promise(resolve=>{window.finishTestFlush=resolve;});});
   await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].close();});
   await writePage.waitForFunction(()=>typeof window.finishTestFlush==='function');

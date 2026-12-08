@@ -2,13 +2,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const {spawnSync}=require('node:child_process');
+const {createServer}=require('node:http');
+const {once}=require('node:events');
 const {launch} = require('./smoke-launch.cjs');
 
 // The provider and Edge Functions are fixtures. The real renderer, preload, IPC,
 // HTTP callback, encrypted local profile, Gmail interface and PDF renderer run normally.
-async function installFixtures(app, page) {
+async function installFixtures(app, page, isolatedOrigin) {
   await page.context().route('https://**/*', route => route.abort());
-  await app.evaluate(({shell}) => {
+  await app.evaluate(({shell},isolatedOrigin) => {
     const localFetch = globalThis.fetch;
     shell.openExternal = async target => {
       const redirect = new URL(target).searchParams.get('redirect_to');
@@ -20,7 +23,7 @@ async function installFixtures(app, page) {
     globalThis.fixtureSent = [];
     globalThis.fetch = async (target,init) => {
       const url = new URL(target);
-      if (url.origin !== 'https://hxvwahlwcyztwzomfupy.supabase.co' || init.headers.Authorization !== 'Bearer fixture-access') throw Error('Unexpected request');
+      if (url.origin !== isolatedOrigin || init.headers.Authorization !== 'Bearer fixture-access') throw Error('Unexpected request');
       const body = JSON.parse(init.body);
       if (url.pathname === '/functions/v1/drive-backup' && body.action === 'status') {
         return Response.json({connected:true,lastSuccessAt:'2026-12-01T01:00:00Z'});
@@ -39,13 +42,13 @@ async function installFixtures(app, page) {
         default: throw Error('Unexpected action');
       }
     };
-  });
-  await page.evaluate(() => {
+  },isolatedOrigin);
+  await page.evaluate(isolatedOrigin => {
     const user = {id:'fixture-google',email:'fixture@example.invalid'};
     const session = {user,access_token:'fixture-access',refresh_token:'fixture-refresh'};
     const auth = {
       async signInWithOAuth({options}) {
-        const url = new URL('https://hxvwahlwcyztwzomfupy.supabase.co/auth/v1/authorize');
+        const url = new URL('/auth/v1/authorize',isolatedOrigin);
         url.search = new URLSearchParams({provider:'google',redirect_to:options.redirectTo,code_challenge:'a'.repeat(43),code_challenge_method:'s256'});
         return {data:{url:url.href}};
       },
@@ -61,19 +64,29 @@ async function installFixtures(app, page) {
     };}});
     window.fixtureConfirm = [];
     window.confirm = text => { window.fixtureConfirm.push(text); return text === 'Pošljem sporočilo na test@example.invalid?'; };
-  });
+  },isolatedOrigin);
 }
 
 async function run() {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(),'kamen-google-test-'));
-  let app;
+  let app,hits=0;
+  const server=createServer((_req,res)=>{hits++;res.writeHead(500).end('Unexpected fixture request');});
+  const env={...process.env};
+  for(const name of ['KAMENZAGI_INTEGRATION_BUILD','KAMENZAGI_ISOLATED_ORIGIN','KAMENZAGI_ISOLATED_PUBLIC_KEY','KAMENZAGI_ALLOWED_STAGING_ORIGIN'])delete env[name];
+  function generate(extra={}){
+    const result=spawnSync(process.execPath,['prepare-business-preview.cjs'],{cwd:__dirname,env:{...env,...extra},encoding:'utf8'});
+    if(result.status!==0)throw Error(result.stderr||'Generator failed.');
+  }
   try {
+    server.listen(0,'127.0.0.1');await once(server,'listening');
+    const isolatedOrigin='http://127.0.0.1:'+server.address().port;
+    generate({KAMENZAGI_INTEGRATION_BUILD:'1',KAMENZAGI_ISOLATED_ORIGIN:isolatedOrigin,KAMENZAGI_ISOLATED_PUBLIC_KEY:'sb_publishable_gmail_fixture'});
     async function open() {
       app = await launch({args:['.','--user-data-dir='+profile],cwd:__dirname});
       const page = await app.firstWindow();
       page.setDefaultTimeout(15000);
       await page.locator('dialog[open]').getByRole('button',{name:'Prijava z Google',exact:true}).waitFor();
-      await installFixtures(app,page);
+      await installFixtures(app,page,isolatedOrigin);
       return page;
     }
     let page = await open();
@@ -134,7 +147,7 @@ async function run() {
     await page.getByRole('button',{name:'Nadaljuj shranjeno prijavo'}).click();
     await page.getByRole('button',{name:'Odjavi se',exact:true}).click();
     await page.getByRole('button',{name:'Nadaljuj shranjeno prijavo'}).waitFor();
-    await installFixtures(app,page);
+    await installFixtures(app,page,isolatedOrigin);
     await page.locator('dialog [name=email]').fill('fixture@example.invalid');
     await page.locator('[name=vault]').fill('fixture-vault-password');
     await page.getByRole('button',{name:'Nadaljuj shranjeno prijavo'}).click();
@@ -142,7 +155,13 @@ async function run() {
     await page.locator('[name=vault]').fill('fixture-vault-password');
     await page.getByRole('button',{name:'Odpri brez interneta'}).click();
     await page.getByText('Najprej se prijavi prek spleta.').waitFor();
+    assert.equal(hits,0,'Fixture never contacts a backend');
     console.log('PASS: Google callback, shared mailbox, PDF attachment, undo send, Drive status, encrypted resume and logout');
-  } finally {await app?.close();await fs.rm(profile,{recursive:true,force:true,maxRetries:5});}
+  } finally {
+    await app?.close();
+    await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
+    await fs.rm(profile,{recursive:true,force:true,maxRetries:5});
+    generate();
+  }
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
