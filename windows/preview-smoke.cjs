@@ -27,6 +27,11 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  await page.getByRole('button',{name:'Dodaj predlogo',exact:false}).click();
  await page.locator('#add-measurement-template').getByRole('button',{name:'IMPALA',exact:true}).click();
  assert.equal(await page.evaluate(()=>Object.keys(draftMeasurements).length),2);
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0ioAAAAASUVORK5CYII=','base64');
+ const draftId=await page.evaluate(()=>pendingProjectAttachmentId);
+ await page.getByLabel('Dodaj slike ali datoteke',{exact:true}).setInputFiles({name:'ui-photo.png',mimeType:'image/png',buffer:png});
+ await page.locator('.project-attachment-list img[alt="ui-photo.png"]').waitFor();
+ const draftPhoto=await page.evaluate(async id=>(await window.zagPreviewPhotoList(id))[0].id,draftId);
  await page.getByRole('button',{name:'Shrani projekt',exact:true}).click();
  await page.getByRole('heading',{name:'Synthetic UI project',exact:true,level:2}).waitFor();
  const projectId=await page.evaluate(()=>db.projects.find(x=>x.name==='Synthetic UI project').id);
@@ -42,10 +47,10 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  assert.ok(Math.abs(totals[1]-547.5)<0.001);
  assert.ok(Math.abs(totals[2]-610)<0.001);
  await page.getByRole('button',{name:'Osnovni podatki',exact:true}).click();
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0ioAAAAASUVORK5CYII=','base64');
  await page.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
- await page.getByLabel('Dodaj slike ali datoteke',{exact:true}).setInputFiles({name:'ui-photo.png',mimeType:'image/png',buffer:png});
  await page.locator('.project-attachment-list img[alt="ui-photo.png"]').waitFor();
+ assert.equal(await page.evaluate(async id=>(await window.zagPreviewPhotoList(id))[0].id,projectId),draftPhoto);
+ assert.equal(await page.evaluate(async id=>(await window.zagPreviewPhotoList(id)).length,draftId),0);
  await page.evaluate(()=>window.zagPreviewFlush());
  assert.equal(await page.evaluate(async id=>(await window.zagPreviewPhotoList(id)).length,projectId),1);
  await page.getByLabel('Dodaj slike ali datoteke',{exact:true}).setInputFiles({name:'delete-photo.png',mimeType:'image/png',buffer:png});
@@ -137,6 +142,32 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  console.log('PASS: shared document templates, offline QR generation and Electron PDF output');
  console.log('Saving snapshot and photo');await page.evaluate(async()=>{db.previewSmoke='synthetic';await window.zagPreviewSave(db);await window.zagPreviewPhotoSave('smoke-project',[new File(['test-photo'],'test.png',{type:'image/png'})]);await window.zagPreviewFlush();});
  assert.equal(await page.evaluate(async()=> (await window.zagPreviewPhotoList('smoke-project')).length),1);
+
+ const disk=await page.evaluate(async()=>{
+  const keys=Object.keys(localStorage);
+  const stores=(await indexedDB.databases()).map(x=>x.name);
+  let legacyStorageBlocked=false,legacyPhotoStoreBlocked=false;
+  try{zagDesktopDisabledWebStorage.setItem('test','synthetic');}catch{legacyStorageBlocked=true;}
+  try{await attachmentsDb();}catch{legacyPhotoStoreBlocked=true;}
+  const raw=await new Promise((resolve,reject)=>{
+   const open=indexedDB.open('kamenzagi-encrypted-offline',1);
+   open.onerror=()=>reject(open.error);
+   open.onsuccess=()=>{
+    const db=open.result,tx=db.transaction('snapshots','readonly');
+    const req=tx.objectStore('snapshots').getAll();
+    tx.oncomplete=()=>{db.close();resolve(JSON.stringify(req.result));};
+    tx.onerror=()=>{db.close();reject(tx.error);};
+   };
+  });
+  return {keys,stores,legacyStorageBlocked,legacyPhotoStoreBlocked,raw};
+ });
+ assert.deepEqual(disk.keys,[],'Business preview must not persist to localStorage');
+ assert.deepEqual(disk.stores,['kamenzagi-encrypted-offline'],'Attachments must not open the plaintext web database');
+ assert.equal(disk.legacyStorageBlocked,true);
+ assert.equal(disk.legacyPhotoStoreBlocked,true);
+ assert.match(disk.raw,/ciphertext/);
+ assert.doesNotMatch(disk.raw,/Synthetic UI (project|client)|ui-photo\.png|test-photo/);
+ console.log('PASS: offline business data and attachments bypass the plaintext web stores');
  console.log('Saved; restarting');await app.close();app=null;
  page=await launch();
  assert.equal(await page.evaluate(()=>db.previewSmoke),'synthetic');

@@ -1,6 +1,9 @@
+import {resolveDesktopGoogleBackend} from "./offline-google-backend-config.mjs";
+
 // Use only the public Supabase key; keep authentication tokens in memory.
-export function createDesktopAuth(createClient){
- const client=createClient('https://hxvwahlwcyztwzomfupy.supabase.co','sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
+export function createDesktopAuth(createClient, config, trustedPolicy){
+ const backend=resolveDesktopGoogleBackend(config,trustedPolicy);
+ const client=createClient(backend.origin,backend.publishableKey,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,flowType:'pkce'}});
  let active=false;
  async function approved(userId){
   if(!userId)throw Error('Prijava ni uspela.');

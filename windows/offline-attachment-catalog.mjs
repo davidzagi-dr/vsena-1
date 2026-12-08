@@ -16,6 +16,12 @@ export async function openAttachmentCatalog(session){
   isDeleted(id){return entries.some(e=>e.id===id&&e.deleted===true);},
   markDeleted(id){return change(next=>{const entry=next.find(e=>e.id===id);if(!entry)throw Error('Priponka ne obstaja.');entry.deleted=true;return next;});},
   add(metadata){const m=structuredClone(metadata);if(!m.id||!m.projectId)throw Error('Manjka ID priponke ali projekta.');return change(next=>{const old=next.find(e=>e.id===m.id);if(old){if(old.deleted)return next;if(JSON.stringify(old)!==JSON.stringify(m))throw Error('ID priponke že obstaja.');return next;}return [...next,m];});},
+  moveDraft(id,from,to){return change(next=>{
+   const entry=next.find(e=>e.id===id&&!e.deleted);
+   if(!entry||![from,to].includes(entry.projectId))throw Error('Priponka ni v osnutku projekta.');
+   entry.projectId=to;
+   return next;
+  });},
   async flush(){await tail;},
   async close(){await tail;await session.close();}
  };

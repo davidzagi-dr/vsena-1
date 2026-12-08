@@ -71,7 +71,7 @@ async function run() {
       app = await launch({args:['.','--user-data-dir='+profile],cwd:__dirname});
       const page = await app.firstWindow();
       page.setDefaultTimeout(15000);
-      await page.getByRole('button',{name:'Prijava z Google'}).waitFor();
+      await page.locator('dialog[open]').getByRole('button',{name:'Prijava z Google',exact:true}).waitFor();
       await installFixtures(app,page);
       return page;
     }
@@ -93,12 +93,23 @@ async function run() {
     await compose.locator('input[type=email]').fill('test@example.invalid');
     await compose.locator('textarea').fill('Preizkus s PDF prilogo');
     await compose.locator('#zg-signature-preview iframe').waitFor();
+    const send = compose.getByRole('button',{name:'Pošlji',exact:true});
+    const undo = page.getByRole('button',{name:'Razveljavi',exact:true});
+    // Isolate grace-period behavior from PDF rendering; both must still pass.
+    await send.click();
+    await undo.click();
+    assert.equal(await app.evaluate(()=>globalThis.fixtureSent.length),0);
+    assert.equal(await compose.locator('textarea').inputValue(),'Preizkus s PDF prilogo');
     await compose.getByRole('button',{name:/Ponudbe/}).click();
     await compose.locator('[data-doc-id=o1]').click();
-    await compose.getByRole('button',{name:'Pošlji',exact:true}).click();
-    await page.getByRole('button',{name:'Razveljavi',exact:true}).click();
-    assert.equal(await app.evaluate(()=>globalThis.fixtureSent.length),0);
-    await compose.getByRole('button',{name:'Pošlji',exact:true}).click();
+    await compose.locator('#zg-file-names').getByText(/Ponudba 0001-26\.pdf/).waitFor();
+    await send.click();
+    try {
+      await undo.waitFor({ timeout: 35000 });
+    } catch (error) {
+      throw new Error('PDF preparation did not reach the Gmail countdown; toast: ' +
+        await page.locator('#toast').textContent(), { cause: error });
+    }
     await page.waitForFunction(()=>!document.querySelector('#zg-compose')||document.querySelector('#zg-compose').hidden,null,{timeout:35000});
     const message = await app.evaluate(()=>globalThis.fixtureSent[0]);
     assert.match(message,/Content-Type: application\/pdf/);
