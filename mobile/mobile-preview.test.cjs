@@ -80,10 +80,10 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    await page.getByRole('button',{name:'Shrani projekt',exact:true}).click();
    await page.getByRole('heading',{name:title,level:2,exact:true}).waitFor();
    await page.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
-   await page.getByLabel('Dodaj slike ali datoteke',{exact:true}).setInputFiles([
-    {name:'mobilni-test.png',mimeType:'image/png',buffer:img},
-    {name:'mobilni-nacrt.pdf',mimeType:'application/pdf',buffer:pdf},
-   ]);
+   const camera=page.getByLabel('Fotografiraj',{exact:true});
+   assert.equal(await camera.getAttribute('capture'),'environment');
+   await camera.setInputFiles({name:'mobilni-test.png',mimeType:'image/png',buffer:img});
+   await page.getByLabel('Dodaj slike ali datoteke',{exact:true}).setInputFiles({name:'mobilni-nacrt.pdf',mimeType:'application/pdf',buffer:pdf});
    await page.locator('img[alt="mobilni-test.png"]').waitFor();
    await page.getByText('mobilni-nacrt.pdf',{exact:true}).waitFor();
    await page.evaluate(()=>window.zagPreviewFlush());
@@ -101,6 +101,24 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    assert.deepEqual(actual,{'mobilni-test.png':[...img],'mobilni-nacrt.pdf':[...pdf]});
    assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),[]);
    assert.equal(await page.evaluate(()=>typeof window.zagPreviewCloudRead),'undefined');
+   await page.locator('#nav button[onclick="go(\'home\')"]').click();
+   await page.getByRole('button',{name:'Nova ponudba',exact:false}).first().click();
+   const offer=page.locator('#docForm');
+   await offer.locator('[name=offerClientName]').fill('Synthetic PDF client');
+   await offer.getByRole('textbox',{name:'Opis',exact:true}).fill('Testna izdelava');
+   await offer.locator('input[aria-label="Cena"]').fill('125');
+   await page.getByRole('button',{name:/Natisni ponudbo/}).click();
+   const exportDialog=page.getByRole('dialog').filter({hasText:'PDF pripravljen'});
+   await exportDialog.waitFor({timeout:30000}).catch(async error=>{
+    throw new Error('Offline PDF: '+await page.locator('#toast').textContent(),{cause:error});
+   });
+   const downloadPromise=page.waitForEvent('download');
+   await exportDialog.getByRole('link',{name:'Prenesi PDF',exact:true}).click();
+   const download=await downloadPromise;
+   assert.match(download.suggestedFilename(),/^Ponudba .+\.pdf$/);
+   const exported=await fs.readFile(await download.path());
+   assert.equal(exported.subarray(0,5).toString(),'%PDF-');
+   assert.ok(exported.length>500);
    assert.deepEqual(external,[]);
   }finally{await browser.close();}
  });

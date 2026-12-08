@@ -34,7 +34,7 @@ async function build(){
    .replace('const mobileOfflinePreview=false;', 'const mobileOfflinePreview=true;')
    .replace('TEST – samo izmišljeni podatki','MOBILNI TEST – samo izmišljeni podatki')
    .replace('<title>TEST – ','<title>MOBILNI TEST – ')
-   .replace('</head>','<link rel="stylesheet" href="./mobile.css"><script defer src="./mobile-preview.js"></script></head>'));
+   .replace('</head>','<link rel="stylesheet" href="./mobile.css"><script defer src="./mobile-preview.js"></script><script defer src="./mobile-pdf.js"></script></head>'));
   for(const name of ['vendor','iskanje.js','obvestila.js','uporabniki.js','mail-links.js','logo kam.jpg','offline-notification-rules.mjs']){
    await fs.cp(path.join(rendered,name),path.join(out,name),{recursive:true});
   }
@@ -48,7 +48,7 @@ async function build(){
    if(!/^offline-[a-z-]+\.mjs$/.test(name))continue;
    await fs.writeFile(path.join(out,name),noBackend(await fs.readFile(path.join(root,'windows',name),'utf8')));
   }
-  for(const name of ['mobile.css','mobile-preview.js'])await fs.copyFile(path.join(__dirname,name),path.join(out,name));
+  for(const name of ['mobile.css','mobile-preview.js','mobile-pdf.js'])await fs.copyFile(path.join(__dirname,name),path.join(out,name));
   const files=await allFiles(out);
   const hash=createHash('sha256');
   for(const entry of files){hash.update(entry+'\0');hash.update(await fs.readFile(path.join(out,entry)));}

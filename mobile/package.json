@@ -5,7 +5,7 @@
   "description": "Isolated iPhone and Android preview. No production backend.",
   "scripts": {
     "prepare:preview": "node build-preview.cjs",
-    "test": "node --test mobile-preview.test.cjs",
+    "test": "node --test mobile-pdf.test.cjs mobile-preview.test.cjs",
     "android:init": "npm run prepare:preview && cap add android && node verify-native.cjs android",
     "ios:init": "npm run prepare:preview && cap add ios && node verify-native.cjs ios",
     "android:sync": "npm run prepare:preview && cap sync android && node verify-native.cjs android",
@@ -15,7 +15,9 @@
   "dependencies": {
     "@capacitor/android": "8.3.0",
     "@capacitor/core": "8.3.0",
-    "@capacitor/ios": "8.3.0"
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/ios": "8.3.0",
+    "@capacitor/share": "8.0.3"
   },
   "devDependencies": {
     "@capacitor/cli": "8.3.0",

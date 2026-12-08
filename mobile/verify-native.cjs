@@ -23,6 +23,29 @@ async function verify(platform){
   if(!xml.includes('android:usesCleartextTraffic='))xml=xml.replace('<application','<application\n        android:usesCleartextTraffic="false"');
   assert.match(xml,/android:usesCleartextTraffic="false"/);
   await fs.writeFile(file,xml);
+ }else{
+  const plist=path.join(root,'ios/App/App/Info.plist');
+  let xml=await fs.readFile(plist,'utf8');
+  if(!xml.includes('NSCameraUsageDescription')){
+   const marker='</dict>\n</plist>';
+   assert.ok(xml.includes(marker));
+   xml=xml.replace(marker,'  <key>NSCameraUsageDescription</key>\n  <string>Fotografiranje prilog za izbrani projekt.</string>\n'+marker);
+  }
+  await fs.writeFile(plist,xml);
+  await fs.copyFile(path.join(root,'PrivacyInfo.xcprivacy'),path.join(root,'ios/App/App/PrivacyInfo.xcprivacy'));
+  const project=path.join(root,'ios/App/App.xcodeproj/project.pbxproj');
+  let pbx=await fs.readFile(project,'utf8');
+  if(!pbx.includes('PrivacyInfo.xcprivacy')){
+   const file='A13D8F0643C44F559F2B1488',item='9C3BD8ECA9E14C968FB9C5C6';
+   const pairs=[
+    ['/* Begin PBXBuildFile section */','\n\t\t'+item+' /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = '+file+' /* PrivacyInfo.xcprivacy */; };'],
+    ['/* Begin PBXFileReference section */','\n\t\t'+file+' /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };'],
+    ['504EC3131FED79650016851F /* Info.plist */,','\n\t\t\t\t'+file+' /* PrivacyInfo.xcprivacy */,'],
+    ['504EC30F1FED79650016851F /* Assets.xcassets in Resources */,','\n\t\t\t\t'+item+' /* PrivacyInfo.xcprivacy in Resources */,'],
+   ];
+   for(const [marker,insert] of pairs){assert.equal(pbx.split(marker).length,2);pbx=pbx.replace(marker,marker+insert);}
+  }
+  await fs.writeFile(project,pbx);
  }
  console.log('Verified '+platform+' shell includes only the encrypted synthetic preview.');
 }

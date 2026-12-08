@@ -303,3 +303,10 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 
 - [Android emulator CI 5](https://github.com/davidzagi-dr/vsena-1/actions/runs/48122869214/job/147679134804) je prekinil v preverjanju emulatorja/SDK, preden je zagnal APK. Gradnja APK, Chromium in WebKit so uspeli, iOS izvajalnik je bil znova preklican brez prevajanja.
 - Novo preverjanje izpiše manjkajoči SDK, poišče tudi povezane poti, po potrebi namesti emulator in brez KVM preizkusi programski zagon z daljšim časom za inicializacijo. Brez produkcijske objave ali pravega Google računa.
+
+## 8. 12. 2026 – mobilni izvoz PDF in zajem priloge
+
+- Skupni obrazec računa in ponudbe je na ozkem zaslonu skrival polje Cena. Popravek ohrani urejanje in naslov stolpca. Produkcijska veja ostaja nedotaknjena.
+- Mobilni predogled uporablja isti izris računa/ponudbe in lokalne PDF knjižnice. Brskalnik ponudi izrecen prenos; izvorni paket ponudi sistemsko deljenje šele po uporabnikovi izbiri. Začasna kopija je omejena na lastno mapo predpomnilnika; neuspešen poskus jo odstrani, stare kopije se počistijo po 24 urah ob naslednjem zagonu ali izvozu. Izvoz osnutka ga ne izda in ne pošlje po pošti.
+- Lokalna testa skozi dejanski obrazec ob izklopljenem testnem strežniku vneseta ceno, ustvarita in preneseta veljaven PDF. Drugi preizkus vstavi sintetično sliko skozi vhod Fotografiraj in preveri njene bajte ob offline ponovnem zagonu. To ni preizkus fizične kamere. Za iOS je dodano pojasnilo dovoljenja za kamero in zahtevana oznaka zasebnosti za datotečni vtičnik. Pravo izvorno deljenje in kamera nista še potrjena.
+- Naprej: ponoviti Chromium in WebKit CI ter gradnjo APK/SIM. Nadaljevati z namestitvijo v emulator, nato izolirana odobrena prijava, sinhronizacija in obvestila. Produkcija je nespremenjena.
