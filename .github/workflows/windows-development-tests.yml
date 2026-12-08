@@ -6,12 +6,16 @@ on:
       - windows-development
     paths:
       - "windows/**"
+      - "supabase/tests/invoice-numbering.sql"
+      - "supabase/migrations/*preserve_issued_invoice_numbers.sql"
       - ".github/workflows/windows-development-tests.yml"
   pull_request:
     branches:
       - windows-development
     paths:
       - "windows/**"
+      - "supabase/tests/invoice-numbering.sql"
+      - "supabase/migrations/*preserve_issued_invoice_numbers.sql"
       - ".github/workflows/windows-development-tests.yml"
 
 permissions:
@@ -33,3 +37,20 @@ jobs:
       - name: Run prepared tests
         working-directory: windows
         run: npm test
+
+  invoice-sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-ci
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the migration on disposable invoices
+        env:
+          PGPASSWORD: local-ci
+        run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/invoice-numbering.sql

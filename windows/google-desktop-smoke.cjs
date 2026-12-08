@@ -102,7 +102,7 @@ async function run() {
     await page.waitForFunction(()=>!document.querySelector('#zg-compose')||document.querySelector('#zg-compose').hidden,null,{timeout:35000});
     const message = await app.evaluate(()=>globalThis.fixtureSent[0]);
     assert.match(message,/Content-Type: application\/pdf/);
-    const attachment=message.match(/filename="[^"]+\.pdf"\r?\n\r?\n([a-zA-Z0-9+/=\r\n]+)/);
+    const attachment=message.match(/Content-Type: application\/pdf[^\r\n]*\r\nContent-Disposition: attachment;[^\r\n]+\r\nContent-Transfer-Encoding: base64\r\n\r\n([a-zA-Z0-9+/=\r\n]+)/);
     assert.ok(attachment);
     const pdf=Buffer.from(attachment[1],'base64');
     assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
@@ -122,6 +122,9 @@ async function run() {
     await page.locator('[name=vault]').fill('fixture-vault-password');
     await page.getByRole('button',{name:'Nadaljuj shranjeno prijavo'}).click();
     await page.getByText('Na tej napravi ni shranjene prijave.').waitFor();
+    await page.locator('[name=vault]').fill('fixture-vault-password');
+    await page.getByRole('button',{name:'Odpri brez interneta'}).click();
+    await page.getByText('Najprej se prijavi prek spleta.').waitFor();
     console.log('PASS: Google callback, shared mailbox, PDF attachment, undo send, Drive status, encrypted resume and logout');
   } finally {await app?.close();await fs.rm(profile,{recursive:true,force:true,maxRetries:5});}
 }

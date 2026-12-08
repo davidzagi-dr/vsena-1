@@ -85,7 +85,7 @@ gate.querySelector('form').onsubmit=async e=>{
  const remember=resume||gate.querySelector('[name=remember]').checked;
  if(resume){
   const userId=localStorage.getItem('windows-test-user:'+email);
-  if(!userId)throw Error('Vnesi e-pošto predhodno prijavljenega uporabnika.');
+  if(!userId)throw Error('Na tej napravi ni shranjene prijave.');
   remembered=await openRememberedLogin(userId,input.value);
   identity=await auth.resume(remembered.refreshToken,userId);
  }else if(e.submitter?.value==='google'){
@@ -217,7 +217,7 @@ gate.querySelector('form').onsubmit=async e=>{
   if(logout.disabled)return;
   logout.disabled=true;
   const blocker=document.createElement('dialog');blocker.textContent='Shranjujem in zaključujem sejo …';blocker.oncancel=e=>e.preventDefault();document.body.append(blocker);blocker.showModal();
-  try{await window.zagPreviewFlush();await remembered.forget();}
+  try{await window.zagPreviewFlush();await remembered.forget();localStorage.removeItem('windows-test-user:'+email);}
   catch{blocker.remove();logout.disabled=false;toast('Shranjevanje ni uspelo. Seja ostaja odprta.');return;}
   try{await auth.logout();}catch{alert('Lokalna prijava je odstranjena. Strežnik spletne odjave ni potrdil.');}
   location.reload();
