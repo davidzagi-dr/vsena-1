@@ -495,24 +495,6 @@ export async function backup(
     return new Blob([output], { type: "application/pdf" });
   }
 
-  let { folder_id: folder } = checked(
-    await db.from("zagorc_drive_connection")
-      .select("folder_id").eq("id", "zagorc").single(),
-    "folder",
-  );
-  if (!folder || !(await driveFileExists(folder))) {
-    const response = await fileMetadata(api + "/files?fields=id", {
-      name: "kamenZAGI – Varnostne kopije",
-      mimeType: "application/vnd.google-apps.folder",
-    });
-    folder = (await response.json()).id;
-    checked(
-      await db.from("zagorc_drive_connection").update({ folder_id: folder })
-        .eq("id", "zagorc").eq("run_id", runId),
-      "save folder",
-    );
-  }
-
   async function upload(
     name: string,
     type: string,
@@ -666,6 +648,57 @@ export async function backup(
     })),
   );
   const printPdfs = snapshot.printPdfs || [];
+
+  const pdfByPath = new Map(printPdfs.map(file => [file.path, file]));
+  function requiredPrint(type: "projects" | "offers" | "invoices", id: unknown) {
+    const file = pdfByPath.get(`backup-prints/${type}/${String(id)}.pdf`);
+    if (!file) {
+      throw new BackupError(
+        "Manjka PDF, ki ga ustvari tisk iz aplikacije. Odpri Nastavitve, zaženi varnostno kopijo in počakaj, da pripravi tiskalne PDF-je.",
+      );
+    }
+    if (!Number.isSafeInteger(file.size) || file.size <= 0 ||
+      file.type !== "application/pdf") {
+      throw new BackupError("Tiskalni PDF ni popoln.");
+    }
+    return file;
+  }
+  // Reject incomplete source manifests before creating folders or changing any
+  // Drive bytes. A later network failure may still require an idempotent retry.
+  const clients = snapshot.data.clients as Row[];
+  const projects = snapshot.data.projects as Row[];
+  const offers = snapshot.data.offers as Row[];
+  const invoices = snapshot.data.invoices as Row[];
+  for (const offer of offers) requiredPrint("offers", offer.id);
+  for (const invoice of invoices) requiredPrint("invoices", invoice.id);
+  const measuredProjects = new Set(projects.filter(project =>
+    project.measurements && typeof project.measurements === "object" &&
+    Object.keys(project.measurements).length > 0
+  ).map(project => String(project.id)));
+  for (const id of measuredProjects) requiredPrint("projects", id);
+  for (const file of files) {
+    if (!Number.isSafeInteger(file.size) || file.size < 0) {
+      throw new BackupError("Velikost priponke ni znana.");
+    }
+  }
+
+  let { folder_id: folder } = checked(
+    await db.from("zagorc_drive_connection")
+      .select("folder_id").eq("id", "zagorc").single(),
+    "folder",
+  );
+  if (!folder || !(await driveFileExists(folder))) {
+    const response = await fileMetadata(api + "/files?fields=id", {
+      name: "kamenZAGI – Varnostne kopije",
+      mimeType: "application/vnd.google-apps.folder",
+    });
+    folder = (await response.json()).id;
+    checked(
+      await db.from("zagorc_drive_connection").update({ folder_id: folder })
+        .eq("id", "zagorc").eq("run_id", runId),
+      "save folder",
+    );
+  }
   const fingerprint = await digest(JSON.stringify([
     "readable-drive-v9",
     snapshot.data.clients,
@@ -714,10 +747,6 @@ export async function backup(
     for (const name of ["Stranke", "Ponudbe", "Računi", "Projekti"]) {
       rootFolders[name] = await findOrCreateFolder(name, folder);
     }
-    const clients = snapshot.data.clients as Row[];
-    const projects = snapshot.data.projects as Row[];
-    const offers = snapshot.data.offers as Row[];
-    const invoices = snapshot.data.invoices as Row[];
     const clientPdf = await makePdf("Seznam strank", clients);
     const clientFile = await saveObject(
       "readable-clients",
@@ -737,14 +766,8 @@ export async function backup(
     ) {
       for (const record of records) {
         const type = section === "Ponudbe" ? "offers" : "invoices";
-        const path = `backup-prints/${type}/${String(record.id)}.pdf`;
-        const cached = printPdfs.find((item) => item.path === path);
-        if (!cached) {
-          throw new BackupError(
-            "Manjka PDF, ki ga ustvari tisk iz aplikacije. Odpri Nastavitve, zaženi varnostno kopijo in počakaj, da pripravi tiskalne PDF-je.",
-          );
-        }
-        const pdf = await downloadStorageFile(path, cached.size);
+        const cached = requiredPrint(type, record.id);
+        const pdf = await downloadStorageFile(cached.path, cached.size);
         const file = await saveObject(
           `print-pdf-${type}-${String(record.id)}`,
           `${section === "Ponudbe" ? "Ponudba" : "Racun"} ${
@@ -767,21 +790,9 @@ export async function backup(
         projectId, `${String(project.name || "Projekt")} (${projectId})`,
       );
       projectFolders.set(projectId, projectFolder);
-      const measurements =
-        project.measurements && typeof project.measurements === "object"
-          ? Object.entries(project.measurements as Row).map((
-            [name, value],
-          ) => ({ name, value }))
-          : [];
-      if (measurements.length) {
-        const path = `backup-prints/projects/${projectId}.pdf`;
-        const cached = printPdfs.find((item) => item.path === path);
-        if (!cached) {
-          throw new BackupError(
-            "Manjka PDF mer projekta, pripravljen po tiskalnem izpisu v aplikaciji. Odpri Nastavitve, zaženi varnostno kopijo in počakaj, da pripravi tiskalne PDF-je.",
-          );
-        }
-        const pdf = await downloadStorageFile(path, cached.size);
+      if (measuredProjects.has(projectId)) {
+        const cached = requiredPrint("projects", projectId);
+        const pdf = await downloadStorageFile(cached.path, cached.size);
         const file = await saveObject(
           `print-pdf-project-${projectId}`,
           "Mere projekta.pdf",
@@ -795,9 +806,6 @@ export async function backup(
     }
 
     for (const { path, size, type } of files) {
-      if (!Number.isSafeInteger(size) || size < 0) {
-        throw new BackupError("Velikost priponke ni znana.");
-      }
       const mime = type || "application/octet-stream";
       const projectId = path.split("/")[0];
       const key = `attachment-${path}`;

@@ -5,10 +5,22 @@ on:
     paths:
       - 'supabase/migrations/*drive*.sql'
       - 'supabase/tests/drive-recovery-regression.*'
+      - 'supabase/tests/drive-backup-files.test.mjs'
+      - 'supabase/functions/drive-backup/**'
       - '.github/workflows/drive-recovery-regression.yml'
 permissions:
   contents: read
 jobs:
+  file-round-trip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify mock Drive file round-trip without credentials
+        run: node --test supabase/tests/drive-backup-files.test.mjs
   drive-recovery:
     runs-on: ubuntu-latest
     timeout-minutes: 5
