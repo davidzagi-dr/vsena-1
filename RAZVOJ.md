@@ -115,3 +115,9 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - Zagon 47993873553 je izdelal EXE in ga namestil; odpovedal je šele preizkus nameščenega zagona. Iskanje gumba »Prijava z Google« ni bilo omejeno na namizno prijavno okno in je lahko prej zadelo spletni gumb »Prijava z Google računom«. Test zdaj čaka na točno določen gumb znotraj odprtega modalnega okna; če se okno ne odpre, preizkus še vedno odpove.
 - Preizkus preveri tudi vsebovane pakirane knjižnice, da Escape ne odklene zaslona, zavrnitev lokalnega odklepanja brez predhodne prijave, lokalni povratni kanal ter zapiranje in ponovni zagon istega profila. Uporablja izmišljeno identiteto in ne odpre Google računa.
 - Odprto: potrditi ponovitev v Windows Actions; nato ločeno preveriti dejansko Google prijavo, obnovo seje, odobritev ter sinhronizacijo samo na izoliranem strežniku. Fizična naprava in vizualni prikaz ikone še nista preverjena. Produkcije se popravek ne dotika.
+
+## 8. 12. 2026 – osvežitev Google seje med preverjanjem odobritve
+
+- Test je ponovil primer, ko se je sejni žeton zamenjal med preverjanjem članstva in je zahteva za Gmail ali Drive prejela stari žeton. Klic zdaj uporabi sveži žeton šele po ponovnem preverjanju istega odobrenega računa.
+- Regresijska testa preverita rotacijo žetona in menjavo računa med preverjanjem; pri menjavi se klic Gmail/Drive ne izvede. Na izolirani veji je bilo uspešnih 126/126 testov, vključno s simuliranim PKCE prek lokalnega povratnega naslova. Preizkus z dejanskim Googlovim računom ni izveden.
+- Pred dejanskim testom: uporabiti izoliran Supabase projekt, preveriti povratni naslov za natančno pot loopback in ločena sintetična računa. Ne preverjati z branjem prave pošte ali pisanjem v poslovni Drive.
