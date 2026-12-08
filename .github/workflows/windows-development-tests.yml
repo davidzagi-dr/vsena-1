@@ -7,6 +7,8 @@ on:
     paths:
       - "windows/**"
       - "supabase/tests/invoice-numbering.sql"
+      - "supabase/functions/poslovna-obvestila/**"
+      - "supabase/tests/push-isolation.test.mjs"
       - "supabase/migrations/*preserve_issued_invoice_numbers.sql"
       - ".github/workflows/windows-development-tests.yml"
   pull_request:
@@ -15,6 +17,8 @@ on:
     paths:
       - "windows/**"
       - "supabase/tests/invoice-numbering.sql"
+      - "supabase/functions/poslovna-obvestila/**"
+      - "supabase/tests/push-isolation.test.mjs"
       - "supabase/migrations/*preserve_issued_invoice_numbers.sql"
       - ".github/workflows/windows-development-tests.yml"
 
@@ -37,6 +41,8 @@ jobs:
       - name: Run prepared tests
         working-directory: windows
         run: npm test
+      - name: Verify isolated notification preferences and timing
+        run: node --test supabase/tests/push-isolation.test.mjs
 
   invoice-sql:
     runs-on: ubuntu-latest

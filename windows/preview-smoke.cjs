@@ -263,6 +263,46 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  assert.equal(await page.evaluate(id=>db.invoices.find(x=>x.id===id).items[0].price,financeData.id),15);
  console.log('PASS: edited settings and new catalog price flow into new invoices without changing prior drafts');
 
+ // Check the shared web preferences UI without registering any real push device.
+ await nav('settings');
+ await page.evaluate(()=>{
+  let denied=true;
+  const subscription={endpoint:'https://fcm.googleapis.com/fcm/send/synthetic-only',unsubscribe(){throw Error('Do not change another account device');}};
+  Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:{register:async()=>{
+   if(denied)throw Error('Service worker disabled in fixture');
+   return {pushManager:{getSubscription:async()=>subscription}};
+  }}});
+  Object.defineProperty(window,'PushManager',{configurable:true,value:class {}});
+  Object.defineProperty(window,'Notification',{configurable:true,value:class {}});
+  const initial={enabled:true,days:2,time:'08:15'};
+  const rules=Object.fromEntries(['project','deadline','task','important','invoice','backup'].map(k=>[k,{...initial}]));
+  window.fixtureNotificationRequests=[];
+  window.mountFixtureNotifications=kind=>{
+   denied=kind==='denied';
+   return window.kamenPush.mount(document.getElementById('kamen-push-panel'),async body=>{
+    window.fixtureNotificationRequests.push(structuredClone(body));
+    if(body.action==='settings')return {rules,active:false,occupied:!denied};
+    if(body.action==='preferences')return {ok:true};
+    throw Error('Unexpected fixture notification operation');
+   },kind);
+  };
+ });
+ await page.evaluate(()=>window.mountFixtureNotifications('denied'));
+ const reminders=page.locator('#kamen-push-panel');
+ await reminders.getByRole('status').filter({hasText:'Osebne nastavitve lahko vseeno shraniš'}).waitFor();
+ const important=reminders.getByRole('group',{name:'Pomembna opravila'});
+ await important.getByRole('checkbox').uncheck();
+ await important.getByRole('spinbutton').fill('4');
+ await important.locator('input[type=time]').fill('10:45');
+ await reminders.getByRole('button',{name:'Shrani nastavitve obvestil'}).click();
+ await reminders.getByRole('status').filter({hasText:'Nastavitve obvestil so shranjene.'}).waitFor();
+ assert.deepEqual(await page.evaluate(()=>window.fixtureNotificationRequests[1].rules.important),{enabled:false,days:4,time:'10:45'});
+ await page.evaluate(()=>window.mountFixtureNotifications('occupied'));
+ await reminders.getByRole('status').filter({hasText:'drugega uporabnika'}).waitFor();
+ assert.equal(await reminders.getByRole('button',{name:'Vključi obvestila na tej napravi'}).count(),0);
+ assert.equal(await reminders.locator('fieldset').count(),6);
+ console.log('PASS: personal web reminder preferences stay editable without changing another subscription');
+
  console.log('Saving snapshot and photo');await page.evaluate(async()=>{db.previewSmoke='synthetic';await window.zagPreviewSave(db);await window.zagPreviewPhotoSave('smoke-project',[new File(['test-photo'],'test.png',{type:'image/png'})]);await window.zagPreviewFlush();});
  assert.equal(await page.evaluate(async()=> (await window.zagPreviewPhotoList('smoke-project')).length),1);
 

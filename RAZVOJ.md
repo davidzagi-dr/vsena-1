@@ -221,3 +221,9 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - Novi preizkusi uporabljajo dejanske obrazce in gumbe v skupni namizni aplikaciji. Zaključitev projekta ga umakne iz aktivnih in koledarja; ponovno odprtje ga vrne v koledar. Dodan znesek s slovensko decimalno vejico se po urejanju upošteva enkrat tako v stroških podjetja kot v poročilu projekta.
 - Spremenjena privzeta stopnja DDV in nova cena iz cenika se uporabita na novem računu, ne spreminjata starega osnutka. Strošek, nastavitve in cenik preživijo ponovni zagon v šifrirani shrambi; test tudi preveri, da izstopajoče vrednosti niso berljive v surovem zapisu.
 - Linux Electron in vseh 144 enotskih testov je uspešnih. Windows CI ponovi razširjeni scenarij. Prikaz upravljanja uporabnikov namerno ni označen za opravljen: lokalni predogled ni skrbniška seja. Naslednje: preveriti izolirani zaslon Uporabniki in dokončati osebna obvestila.
+
+## 8. 12. 2026 – osebne nastavitve obvestil na skupni napravi
+
+- Če naprava ne more vzpostaviti potisne naročnine, uporabnik vseeno lahko spremeni vseh šest osebnih pravil. Naprava, že naročena na aktivna obvestila drugega uporabnika, ne prekliče njegove naročnine in ne razkrije njegove identitete.
+- Linux Electron je skozi dejanski obrazec pri blokiranem servisnem delavcu shranil izklop pomembnih opravil, štiri dni in uro 10:45. Simulirano zasedeno napravo je prikazal brez gumba za zamenjavo naročnine. Izolirani test dejanske Edge funkcije je potrdil ločene nastavitve dveh sintetičnih uporabnikov, zavrnitev neodobrenega uporabnika in odsotnost zunanjih zahtev. Ločeno sta preverjena prehoda ure v Sloveniji, zamuda računov in osebni izklop.
+- Funkcija ni objavljena. Ni bilo dejanskega preizkusa potisnih obvestil v Windows/iOS. Naslednje: preveriti Windows CI, dodati zaščiten namizni prikaz osebnih pravil in dostavo z odpiranjem pravega zapisa; v ločenem okolju preveriti tudi skrbniški zaslon Uporabniki.

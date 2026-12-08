@@ -3,7 +3,7 @@ window.kamenPush = (() => {
   const names={project:"Prihajajoči projekti",deadline:"Roki izdelave",task:"Koledarska opravila",important:"Pomembna opravila",invoice:"Zapadli neplačani računi",backup:"Neuspešna varnostna kopija"};
   let registration;
   function worker(){
-    return registration ||= navigator.serviceWorker.register("./obvestila-sw.js").then(()=>navigator.serviceWorker.ready)
+    return registration ||= navigator.serviceWorker.register("./obvestila-sw.js")
       .catch(error=>{registration=null;throw error;});
   }
   async function subscription(){return (await worker()).pushManager.getSubscription();}
@@ -14,9 +14,14 @@ window.kamenPush = (() => {
     panel.replaceChildren(Object.assign(document.createElement("h2"),{textContent:"Obvestila"}),message);
     const supported="serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
     try {
-      let sub=supported ? await subscription() : null;
+      const stillActive=()=>panel.isConnected&&panel.dataset.owner===owner;
+      // Device registration can fail independently of account preferences
+      // (for example a blocked service worker or an in-app browser).
+      let sub=null, deviceError=false;
+      if(supported) try { sub=await subscription(); } catch { deviceError=true; }
+      if(!stillActive())return;
       const config=await call({action:"settings",endpoint:sub?.endpoint});
-      if(!panel.isConnected||panel.dataset.owner!==owner)return;
+      if(!stillActive())return;
       const form=document.createElement("form");
       const rows={};
       for(const [kind,label] of Object.entries(names)){
@@ -40,17 +45,22 @@ window.kamenPush = (() => {
         e.preventDefault();save.disabled=true;
         try{
           const rules=Object.fromEntries(Object.entries(rows).map(([k,r])=>[k,{enabled:r.enabled.checked,days:Number(r.days?.value||0),time:r.time.value}]));
-          await call({action:"preferences",rules});message.textContent="Nastavitve obvestil so shranjene.";
+          if(!stillActive())return;
+          await call({action:"preferences",rules});
+          if(stillActive())message.textContent="Nastavitve obvestil so shranjene.";
         }catch(e){message.textContent=e.message;}finally{save.disabled=false;}
       };
       if(!supported){message.textContent="Na iPhonu dodaj aplikacijo na domači zaslon in jo odpri z ikono. Na računalniku uporabi brskalnik s podporo za potisna obvestila.";return;}
-      let active=config.active;
+      if(deviceError){message.textContent="Potisna obvestila na tej napravi niso dosegljiva. Osebne nastavitve lahko vseeno shraniš.";return;}
+      if(config.occupied){message.textContent="Ta naprava je naročena na obvestila drugega uporabnika. Pred zamenjavo jih izključi v prejšnjem računu.";return;}
+      let active=!!(config.active && sub);
       const toggle=document.createElement("button");toggle.type="button";toggle.className="btn primary";
       const test=Object.assign(document.createElement("button"),{type:"button",className:"btn",textContent:"Pošlji testno obvestilo"});
       test.onclick=async()=>{
         test.disabled=true;
         try{
-          await call({action:"test",endpoint:sub?.endpoint});
+          if(!stillActive()||!active||!sub)return;
+          await call({action:"test",endpoint:sub.endpoint});
           message.textContent="Zahteva za testno obvestilo je sprejeta. Preveri obvestila na tej napravi.";
         }catch(e){message.textContent=e.message||"Pošiljanje testnega obvestila ni uspelo.";}
         finally{test.disabled=false;}
@@ -64,19 +74,29 @@ window.kamenPush = (() => {
       toggle.onclick=async()=>{
         toggle.disabled=true;
         try {
-          if(active){await call({action:"disable",endpoint:sub.endpoint});await sub.unsubscribe();sub=null;active=false;}
-          else{
+          if(!stillActive())return;
+          if(active){
+            await call({action:"disable",endpoint:sub.endpoint});
+            active=false;
+            await sub.unsubscribe();sub=null;
+          }else{
             if(await Notification.requestPermission()!=="granted")throw Error("Dovoli obvestila za kamenZAGI v nastavitvah naprave.");
+            if(!stillActive())return;
             if(sub){await sub.unsubscribe();sub=null;}
             const b64=config.publicKey.replace(/-/g,"+").replace(/_/g,"/");
             const key=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
             sub=await (await worker()).pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+            if(!stillActive())return;
             await call({action:"subscribe",subscription:sub.toJSON()});active=true;
           }
           message.textContent=active?"Ta naprava je naročena na obvestila.":"Obvestila na tej napravi so izključena.";
         }catch(e){message.textContent=e.message||"Nastavitev naprave ni uspela.";}finally{label();toggle.disabled=false;}
       };
-    }catch(error){message.textContent=error.message||"Nastavitev obvestil ni mogoče prebrati."; delete panel.dataset.owner;}
+    }catch(error){
+      if(panel.dataset.owner!==owner)return;
+      message.textContent=error.message||"Nastavitev obvestil ni mogoče prebrati.";
+      delete panel.dataset.owner;
+    }
   }
   function openTarget(owner){
     const u=new URL(location.href),kind=u.searchParams.get("obvestilo");

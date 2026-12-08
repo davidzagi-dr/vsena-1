@@ -68,8 +68,13 @@ Deno.serve(async req=>{
     if(error || !user || !read(await db.from("app_users").select("user_id").eq("user_id",user.id).maybeSingle()))return json({},403);
     if(body.action==="settings"){
       const rules=read(await db.from("zagorc_push_preferences").select("rules").eq("user_id",user.id).maybeSingle())?.rules;
-      const active=body.endpoint && read(await db.from("zagorc_push_devices").select("active").match({endpoint:body.endpoint,user_id:user.id}).maybeSingle())?.active;
-      return json({rules:{...defaults,...rules},publicKey:(await keys()).publicKey,active:!!active});
+      const endpoint=body.endpoint;
+      const device=typeof endpoint==="string"&&endpoint.length<=4096&&endpointOK(endpoint)
+        ?read(await db.from("zagorc_push_devices").select("active,user_id").eq("endpoint",endpoint).maybeSingle()):null;
+      // Do not change another account's active subscription on a shared device.
+      // Return no information about that account, only that the endpoint is in use.
+      return json({rules:{...defaults,...rules},publicKey:(await keys()).publicKey,
+        active:!!device?.active&&device.user_id===user.id,occupied:!!device?.active&&device.user_id!==user.id});
     }
     if(body.action==="preferences" && validRules(body.rules)){
       const rules=Object.fromEntries(Object.keys(defaults).map(k=>[k,{enabled:body.rules[k].enabled,days:body.rules[k].days,time:body.rules[k].time}]));
