@@ -8,13 +8,17 @@ app.whenReady().then(async()=>{
  if(process.platform==='win32')app.setAppUserModelId('si.zagorc.kamenzagi.dev');
  const cloudWrite=process.argv.includes("--cloud-write-test");
  const cloud=cloudWrite||process.argv.includes("--cloud-preview");
- const preview=!cloud&&process.argv.includes("--business-preview");
- const connected=!cloud&&!preview&&!process.argv.includes("--offline-demo");
+ const explicitPreview=!cloud&&process.argv.includes("--business-preview");
+ const candidate=!cloud&&!explicitPreview&&!process.argv.includes("--offline-demo");
  const base=app.isPackaged?path.join(process.resourcesPath,"business-preview"):path.join(__dirname,"generated-business-preview");
  const {resolveGoogleBuildRecord}=require('./offline-google-build-config.mjs');
- // Required in network modes: a missing manifest never falls back to another backend.
- const build=(cloud||connected)?resolveGoogleBuildRecord(JSON.parse(await fs.readFile(path.join(base,'google-build.json'),'utf8'))):null;
+ // Validate a packaged launch before choosing its route. Default installers
+ // open only the offline demo; explicitly isolated builds retain login.
+ const build=(cloud||candidate)?resolveGoogleBuildRecord(JSON.parse(await fs.readFile(path.join(base,'google-build.json'),'utf8'))):null;
  if(cloud&&build.record.kind==='isolated') throw Error('V ločenem paketu uporabi običajni zagon.');
+ const defaultPackaged=app.isPackaged&&candidate&&build?.record.kind==='default'&&!process.argv.includes('--business-cloud-test');
+ const preview=explicitPreview||defaultPackaged;
+ const connected=candidate&&!preview;
  // Development and legacy probe builds must never reach the production DB.
  const origin=build?.record.kind==='isolated'?build.backend.origin:null;
  const partition=connected&&build.record.kind==='isolated'?'persist:business-'+build.backend.storageNamespace.replace(':','-'):
@@ -41,7 +45,7 @@ app.whenReady().then(async()=>{
   child.webContents.on("will-navigate",event=>event.preventDefault());
   child.webContents.on("will-redirect",event=>event.preventDefault());
  });
- const entry=connected?"kamenzagi-dev://local/connected-test.html":cloudWrite?"kamenzagi-dev://local/offline-cloud.html?workspace=windows-test":cloud?"kamenzagi-dev://local/offline-cloud.html":preview?"kamenzagi-dev://local/index.html":"kamenzagi-dev://local/offline-demo.html";
+ const entry=connected?"kamenzagi-dev://local/connected-test.html":cloudWrite?"kamenzagi-dev://local/offline-cloud.html?workspace=windows-test":cloud?"kamenzagi-dev://local/offline-cloud.html":preview?"kamenzagi-dev://local/index.html"+(defaultPackaged?"?preview=offline":""):"kamenzagi-dev://local/offline-demo.html";
  win.webContents.on("will-navigate",(event,target)=>{if(target!==entry)event.preventDefault();});
  let closing=false,allowClose=false;
  if(preview||cloudWrite||connected)win.on("close",event=>{

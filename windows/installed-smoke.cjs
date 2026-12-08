@@ -15,8 +15,45 @@ async function run(executablePath) {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'kamenzagi-installed-'));
   let app;
   try {
+    const launch=flags=>_electron.launch({executablePath,args:[...flags,'--user-data-dir='+profile,
+      ...(process.platform==='linux'&&!process.env.DISPLAY?['--ozone-platform=headless','--disable-gpu']:[])]});
+    async function checkDefault(reopened=false){
+      app=await launch([]);
+      const page=await app.firstWindow();
+      await page.waitForURL('kamenzagi-dev://local/index.html?preview=offline');
+      await page.getByText('TEST – samo izmišljeni podatki',{exact:true}).waitFor();
+      const gate=page.locator('dialog[open]');
+      await gate.getByRole('heading',{name:'Odkleni testno shrambo',exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>typeof window.zagGoogleDesktop),'undefined');
+      const csp=await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+      assert.match(csp,/connect-src 'self';/,'Default installer must deny all external network origins');
+      const cdp=await app.context().newCDPSession(page);
+      await cdp.send('Network.enable');
+      await cdp.send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+      await page.waitForFunction(()=>!navigator.onLine);
+      await gate.locator('input[type=password]').fill('synthetic-preview-password');
+      await gate.getByRole('button',{name:'Odkleni',exact:true}).click();
+      await gate.waitFor({state:'hidden'});
+      assert.equal(await page.evaluate(()=>typeof window.zagPreviewCloudRead),'undefined');
+      if(reopened){
+        await page.locator('#nav button[onclick="go(\'projects\')"]').click();
+        await page.getByText('Synthetic default installer project',{exact:true}).waitFor();
+      }else{
+        await page.getByRole('button',{name:'Nov projekt',exact:false}).first().click();
+        await page.locator('#editor [name=name]').fill('Synthetic default installer project');
+        await page.locator('#editor [name=clientName]').fill('Synthetic default installer client');
+        await page.getByRole('button',{name:'Shrani projekt',exact:true}).click();
+        await page.getByRole('heading',{name:'Synthetic default installer project',exact:true,level:2}).waitFor();
+        await page.evaluate(()=>window.zagPreviewFlush());
+      }
+      await app.close();app=null;
+    }
+    await checkDefault();
+    await checkDefault(true);
+    console.log('PASS: double-click startup opens only the offline sample workspace and retains a test project');
+
     async function openLocked() {
-      app = await _electron.launch({ executablePath, args: ['--user-data-dir=' + profile] });
+      app = await launch(['--business-cloud-test']);
       const page = await app.firstWindow();
       await page.context().route('https://**/*', route => route.abort());
       await page.waitForURL('kamenzagi-dev://local/connected-test.html');

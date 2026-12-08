@@ -58,7 +58,7 @@ const connected=false; // Enabled only in a separately generated test entry.
 const mobileOfflinePreview=false; // Enabled only in the isolated mobile package.
 const googleBuild=null;
 const gate=document.createElement('dialog');
-gate.innerHTML=connected?'<form><h2>TEST – povezava s Supabase</h2><input name="email" type="email" required placeholder="E-pošta"><input name="loginPassword" type="password" required placeholder="Geslo za prijavo"><input name="vault" type="password" minlength="12" required placeholder="Ločeno lokalno geslo"><label><input type="checkbox" name="remember"> Ohrani prijavo na tem računalniku</label><button>Prijava</button><button type="submit" value="resume" formnovalidate>Nadaljuj shranjeno prijavo</button><button type="submit" value="google" formnovalidate>Prijava z Google</button><button type="submit" value="offline" formnovalidate>Odpri brez interneta</button><p role="status"></p></form>':'<form><h2>Odkleni testno shrambo</h2><p>Uporabi izmišljeno geslo, ne poslovnega.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
+gate.innerHTML=connected?'<form><h2>TEST – povezava s Supabase</h2><input name="email" type="email" required placeholder="E-pošta"><input name="loginPassword" type="password" required placeholder="Geslo za prijavo"><input name="vault" type="password" minlength="12" required placeholder="Ločeno lokalno geslo"><label><input type="checkbox" name="remember"> Ohrani prijavo na tem računalniku</label><button>Prijava</button><button type="submit" value="resume" formnovalidate>Nadaljuj shranjeno prijavo</button><button type="submit" value="google" formnovalidate>Prijava z Google</button><button type="submit" value="offline" formnovalidate>Odpri brez interneta</button><p role="status"></p></form>':'<form><h2>Odkleni testno shrambo</h2><p>Izberi izmišljeno geslo z vsaj 12 znaki. Ob naslednjem zagonu uporabi isto. Ne uporabljaj poslovnega gesla.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
 document.body.append(gate);
 if(connected&&googleBuild?.kind!=='isolated'){
  const info=document.createElement('p');info.textContent='Ta razvojni paket ne dostopa do poslovne baze. Za spletno prijavo potrebuješ posebej pripravljen izolirani paket.';
@@ -302,9 +302,10 @@ gate.querySelector('form').onsubmit=async e=>{
  render();ready=true;gate.close();notifications?.start();return;
  }session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();const syncStatus=document.createElement('p');syncStatus.setAttribute('role','status');syncStatus.textContent='TEST – simulirana sinhronizacija';document.body.append(syncStatus);
  let syncStored;
- const sync=mobileOfflinePreview?null:await openPreviewSyncBridge({session:{async restore(){return syncStored;},async persist(data,baseline,revision){syncStored=structuredClone({data,baseline,revision});},async close(){}},initialData:db,online:()=>navigator.onLine,events:window,onStatus:s=>{syncStatus.textContent='TEST – '+s;}});
+ const standalonePreview=mobileOfflinePreview||new URLSearchParams(location.search).get('preview')==='offline';
+ const sync=standalonePreview?null:await openPreviewSyncBridge({session:{async restore(){return syncStored;},async persist(data,baseline,revision){syncStored=structuredClone({data,baseline,revision});},async close(){}},initialData:db,online:()=>navigator.onLine,events:window,onStatus:s=>{syncStatus.textContent='TEST – '+s;}});
  if(sync)window.zagPreviewCloudRead=()=>sync.readSimulatedCloud();
- else syncStatus.textContent='MOBILNI TEST – samo lokalna šifrirana shramba';
+ else syncStatus.textContent='TEST – samo lokalna šifrirana shramba';
  window.zagPreviewSave=async next=>{await adapter.save(next);await sync?.save(next);};const photos=openBusinessPhotos(session);
  for(const id of (db.previewPhotoDeletes||[])){await photos.remove(id);db.previewPhotos=(db.previewPhotos||[]).filter(f=>f.id!==id);}
  if(db.previewPhotoDeletes?.length){db.previewPhotoDeletes=[];await adapter.save(db);}
