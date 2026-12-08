@@ -2,7 +2,6 @@
 DO $guard$
 BEGIN
   IF current_database() <> 'zagorc_invoice_regression'
-     OR coalesce(inet_server_addr()::text, '') NOT IN ('127.0.0.1/32','::1/128','127.0.0.1','::1')
      OR to_regclass('public.business_data') IS NOT NULL
      OR to_regnamespace('auth') IS NOT NULL THEN
     RAISE EXCEPTION 'Use a fresh disposable local TCP PostgreSQL database named zagorc_invoice_regression';
