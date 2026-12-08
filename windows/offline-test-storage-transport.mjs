@@ -1,5 +1,10 @@
 const bucketName='windows-test-attachments';
 const segment=value=>{if(typeof value!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(value))throw Error('Neveljaven ID priponke ali projekta.');return value;};
+function originalFilename(value){
+ if(typeof value!=='string')return null;
+ const name=value.trim();
+ return name.length&&name.length<=512&&name!=='.'&&name!=='..'&&!/[\\/\x00-\x1f\x7f]/.test(name)?name:null;
+}
 export function createTestStorageTransport({client,userId,workspaceId}){
  if(workspaceId!=='windows-test'||!userId)throw Error('Zahtevana je ločena testna baza.');
  async function authorize(){
@@ -36,17 +41,23 @@ export function createTestStorageTransport({client,userId,workspaceId}){
   return entries;
  },
  async download(projectId,id){
+  const path=segment(projectId)+'/'+segment(id);
   await authorize();
-  const {data,error}=await client.storage.from(bucketName).download(segment(projectId)+'/'+segment(id));
-  if(error||!(data instanceof Blob))throw Error(error?.message||'Prenos ni uspel.');
-  return data;
+  const bucket=client.storage.from(bucketName);
+  const [file,info]=await Promise.all([bucket.download(path),bucket.info(path)]);
+  if(file.error||!(file.data instanceof Blob))throw Error(file.error?.message||'Prenos ni uspel.');
+  // A transient metadata failure must not permanently cache the storage ID as the display name.
+  if(info.error)throw Error(info.error.message||'Podatki priponke niso dosegljivi.');
+  return {blob:file.data,name:originalFilename(info.data?.metadata?.originalFilename)||id};
  },
- async send({projectId,id,blob}){
+ async send({projectId,id,name,blob}){
   const path=segment(projectId)+'/'+segment(id);
   if(!(blob instanceof Blob))throw Error('Neveljavna datoteka.');
   await authorize();
   const bucket=client.storage.from(bucketName);
-  const uploaded=await bucket.upload(path,blob,{upsert:false,contentType:blob.type||'application/octet-stream'});
+  const filename=originalFilename(name);
+  const uploaded=await bucket.upload(path,blob,{upsert:false,contentType:blob.type||'application/octet-stream',
+   ...(filename?{metadata:{originalFilename:filename}}:{})});
   // Even on an ambiguous upload error, acknowledge only after matching readback.
   const result=await bucket.download(path);
   if(result.error||!(result.data instanceof Blob))throw Error(uploaded.error?.message||'Prenos ni potrjen.');

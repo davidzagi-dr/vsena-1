@@ -167,17 +167,26 @@ async function run(){
         }else if(url.pathname==='/storage/v1/object/list/windows-test-attachments'){
           mustApprove();result=[...objects.keys()].filter(key=>key.startsWith(body.prefix+'/'))
             .map(key=>({id:key,name:key.split('/')[1],metadata:{mimetype:'image/png'}}));
+        }else if(url.pathname.startsWith('/storage/v1/object/info/windows-test-attachments/')){
+          mustApprove();const key=url.pathname.split('/windows-test-attachments/')[1];
+          assert.equal(req.method,'GET');assert.ok(objects.has(key));
+          result={id:key,metadata:objects.get(key).metadata};
         }else if(/^\/storage\/v1\/object\/(authenticated\/)?windows-test-attachments\//.test(url.pathname)){
           mustApprove();const key=url.pathname.split('/windows-test-attachments/')[1];
           if(req.method==='GET'){
             if(!objects.has(key)){res.writeHead(404).end(JSON.stringify({message:'Missing object'}));return;}
-            res.writeHead(200,{'content-type':'image/png'}).end(objects.get(key));return;
+            res.writeHead(200,{'content-type':'image/png'}).end(objects.get(key).bytes);return;
           }
           assert.equal(req.method,'POST');uploadCalls++;
           assert.equal(req.headers['x-upsert'],'false');
           assert.ok(!objects.has(key),'Duplicate attachment upload');
-          // The SDK wraps a Blob in multipart/form-data; verify that the transmitted file contains the fixture bytes.
-          assert.ok(raw.includes(png));objects.set(key,png);
+          // Exercise the SDK's real multipart encoding, not a local clone of the original fixture.
+          const form=await new Response(raw,{headers:{'content-type':req.headers['content-type']}}).formData();
+          const bytes=Buffer.from(await form.get('').arrayBuffer());
+          const metadata=JSON.parse(form.get('metadata'));
+          assert.deepEqual(bytes,png);
+          assert.deepEqual(metadata,{originalFilename:'offline-photo.png'});
+          objects.set(key,{bytes,metadata});
           if(loseUploadResponse){loseUploadResponse=false;res.writeHead(503).end(JSON.stringify({message:'Response lost after object was stored'}));return;}
           result={Key:'windows-test-attachments/'+key};
         }else if(url.pathname==='/functions/v1/drive-backup'&&body?.action==='status'){
@@ -264,9 +273,9 @@ async function run(){
     await login(refreshedB.page,'b');
     const onB=await refreshedB.page.evaluate(async projectId=>{
       const files=await window.zagPreviewPhotoList(projectId);
-      return await Promise.all(files.map(async f=>({id:f.id,bytes:[...new Uint8Array(await f.blob.arrayBuffer())]})));
+      return await Promise.all(files.map(async f=>({id:f.id,name:f.name,bytes:[...new Uint8Array(await f.blob.arrayBuffer())]})));
     },id);
-    assert.deepEqual(onB,[{id:photoId,bytes:[...png]}]);
+    assert.deepEqual(onB,[{id:photoId,name:'offline-photo.png',bytes:[...png]}]);
     step('Editing the same field on both profiles');
     await offline(app,onlineAgain.page,true);
     await editLocation(onlineAgain.page,id,'Offline same-field edit');
@@ -306,7 +315,7 @@ async function run(){
     await until(()=>remote.data.projects.find(p=>p.id===id)?.objectLocation==='Offline same-field edit','explicit resolution');
     assert.equal(remote.data.projects.find(p=>p.id===idB)?.objectLocation,'Online location');
     assert.deepEqual(writes,['b','a','b','a']);assert.equal(uploadCalls,1);assert.deepEqual(unexpected,[]);
-    console.log('PASS: second profile received identical attachment bytes; explicitly resolved edit synchronized without losing the other project');
+    console.log('PASS: second profile received original attachment name and identical bytes; explicitly resolved edit synchronized without losing the other project');
     step('Closing both profiles normally after resolution');
     await Promise.all([stopApp(app),stopApp(appB)]);app=appB=undefined;
   }catch(error){

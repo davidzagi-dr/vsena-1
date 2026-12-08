@@ -24,7 +24,11 @@ export function openAuthenticatedAttachments({client,userId,workspaceId,session,
    if(catalog.isDeleted(entry.id))continue;
    const existing=await queue.load(entry.id);
    if(existing&&existing.metadata.projectId!==projectId)throw Error('ID priponke že obstaja.');
-   const metadata=existing?.metadata??await queue.cache({...entry,created:Date.now()},await transport.download(projectId,entry.id));
+   let metadata=existing?.metadata;
+   if(!metadata){
+    const {blob,name}=await transport.download(projectId,entry.id);
+    metadata=await queue.cache({...entry,name,created:Date.now()},blob);
+   }
    if(!catalog.get(entry.id))await catalog.add(metadata);
   }
   return catalog.list(projectId);

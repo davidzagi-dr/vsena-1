@@ -160,3 +160,8 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - Starejši preizkus oblačnega zaslona zdaj vedno prestreže anonimne klice z lokalnim odgovorom 403. Pred tem je izvedel anonimni bralni klic, ki se je končal s 401. Nove ponovitve ne gredo do produkcijskega API-ja in niso potrditev dejanskega produkcijskega RLS.
 - Lokalni Linux Electron je preizkus razrešitve, prenosa slike in oba običajna zapiranja opravil uspešno. Uspešen je tudi izolirani oblačni preizkus; 142/142 razvojnih testov.
 - Naslednje: preveriti Windows ponovitev; nato preveriti prvotna imena priponk ob prenosu na drugi profil in nadaljevati ločen preizkus Gmaila ter obnove Drive.
+
+## 8. 12. 2026 – izvirna imena priponk med napravama
+
+- Nove priponke v ločenem delovnem prostoru obdržijo uporabniško ime datoteke tudi na drugem profilu. Ključ v shrambi ostane isti ID, zato se ponovitve in zaznamki brisanja ne spremenijo. Ime se prebere pri prvem prenosu iz [informacij o objektu](https://supabase.com/docs/reference/javascript/file-buckets-info). Imena nikoli ne uporabimo kot pot. Stare priponke brez imena v metapodatkih ostanejo dostopne pod ID; izvirnika za nazaj ni mogoče zanesljivo ugotoviti.
+- Linux Electron s sintetičnim strežnikom je preveril dejanski paket prenosa ter enako ime in bajte na drugem profilu. 144/144 razvojnih testov, tudi Unicode, stare priponke, neveljavna imena in ponovni poskus po napaki pri metapodatkih. Windows CI in dejanski gostovani Google/Supabase ostajata za preverjanje. Noben poslovni zapis ali kopija ni bila spremenjena.

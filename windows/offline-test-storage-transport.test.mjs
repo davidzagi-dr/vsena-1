@@ -2,9 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createTestStorageTransport} from './offline-test-storage-transport.mjs';
 function setup(){
- let approved=true,objects=new Map(),uploads=0;
- const client={auth:{async getUser(){return {data:{user:{id:'u'}}};}},from(){return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:approved?{user_id:'u'}:null};}};},storage:{from(name){assert.equal(name,'windows-test-attachments');return {async upload(path,blob,options){assert.equal(options.upsert,false);uploads++;if(objects.has(path))return {error:{message:'Duplicate'}};objects.set(path,blob);return {data:{path}};},async download(path){return {data:objects.get(path)};}};}}};
- return {client,objects,get uploads(){return uploads;},revoke(){approved=false;},transport:createTestStorageTransport({client,userId:'u',workspaceId:'windows-test'})};
+ let approved=true,objects=new Map(),metadata=new Map(),uploads=0,infoError=null;
+ const client={auth:{async getUser(){return {data:{user:{id:'u'}}};}},from(){return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:approved?{user_id:'u'}:null};}};},storage:{from(name){assert.equal(name,'windows-test-attachments');return {async upload(path,blob,options){assert.equal(options.upsert,false);uploads++;if(objects.has(path))return {error:{message:'Duplicate'}};objects.set(path,blob);metadata.set(path,options.metadata);return {data:{path}};},async download(path){return {data:objects.get(path)};},async info(path){return infoError?{error:{message:infoError}}:{data:{metadata:metadata.get(path)}};}};}}};
+ return {client,objects,metadata,failInfo(message){infoError=message;},get uploads(){return uploads;},revoke(){approved=false;},transport:createTestStorageTransport({client,userId:'u',workspaceId:'windows-test'})};
 }
 test('retry confirms same bytes without creating duplicate or overwriting',async()=>{
  const t=setup(),item={projectId:'p',id:'a',blob:new Blob(['photo'],{type:'image/png'})};
@@ -12,6 +12,26 @@ test('retry confirms same bytes without creating duplicate or overwriting',async
  assert.equal(t.objects.size,1);assert.equal(t.uploads,2);
  await assert.rejects(t.transport.send({...item,blob:new Blob(['different'])}),/ne ujema/);
  assert.equal(await t.objects.get('p/a').text(),'photo');
+});
+test('original name travels as metadata while the stable ID stays the storage key',async()=>{
+ const t=setup(),name='Izmera Šentvid.pdf',blob=new Blob(['synthetic PDF'],{type:'application/pdf'});
+ await t.transport.send({projectId:'p',id:'s',blob,name});
+ assert.deepEqual(t.metadata.get('p/s'),{originalFilename:name});
+ assert.deepEqual(await t.transport.download('p','s'),{name,blob});
+ t.failInfo('Temporary storage error');
+ await assert.rejects(t.transport.download('p','s'),/Temporary storage error/);
+ t.failInfo(null);
+ assert.deepEqual(await t.transport.download('p','s'),{name,blob});
+});
+test('legacy objects and unsafe names fall back to the attachment ID',async()=>{
+ const t=setup(),blob=new Blob(['photo'],{type:'image/png'});
+ for(const [id,name] of [['legacy',undefined],['not-a-path','../bad.jpg'],['unsafe','\x00bad.jpg']]){
+  await t.transport.send({projectId:'p',id,blob,name});
+  assert.equal(t.metadata.get('p/'+id),undefined);
+  assert.deepEqual(await t.transport.download('p',id),{name:id,blob});
+ }
+ t.metadata.set('p/legacy',{originalFilename:'../unsafe.png'});
+ assert.deepEqual(await t.transport.download('p','legacy'),{name:'legacy',blob});
 });
 test('unapproved user and invalid path cannot upload',async()=>{
  const t=setup();await assert.rejects(t.transport.send({projectId:'../p',id:'a',blob:new Blob(['x'])}),/Neveljaven/);
