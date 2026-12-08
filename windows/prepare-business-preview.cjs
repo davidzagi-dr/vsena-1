@@ -70,6 +70,14 @@ if(connected&&googleBuild?.kind!=='isolated'){
  const info=document.createElement('p');info.textContent='Ta razvojni paket ne dostopa do poslovne baze. Za spletno prijavo potrebuješ posebej pripravljen izolirani paket.';
  gate.querySelector('h2').after(info);
 }
+function mountSyncControls(...controls){
+ if(mobileIntegrationPreview){
+  const toolbar=document.createElement('section');toolbar.className='mobile-sync';toolbar.setAttribute('aria-label','Sinhronizacija');
+  for(const control of controls){control.removeAttribute('style');if(control.tagName==='BUTTON')control.className='btn secondary';}
+  toolbar.append(...controls);document.getElementById('app').before(toolbar);return;
+ }
+ document.body.append(...controls);
+}
 async function connectDesktopNotifications(userId,password,identity=null){
  if(!window.zagDesktopNotifications)return null;
  let session;
@@ -125,7 +133,8 @@ gate.querySelector('form').onsubmit=async e=>{
   window.zagPreviewFlush=async()=>{await notifications?.flush();await tail;await editor.flush();await photoTail;if(photoFailure)throw photoFailure;await catalog.flush();};
   window.zagIssueInvoice=async()=>{throw Error('Za izdajo računa je potrebna povezava.');};
   const reconnect=document.createElement('button');reconnect.textContent='Brez povezave – ponovno se prijavi za sinhronizacijo';reconnect.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';
-  reconnect.disabled=!navigator.onLine;document.body.append(reconnect);
+  reconnect.disabled=!navigator.onLine;
+  mountSyncControls(reconnect);
   const updateConnection=()=>{reconnect.disabled=!navigator.onLine;reconnect.textContent=navigator.onLine?'Povezava obnovljena – prijavi se za sinhronizacijo':'Brez internetne povezave';};
   window.addEventListener('online',updateConnection);window.addEventListener('offline',updateConnection);updateConnection();
   reconnect.onclick=async()=>{
@@ -159,8 +168,8 @@ gate.querySelector('form').onsubmit=async e=>{
  if(remember)await remembered.follow(identity.client.auth);
  else if(remembered.refreshToken)await remembered.forget();
  let incoming=null,ready=false,localVersion=0,incomingVersion=0;
- const notice=document.createElement('button');notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;notice.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';document.body.append(notice);
- const syncBadge=document.createElement('span');syncBadge.style.cssText='position:fixed;bottom:8px;left:12px;z-index:2147483646;background:var(--card,#fff);color:var(--text,#222);padding:6px 10px;border-radius:6px';syncBadge.setAttribute('role','status');document.body.append(syncBadge);
+ const notice=document.createElement('button');notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;notice.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';
+ const syncBadge=document.createElement('span');syncBadge.style.cssText='position:fixed;bottom:8px;left:12px;z-index:2147483646;background:var(--card,#fff);color:var(--text,#222);padding:6px 10px;border-radius:6px';syncBadge.setAttribute('role','status');mountSyncControls(syncBadge,notice);
  const labels={offline:'Brez povezave',syncing:'Sinhronizacija …',synced:'Sinhronizirano',pending:'Čaka na sinhronizacijo',retry:'Napaka prenosa – ponovni poskus',conflict:'Potreben pregled sprememb','auth-required':'Potrebna ponovna prijava',initialized:'Podatki naloženi'};
  const bridge=await openAuthenticatedBusinessBridge({...identity,session:syncSession,online:()=>navigator.onLine,events:window,onStatus:s=>{gate.querySelector('[role=status]').textContent=s;syncBadge.textContent=labels[s]||s;},onData:snapshot=>{if(!ready)return;incoming=snapshot;incomingVersion=localVersion;notice.hidden=false;}});
  localStorage.setItem('windows-test-user:'+email,identity.userId);

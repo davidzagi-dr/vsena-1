@@ -47,18 +47,37 @@ async function connect(){
    const p=pending.get(data.id);
    if(p){pending.delete(data.id);p(data);}
   });
-  return {
-   evaluate(expression){
-    const id=++next;
-    return new Promise((resolve,reject)=>{
-     const timer=setTimeout(()=>{pending.delete(id);reject(Error('WebView evaluation timed out.'));},5000);
-     pending.set(id,p=>{
-      clearTimeout(timer);
-      if(p.error||p.result.exceptionDetails)reject(Error(p.error?.message||p.result.exceptionDetails.exception?.description||'WebView evaluation failed.'));
-      else resolve(p.result.result.value);
-     });
-     ws.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true}}));
+  function call(method,params){
+   const id=++next;
+   return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{pending.delete(id);reject(Error('WebView command timed out: '+method));},5000);
+    pending.set(id,p=>{
+     clearTimeout(timer);
+     if(p.error||p.result.exceptionDetails)reject(Error(p.error?.message||p.result.exceptionDetails.exception?.description||'WebView command failed.'));
+     else resolve(p.result);
     });
+    ws.send(JSON.stringify({id,method,params}));
+   });
+  }
+  async function evaluate(expression){
+   const result=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
+   return result.result.value;
+  }
+  return {
+   evaluate,
+   async tap(selector){
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center',inline:'nearest'})`);
+    const point=await until(()=>evaluate(`(()=>{
+     const target=document.querySelector(${JSON.stringify(selector)});
+     if(!target||target.disabled)return null;
+     const r=target.getBoundingClientRect(),v=window.visualViewport;
+     const x=r.left+r.width/2,y=r.top+r.height/2;
+     if(!target.contains(document.elementFromPoint(x,y)))return null;
+     if(x<(v?.offsetLeft||0)||y<(v?.offsetTop||0)||x>=(v?.offsetLeft||0)+v.width||y>=(v?.offsetTop||0)+v.height)return null;
+     return {x,y};
+    })()`),'visible Android touch target '+selector,5000);
+    await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+    await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
    },
    async close(){ws.close();await adb('forward','--remove','tcp:'+port);},
   };
@@ -73,6 +92,22 @@ async function unlock(view){
    true;
  }`);
  await until(()=>view.evaluate(`typeof window.zagPreviewFlush === 'function' && !document.querySelector('dialog[open]')`),'unlocked encrypted native vault');
+}
+async function editAndTapSave(view){
+ const location='Synthetic mobile touch location';
+ await view.evaluate(`openProject(db.projects.find(p=>p.name===${JSON.stringify(title)}).id)`);
+ await view.tap('button[onclick^="openForm"][onclick*="selectedProjectId"]');
+ await until(()=>view.evaluate(`!!document.querySelector('#overlay #editor [name=objectLocation]')`),'project edit form');
+ assert.equal(await view.evaluate(`document.documentElement.scrollWidth===document.documentElement.clientWidth`),true);
+ await view.evaluate(`(()=>{
+  const input=document.querySelector('#overlay [name=objectLocation]');
+  input.value=${JSON.stringify(location)};
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+ })()`);
+ await view.tap('#overlay #editor button[type=submit]');
+ await until(()=>view.evaluate(`!document.querySelector('#overlay') && db.projects.some(p=>p.name===${JSON.stringify(title)}&&p.objectLocation===${JSON.stringify(location)})`),'saved project after Android touch');
+ await view.evaluate('window.zagPreviewFlush()');
+ console.log('PASS: Android WebView actual touch saved an offline edit in the scrolled project form');
 }
 async function verifyOfflinePdf(view){
  const click=label=>view.evaluate(`(() => {
@@ -133,6 +168,7 @@ async function run(){
   const saved=await view.evaluate(`(()=>{const project=db.projects.find(x=>x.name===${JSON.stringify(title)});return {client:db.clients.find(x=>x.id===project?.client)?.name,storage:Object.keys(localStorage),cloud:typeof window.zagPreviewCloudRead};})()`);
   assert.deepEqual(saved,{client:customer,storage:[],cloud:'undefined'});
   console.log('PASS: Android WebView cold start, actual project form and encrypted offline data after force-stop');
+  await editAndTapSave(view);
   await verifyOfflinePdf(view);
  }finally{await view?.close();}
 }

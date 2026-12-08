@@ -1,5 +1,12 @@
 @media (max-width: 720px) {
   input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px; }
+  #app .sectiontop { flex-wrap: wrap; }
+  #app label:has(> input[type=file]) { min-inline-size: 0; }
+  input[type=file] { min-inline-size: 0; max-inline-size: 100%; }
+  #toast { pointer-events: none; }
   dialog { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow: auto; }
   .mobile-compat { position: relative; z-index: 20; padding: 8px; background: #fee2e2; color: #431407; }
 }
+.mobile-sync { margin: 10px 15px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mobile-sync button { min-height: 44px; }
+@media print { .mobile-sync { display: none; } }

@@ -214,23 +214,31 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
   await page.getByRole('button',{name:'Uredi projekt',exact:true}).click();
   const location=page.locator('#editor [name=objectLocation]');
   await location.fill(value);
-  await page.getByRole('button',{name:'Shrani',exact:true}).press('Enter');
+  await page.getByRole('button',{name:'Shrani',exact:true}).tap();
   await page.locator('#overlay').waitFor({state:'detached'});
   await page.evaluate(()=>window.zagPreviewFlush());
  }
+ // File inputs must not widen the page beyond the physical viewport.
+ assert.equal(await synced.evaluate(()=>document.documentElement.scrollWidth),await synced.evaluate(()=>document.documentElement.clientWidth));
  await a.context.setOffline(true);
  await relocate(reconnected,'Offline mobile field');
  await relocate(synced,'Online mobile field');
  await waitFor(()=>state.data.projects.find(p=>p.id===projectId)?.objectLocation==='Online mobile field');
  await a.context.setOffline(false);
- await reconnected.getByRole('button',{name:'Preglej konfliktne spremembe',exact:true}).press('Enter');
+ await reconnected.getByRole('button',{name:'Preglej konfliktne spremembe',exact:true}).tap();
  const conflict=reconnected.locator('dialog[open]').filter({has:reconnected.getByRole('heading',{name:'Pregled konfliktnih sprememb'})});
  await conflict.waitFor();
  assert.equal((await conflict.locator('pre').allTextContents()).some(v=>v.includes('Offline mobile field')),true);
  assert.equal(state.data.projects.find(p=>p.id===projectId).objectLocation,'Online mobile field');
- await reconnected.evaluate(()=>{window.confirm=text=>text.startsWith('Potrdi prikazane podatke?');});
- await conflict.getByRole('button',{name:'Predogled mojih sprememb'}).press('Enter');
- await conflict.getByRole('button',{name:'Potrdi združene podatke'}).press('Enter');
+ await conflict.getByRole('button',{name:'Predogled mojih sprememb'}).tap();
+ const confirmation=reconnected.waitForEvent('dialog').then(async prompt=>{
+  const result={type:prompt.type(),message:prompt.message()};
+  await prompt.accept();
+  return result;
+ });
+ await conflict.getByRole('button',{name:'Potrdi združene podatke'}).tap();
+ assert.match((await confirmation).message,/^Potrdi prikazane podatke\?/);
+ assert.equal((await confirmation).type,'confirm');
  await conflict.waitFor({state:'hidden'});
  await waitFor(()=>state.data.projects.find(p=>p.id===projectId)?.objectLocation==='Offline mobile field');
  assert.equal(state.data.projects.length,2);
