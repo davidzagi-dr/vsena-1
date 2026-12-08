@@ -1,6 +1,6 @@
 // Security boundary for the isolated mobile login. The eventual native adapter
 // must use an OS-verified HTTPS app link and the system browser, not a WebView.
-const PATH = '/oauth/mobile/callback';
+export const callbackPath = '/oauth/mobile/callback';
 const TIMEOUT = 4 * 60 * 1000;
 const STATE = /^[a-f0-9]{64}$/;
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
@@ -15,6 +15,8 @@ function exactOrigin(value) {
      /(?:^|\.)(?:localhost|local|internal|onion)$/.test(u.hostname)) throw Error(noAuth);
  return u.origin;
 }
+export const validateMobileCallbackOrigin = exactOrigin;
+
 function parseURL(value) {
  if (typeof value !== 'string' || value.length > 4096 ||
      /[\s\\]/.test(value) || !value.startsWith('https://') || value.includes('#')) return null;
@@ -51,8 +53,8 @@ export function createMobileOAuthHandoff({callbackOrigin, authOrigin, openExtern
    return false;
   }
   const link = parseURL(href);
-  if (!link || link.origin !== callback || link.pathname !== PATH ||
-      !href.startsWith(callback + PATH + '?') || link.searchParams.get('kz_state') !== operation.state) return false;
+  if (!link || link.origin !== callback || link.pathname !== callbackPath ||
+      !href.startsWith(callback + callbackPath + '?') || link.searchParams.get('kz_state') !== operation.state) return false;
   if (queryExactly(link, ['kz_state','error'], ['error_code','error_description'])) return finish(operation, Error(cancelled));
   const code = link.searchParams.get('code');
   if (!queryExactly(link, ['kz_state','code']) || !CODE.test(code || '')) return false;
@@ -62,7 +64,7 @@ export function createMobileOAuthHandoff({callbackOrigin, authOrigin, openExtern
   if (pending) throw Error('Prijava že poteka.');
   const nonce = state();
   if (!STATE.test(nonce)) throw Error(noAuth);
-  const redirect = callback + PATH + '?kz_state=' + nonce;
+  const redirect = callback + callbackPath + '?kz_state=' + nonce;
   const operation = {state:nonce,armed:false,deadline:now()+TIMEOUT};
   const result = new Promise((resolve,reject)=>Object.assign(operation,{resolve,reject}));
   pending = operation;
