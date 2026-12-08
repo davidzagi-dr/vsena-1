@@ -19,6 +19,18 @@ html = html.replace('<body>', '<body><div style="position:fixed;bottom:0;right:0
 const saveMarker = 'const save=()=>{try{localStorage.setItem(key,JSON.stringify(db));window.zagSyncSave?.()}catch(e){toast(\'Shranjevanje ni uspelo – izvozi varnostno kopijo.\')}};';
 if(html.split(saveMarker).length!==2)throw Error('Business save hook changed');
 html=html.replace(saveMarker, "const save=()=>{if(!window.zagPreviewSave){toast('Testna shramba ni odklenjena.');return;}window.zagPreviewSave(JSON.parse(JSON.stringify(db))).catch(()=>toast('Šifrirano shranjevanje ni uspelo.'));};");
+// The shared web renderer persists JSON snapshots, sync metadata, and print
+// cache values in its native web profile. Packaged desktop data must never
+// fall back to those stores, even if a future route reaches a web helper.
+const desktopAuthGuard = String.raw`if(localPreview && !/access_token|refresh_token|type=recovery|[?&]code=/.test(location.hash+location.search)){`;
+if (html.split(desktopAuthGuard).length !== 2) throw Error('Business auth guard changed');
+html=html.replace(desktopAuthGuard,'if(localPreview){');
+const legacyAttachmentOpen='function attachmentsDb(){';
+if (html.split(legacyAttachmentOpen).length !== 2) throw Error('Legacy attachment store changed');
+html=html.replace(legacyAttachmentOpen,legacyAttachmentOpen+"throw Error('Spletna shramba priponk v namizni aplikaciji ni na voljo.');");
+html=html.replace(/\blocalStorage\b/g,'zagDesktopDisabledWebStorage');
+html=html.replace(policy,policy+"<script>const zagDesktopDisabledWebStorage=Object.freeze({getItem:()=>null,setItem:()=>{throw Error('Nešifrirano shranjevanje v namizni aplikaciji ni na voljo.');}});</script>");
+
 html=html.replace(/<\/body><\/html>\s*$/, `<script type="module">
 import {createOfflineSession} from "./offline-session.mjs";
 import {openBusinessAdapter} from "./offline-business-adapter.mjs";
@@ -33,6 +45,7 @@ import {openLocalBusinessEditor} from "./offline-local-business-editor.mjs";
 import {openTestAttachmentQueue} from "./offline-test-attachment-queue.mjs";
 import {openAuthenticatedAttachments} from "./offline-authenticated-attachments.mjs";
 import {openAttachmentCatalog} from "./offline-attachment-catalog.mjs";
+import {moveDraftAttachments} from "./offline-draft-attachments.mjs";
 const connected=false; // Enabled only in a separately generated test entry.
 const gate=document.createElement('dialog');
 gate.innerHTML=connected?'<form><h2>TEST – povezava s Supabase</h2><input name="email" type="email" required placeholder="E-pošta"><input name="loginPassword" type="password" required placeholder="Geslo za prijavo"><input name="vault" type="password" minlength="12" required placeholder="Ločeno lokalno geslo"><label><input type="checkbox" name="remember"> Ohrani prijavo na tem računalniku</label><button>Prijava</button><button type="submit" value="resume" formnovalidate>Nadaljuj shranjeno prijavo</button><button type="submit" value="google" formnovalidate>Prijava z Google</button><button type="submit" value="offline" formnovalidate>Odpri brez interneta</button><p role="status"></p></form>':'<form><h2>Odkleni testno shrambo</h2><p>Uporabi izmišljeno geslo, ne poslovnega.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
@@ -60,6 +73,7 @@ gate.querySelector('form').onsubmit=async e=>{
   window.zagPreviewPhotoList=async projectId=>Promise.all(catalog.list(projectId).map(async f=>({...f,blob:(await photos.load(f.id)).blob})));
   window.zagPreviewPhotoLoad=async id=>{const f=catalog.get(id);return f?{...f,blob:(await photos.load(id)).blob}:null;};
   window.zagPreviewPhotoSave=(projectId,files)=>photoTask(async()=>{for(const file of Array.from(files||[])){const metadata={id:crypto.randomUUID(),projectId,name:file.name||'priponka',type:file.type,created:Date.now()};await photos.save(metadata,file);await catalog.add(metadata);}await refreshProjectAttachments();});
+  window.zagPreviewPhotoTransfer=(from,to)=>photoTask(()=>moveDraftAttachments(catalog,photos.load,(metadata,blob)=>photos.save(metadata,blob),from,to));
   window.zagPreviewPhotoRemove=id=>photoTask(async()=>{if(catalog.get(id)&&confirm('Odstranim testno fotografijo?')){await catalog.markDeleted(id);await refreshProjectAttachments();}});
   window.zagPreviewFlush=async()=>{await tail;await editor.flush();await photoTail;if(photoFailure)throw photoFailure;await catalog.flush();};
   window.zagIssueInvoice=async()=>{throw Error('Za izdajo računa je potrebna povezava.');};
@@ -202,6 +216,10 @@ gate.querySelector('form').onsubmit=async e=>{
  window.setInterval(()=>{void syncPhotoProjects();},30000);
  void syncPhotoProjects();
  window.zagPreviewPhotoLoad=async id=>{const f=catalog.get(id);return f?{...f,blob:(await photos.load(id)).blob}:null;};
+ window.zagPreviewPhotoTransfer=(from,to)=>{
+ const task=photoTail.then(()=>moveDraftAttachments(catalog,photos.load,(metadata,blob)=>photos.save(to,new File([blob],metadata.name,{type:metadata.type}),metadata.id),from,to));
+ photoTail=task.then(()=>{photoError=null;},error=>{photoError=error;});return task;
+ };
  window.zagPreviewPhotoRemove=async id=>{
  const entry=catalog.get(id);if(!entry||!confirm('Odstranim testno fotografijo iz projekta?'))return;
  const task=photoTail.then(async()=>{await catalog.markDeleted(id);try{if(navigator.onLine)await photos.markDeleted(entry.projectId,id,catalog);}catch{toast('Izbris shranjen lokalno; sinhronizacija čaka.');}await refreshProjectAttachments();});
@@ -235,7 +253,16 @@ gate.querySelector('form').onsubmit=async e=>{
  window.zagPreviewPhotoRemove=async id=>{if(!confirm('Trajno izbrišem testno fotografijo?'))return;try{db.previewPhotoDeletes=[...new Set([...(db.previewPhotoDeletes||[]),id])];await adapter.save(db);await photos.remove(id);db.previewPhotos=(db.previewPhotos||[]).filter(f=>f.id!==id);db.previewPhotoDeletes=db.previewPhotoDeletes.filter(x=>x!==id);await adapter.save(db);await refreshProjectAttachments();toast('Fotografija izbrisana.');}catch(error){alert('Brisanje ni dokončano. Poskusi ponovno.');}};
  window.zagPreviewPhotoList=async projectId=>Promise.all((db.previewPhotos||[]).filter(f=>f.projectId===projectId).map(async f=>({...f,blob:(await photos.load(f.id)).blob})));
  window.zagPreviewPhotoLoad=async id=>{const f=(db.previewPhotos||[]).find(f=>f.id===id);return f?{...f,blob:(await photos.load(id)).blob}:null;};
- window.zagPreviewFlush=async()=>{await photos.flush();await adapter.flush();await sync.flush();};mountDesktopGoogle(null);gate.close();}
+ let previewPhotoMove=Promise.resolve();
+ window.zagPreviewPhotoTransfer=(from,to)=>previewPhotoMove=previewPhotoMove.then(async()=>{
+ for(const item of (db.previewPhotos||[]).filter(f=>f.projectId===from)){
+ const {blob}=await photos.load(item.id);
+ await photos.save(to,new File([blob],item.name,{type:item.type}),item.id);
+ item.projectId=to;
+ }
+ await adapter.save(db);
+ });
+ window.zagPreviewFlush=async()=>{await previewPhotoMove;await photos.flush();await adapter.flush();await sync.flush();};mountDesktopGoogle(null);gate.close();}
  catch(error){console.error('Preview unlock failed:',error);if(session)await session.close().catch(()=>{});if(photoSession)await photoSession.close().catch(()=>{});if(catalogSession)await catalogSession.close().catch(()=>{});if(syncSession)await syncSession.close().catch(()=>{});if(remembered)await remembered.close().catch(()=>{});if(auth)await auth.logout().catch(()=>{});
  gate.querySelector('[role=status]').textContent=error?.name==='OperationError'?'Napačno lokalno geslo ali poškodovana shramba.':error.message||'Odklepanje ni uspelo.';}
  finally{input.value='';if(connected)gate.querySelector('[name=loginPassword]').value='';button.disabled=false;}
@@ -243,6 +270,7 @@ gate.querySelector('form').onsubmit=async e=>{
 </script></body></html>`);
 for(const [marker,guard] of [
  ["async function attachmentList(projectId){","return window.zagPreviewPhotoList?window.zagPreviewPhotoList(projectId):[];"],
+ ["async function transferProjectAttachments(fromId,toId){","try{await window.zagPreviewPhotoTransfer?.(fromId,toId);await refreshProjectAttachments();}catch(error){console.error(error);toast('Prenos priponk ni dokončan.');}return;"],
  ["async function getProjectAttachment(fileId){","return window.zagPreviewPhotoLoad?window.zagPreviewPhotoLoad(fileId):null;"],
  ["async function removeProjectAttachment(fileId){","if(window.zagPreviewPhotoRemove)return window.zagPreviewPhotoRemove(fileId);return;"],
  ["async function uploadProjectAttachments(projectId,files){","if(!window.zagPreviewPhotoSave){toast('Testna shramba fotografij ni pripravljena.');return;}return window.zagPreviewPhotoSave(projectId,files);"],
