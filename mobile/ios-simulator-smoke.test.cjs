@@ -21,3 +21,16 @@ test('simulator instrumentation cannot run outside isolated macOS CI',()=>{
  assert.equal(run.status,1);
  assert.match(run.stderr,/restricted to the isolated macOS CI runner/);
 });
+test('simulator probe is attached just once after all embedded print templates',()=>{
+ const {instrumentHtml}=require('./ios-simulator-smoke.cjs');
+ const start=`<!doctype html><html><head><meta content="connect-src 'self';"></head><body>
+ <script>const mobileOfflinePreview=true;const offering='<head></head><body></body></html>';</script>`;
+ const footer='</body></html>\n';
+ const original=start+footer;
+ const modified=instrumentHtml(original);
+ assert.equal(modified,start+'<script defer src="./ios-simulator-fixture.js"></script>'+footer);
+ assert.throws(()=>instrumentHtml(modified),/already present/);
+ assert.throws(()=>instrumentHtml(start),/Missing outer document footer/);
+ assert.throws(()=>instrumentHtml(original.replace('const mobileOfflinePreview=true;','const mobileOfflinePreview=false;')),/local-only/);
+ assert.throws(()=>instrumentHtml(original.replace('<script>','<script>const mobileIntegrationPreview=true;')));
+});

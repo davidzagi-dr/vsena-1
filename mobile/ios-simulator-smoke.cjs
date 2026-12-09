@@ -12,18 +12,24 @@ const sourceFlag='const mobileOfflinePreview=true;';
 const isolation="connect-src 'self';";
 const runnerEnv=()=>process.env.GITHUB_ACTIONS==='true'&&process.platform==='darwin';
 
+function instrumentHtml(html){
+ assert.ok(html.includes(sourceFlag)&&html.includes(isolation),'Expected the local-only mobile build');
+ assert.doesNotMatch(html,/const mobileIntegrationPreview=true;|https:\/\/hxvwahlwcyztwzomfupy\.supabase\.co/);
+ assert.ok(!html.includes(fixture),'Fixture already present');
+ // Printing functions embed their own HTML documents. Touch only the outer
+ // document's closing body tag, never a document literal inside a script.
+ const footer=/<\/body>\s*<\/html>\s*$/i;
+ assert.match(html,footer,'Missing outer document footer');
+ return html.replace(footer,tail=>'<script defer src="./'+fixture+'"></script>'+tail);
+}
 async function instrument(){
  const htmlPath=join(iosAssets,'index.html');
- const html=await fs.readFile(htmlPath,'utf8');
- assert.ok(html.includes(sourceFlag)&&html.includes(isolation));
- assert.doesNotMatch(html,/const mobileIntegrationPreview=true;|https:\/\/hxvwahlwcyztwzomfupy\.supabase\.co/);
- assert.equal(html.split('</head>').length,2);
- assert.ok(!html.includes(fixture));
+ const html=instrumentHtml(await fs.readFile(htmlPath,'utf8'));
  const config=JSON.parse(await fs.readFile(join(iosAssets,'..','capacitor.config.json'),'utf8'));
  assert.equal(config.appId,packageId);
  assert.equal(config.server.url,undefined);
  await fs.copyFile(join(__dirname,fixture),join(iosAssets,fixture));
- await fs.writeFile(htmlPath,html.replace('</head>','<script defer src="./'+fixture+'"></script></head>'));
+ await fs.writeFile(htmlPath,html);
  console.log('Prepared simulator-only offline fixture for the local iOS bundle.');
 }
 async function sim(...args){
@@ -91,4 +97,4 @@ async function main(){
  throw Error('Pass --instrument or the simulator App.app path.');
 }
 if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});
-module.exports={chooseDevice};
+module.exports={chooseDevice,instrumentHtml};
