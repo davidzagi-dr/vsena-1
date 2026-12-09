@@ -82,6 +82,27 @@ jobs:
             "$manager" --sdk_root="$sdk" 'platforms;android-36' 'build-tools;36.0.0'
           fi
           ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" node ../android-gradle-build.cjs
+      - name: Sign and inspect the local-only phone preview
+        working-directory: mobile/android
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          build="$sdk/build-tools/36.0.0"
+          node ../android-gradle-build.cjs --unsigned-release
+          out="$RUNNER_TEMP/kamenZAGI-Android-test.apk"
+          "$build/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --out "$out" app/build/outputs/apk/release/app-release-unsigned.apk
+          "$build/apksigner" verify --verbose "$out"
+          "$build/aapt2" dump badging "$out" > "$RUNNER_TEMP/kamen-phone-info"
+          grep -Fq "name='si.zagorc.kamenzagi.mobile.preview'" "$RUNNER_TEMP/kamen-phone-info"
+          if grep -Fq application-debuggable "$RUNNER_TEMP/kamen-phone-info"; then exit 1; fi
+          unzip -p "$out" assets/capacitor.config.json > "$RUNNER_TEMP/kamen-phone-config.json"
+          node -e 'const c=require(process.argv[1]);require("node:assert/strict").equal(c.android.webContentsDebuggingEnabled,false)' "$RUNNER_TEMP/kamen-phone-config.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kamenzagi-android-phone-preview
+          path: ${{ runner.temp }}/kamenZAGI-Android-test.apk
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: kamenzagi-android-synthetic-preview
@@ -106,6 +127,10 @@ jobs:
         with:
           name: kamenzagi-android-synthetic-preview
           path: /tmp/kamen-android-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: kamenzagi-android-phone-preview
+          path: /tmp/kamen-phone
       - name: Test actual Android WebView without Internet or a Google account
         working-directory: mobile
         env:
@@ -152,4 +177,8 @@ jobs:
           shopt -s nullglob
           apks=(/tmp/kamen-android-apk/*.apk)
           [[ "${#apks[@]}" -eq 1 ]]
+          adb install /tmp/kamen-phone/kamenZAGI-Android-test.apk
+          adb shell am start -W -n si.zagorc.kamenzagi.mobile.preview/.MainActivity | tee /tmp/kamen-phone-start
+          grep -Fq 'Status: ok' /tmp/kamen-phone-start
+          adb shell pidof si.zagorc.kamenzagi.mobile.preview
           node android-webview-smoke.cjs "${apks[0]}"

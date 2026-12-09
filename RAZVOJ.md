@@ -400,3 +400,13 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - Naprej: pregledati dejanska rezultata obeh novih gradbenih opravil. Za preizkus pravega Google povratka so še potrebni podpisana testna paketa, namenski HTTPS gostitelj, ločen Supabase in odobreni testni računi.
 - Lokalno: uspešnih 13 usmerjenih testov, preverjena struktura YAML in sintaksa Bash, oba izvorna projekta ponovno ustvarjena iz nič. Izvorno prevajanje čaka na Android SDK in Xcode na CI.
 - Enotski testi Windows: 169 uspešnih, en preizkus za Windows je na Linuxu preskočen. [Ločeni mobilni CI](https://github.com/davidzagi-dr/vsena-1/actions/runs/48238748310) je v teku.
+
+## 9. 12. 2026 – varnejši paket za testni telefon
+
+Prebrani so rezultati 48238748310. Oba ločena paketa za Google sta se prevedla. Običajni Android in iOS predogled sta uspela tudi v emulatorju oziroma simulatorju. Za pravo prijavo še manjka ločeno gostovano testno okolje.
+
+V običajnem in integracijskem paketu sta posodobljena Capacitor 8.4.3 (GHSA-rvm3-566m-v7fv) in gradbena odvisnost tar 8.1.5. Po spremembi sta oba npm audit vrnila nič znanih ranljivosti. Lokalno je uspelo 25 mobilnih testov ter priprava Android in iOS projekta.
+
+CI pripravi posebej podpisan testni Android APK z izključeno možnostjo oddaljenega razhroščevanja. Preveri podpis in konfiguracijo v dejansko sestavljenem APK ter zažene njegovo dejavnost na emulatorju. Podpisni ključ trenutnega CI zagona je začasen. Namestitev druge gradnje čez isto aplikacijo na telefonu zahteva isti podpis. Preizkus z razhroščevalnim APK je namenjen le emulatorju.
+
+Namestitveni program Windows iz preverjene gradnje 48223502898 ima SHA-256 245be76dd7547fd9475601505d330b66e94630202b272cc984642694693516d7. Paket je nepodpisan in uporablja lokalni šifrirani testni profil.

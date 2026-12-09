@@ -16,6 +16,13 @@ async function verify(platform){
  assert.match(html,/connect-src 'self';/);
  assert.doesNotMatch(html,/https:\/\/hxvwahlwcyztwzomfupy\.supabase\.co/);
  if(platform==='android'){
+  assert.equal(config.android.webContentsDebuggingEnabled,false);
+  // Only the emulator's debug variant exposes the WebView test interface.
+  const debugAssets=path.join(root,'android/app/src/debug/assets');
+  await fs.mkdir(debugAssets,{recursive:true});
+  await fs.writeFile(path.join(debugAssets,'capacitor.config.json'),JSON.stringify({
+   ...config,android:{...config.android,webContentsDebuggingEnabled:true}
+  }));
   const file=path.join(root,'android/app/src/main/AndroidManifest.xml');
   let xml=await fs.readFile(file,'utf8');
   assert.match(xml,/android:allowBackup="(?:true|false)"/);

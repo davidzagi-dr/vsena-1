@@ -17,14 +17,19 @@
     "native:sync": "npm run prepare:preview && cap sync && node verify-native.cjs android && node verify-native.cjs ios"
   },
   "dependencies": {
-    "@capacitor/android": "8.3.0",
-    "@capacitor/core": "8.3.0",
+    "@capacitor/android": "8.4.3",
+    "@capacitor/core": "8.4.3",
     "@capacitor/filesystem": "8.1.6",
-    "@capacitor/ios": "8.3.0",
+    "@capacitor/ios": "8.4.3",
     "@capacitor/share": "8.0.3"
   },
   "devDependencies": {
-    "@capacitor/cli": "8.3.0",
+    "@capacitor/cli": "8.4.3",
     "playwright": "1.58.2"
+  },
+  "overrides": {
+    "@capacitor/cli": {
+      "tar": "8.1.5"
+    }
   }
 }

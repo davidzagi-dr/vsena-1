@@ -2,7 +2,7 @@
   "appId": "si.zagorc.kamenzagi.mobile.preview",
   "appName": "kamenZAGI TEST",
   "webDir": "www",
-  "android": { "webContentsDebuggingEnabled": true },
+  "android": { "webContentsDebuggingEnabled": false },
   "server": {
     "hostname": "localhost",
     "androidScheme": "https",
