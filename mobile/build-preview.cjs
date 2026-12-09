@@ -7,6 +7,7 @@ const {prepare}=require('../windows/prepare-business-preview.cjs');
 const root=path.resolve(__dirname,'..');
 const defaultOutput=path.join(__dirname,'www');
 const integrationOutput=path.join(__dirname,'www-integration');
+const nativeGoogleOutput=path.join(__dirname,'www-native-google');
 const noBackend=input=>input
  .replaceAll('https://hxvwahlwcyztwzomfupy.supabase.co','https://network-disabled.invalid')
  .replaceAll('sb_publishable_1ce2zfNQrTHfb4ag7dTLlw_nTcCLxJr','sb_publishable_mobile_preview_disabled');
@@ -46,8 +47,16 @@ async function installMobileCanvas(out){
   source.slice(0,start)+'    var iframeLoader = '+waitForPrintClone.toString()+';\n'+source.slice(end));
 }
 
-async function build({integration=false,env=process.env}={}){
- const output=integration?integrationOutput:defaultOutput;
+async function build({integration=false,nativeGoogle=false,env=process.env}={}){
+ const output=nativeGoogle?nativeGoogleOutput:integration?integrationOutput:defaultOutput;
+ let nativeStage=null;
+ if(nativeGoogle){
+  assert.ok(integration,'Native Google requires a separate integration build.');
+  const {makeStagingLinkPlan}=await import('./staging-link-plan.mjs');
+  const {parseStagingEmails}=await import('./native-capacitor-google.mjs');
+  const plan=makeStagingLinkPlan(env);
+  nativeStage={nativeGoogleStaging:true,callbackOrigin:plan.origin,emails:parseStagingEmails(env.KAMENZAGI_MOBILE_TEST_EMAILS)};
+ }
  let expectedOrigin=null;
  if(integration){
   const {readGoogleBuildEnvironment}=await import('../windows/offline-google-build-config.mjs');
@@ -63,6 +72,7 @@ async function build({integration=false,env=process.env}={}){
   const html=await fs.readFile(path.join(rendered,integration?'connected-test.html':'index.html'),'utf8');
   assert.ok(html.includes('const connected='+integration+';'));
   assert.match(html,/const mobileOfflinePreview=false;/);
+  assert.match(html,/const mobileNativeGoogle=false;/);
   if(integration){
    assert.ok(html.includes(`connect-src 'self' ${expectedOrigin};`));
    assert.ok(html.includes('TEST – ločeno okolje Supabase'));
@@ -75,6 +85,7 @@ async function build({integration=false,env=process.env}={}){
    .replace("default-src 'none';","default-src 'none'; manifest-src 'self';")
    .replace('const mobileOfflinePreview=false;', 'const mobileOfflinePreview='+!integration+';')
    .replace('const mobileIntegrationPreview=false;', 'const mobileIntegrationPreview='+integration+';')
+   .replace('const mobileNativeGoogle=false;', 'const mobileNativeGoogle='+nativeGoogle+';')
    .replace('TEST – samo izmišljeni podatki','MOBILNI TEST – samo izmišljeni podatki')
    .replace('<title>TEST – ','<title>MOBILNI TEST – ')
    .replace('</head>','<link rel="stylesheet" href="./mobile.css"><script defer src="./mobile-preview.js"></script><script defer src="./mobile-pdf.js"></script></head>'));
@@ -86,26 +97,36 @@ async function build({integration=false,env=process.env}={}){
   const manifest=JSON.parse(await fs.readFile(path.join(out,'kamen.webmanifest'),'utf8'));
   manifest.name='kamenZAGI mobilni predogled';
   manifest.short_name='kamenZAGI TEST';
-  manifest.id=integration?'./?test=mobile-integration':'./?test=mobile';
+  manifest.id=nativeGoogle?'./?test=mobile-native-google':integration?'./?test=mobile-integration':'./?test=mobile';
   await fs.writeFile(path.join(out,'kamen.webmanifest'),JSON.stringify(manifest,null,2));
   for(const name of await fs.readdir(path.join(root,'windows'))){
    if(!/^offline-[a-z-]+\.mjs$/.test(name))continue;
    await fs.writeFile(path.join(out,name),noBackend(await fs.readFile(path.join(root,'windows',name),'utf8')));
   }
   for(const name of ['mobile.css','mobile-preview.js','mobile-pdf.js'])await fs.copyFile(path.join(__dirname,name),path.join(out,name));
+  if(nativeStage){
+   for(const name of ['mobile-oauth-handoff.mjs','native-google-flow.mjs']){
+    await fs.copyFile(path.join(__dirname,name),path.join(out,name));
+   }
+   const adapter=await fs.readFile(path.join(__dirname,'native-capacitor-google.mjs'),'utf8');
+   await fs.writeFile(path.join(out,'native-capacitor-google.mjs'),adapter.replaceAll("from '../windows/","from './"));
+   await fs.writeFile(path.join(out,'mobile-native-google-config.mjs'),'export default '+JSON.stringify(nativeStage)+';\n');
+  }
   const files=await allFiles(out);
-  const hash=createHash('sha256');
-  for(const entry of files){hash.update(entry+'\0');hash.update(await fs.readFile(path.join(out,entry)));}
-  const worker=await fs.readFile(path.join(__dirname,'mobile-sw.js'),'utf8');
-  hash.update(worker);
-  const id=hash.digest('hex').slice(0,20);
-  await fs.writeFile(path.join(out,'mobile-sw.js'),
-   'const VERSION='+JSON.stringify(id)+', STATIC='+JSON.stringify(files)+';\n'+worker);
+  if(!nativeStage){
+   const hash=createHash('sha256');
+   for(const entry of files){hash.update(entry+'\0');hash.update(await fs.readFile(path.join(out,entry)));}
+   const worker=await fs.readFile(path.join(__dirname,'mobile-sw.js'),'utf8');
+   hash.update(worker);
+   const id=hash.digest('hex').slice(0,20);
+   await fs.writeFile(path.join(out,'mobile-sw.js'),
+    'const VERSION='+JSON.stringify(id)+', STATIC='+JSON.stringify(files)+';\n'+worker);
+  }
   assert.ok(!(await allFiles(out)).includes('connected-test.html'));
   await fs.rm(output,{recursive:true,force:true});
   await fs.cp(out,output,{recursive:true});
   console.log('Prepared isolated mobile preview with '+files.length+' cached assets. No backend was accessed.');
  }finally{await fs.rm(temp,{recursive:true,force:true});}
 }
-if(require.main===module)build({integration:process.argv.includes('--isolated')}).catch(error=>{console.error(error.message);process.exitCode=1;});
+if(require.main===module)build({integration:process.argv.includes('--isolated'),nativeGoogle:process.argv.includes('--native-google')}).catch(error=>{console.error(error.message);process.exitCode=1;});
 module.exports={build};

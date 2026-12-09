@@ -57,14 +57,33 @@ import {createUpdateGuard,desktopUpdateOverlay} from "./offline-update-guard.mjs
 const connected=false; // Enabled only in a separately generated test entry.
 const mobileOfflinePreview=false; // Enabled only in the isolated mobile package.
 const mobileIntegrationPreview=false; // Opt-in mobile SDK integration fixture.
+const mobileNativeGoogle=false; // Enabled only in the distinct native staging assets.
 const googleBuild=null;
 const gate=document.createElement('dialog');
 gate.innerHTML=connected?'<form><h2>TEST – povezava s Supabase</h2><input name="email" type="email" required placeholder="E-pošta"><input name="loginPassword" type="password" required placeholder="Geslo za prijavo"><input name="vault" type="password" minlength="12" required placeholder="Ločeno lokalno geslo"><label><input type="checkbox" name="remember"> Ohrani prijavo na tem računalniku</label><button>Prijava</button><button type="submit" value="resume" formnovalidate>Nadaljuj shranjeno prijavo</button><button type="submit" value="google" formnovalidate>Prijava z Google</button><button type="submit" value="offline" formnovalidate>Odpri brez interneta</button><p role="status"></p></form>':'<form><h2>Odkleni testno shrambo</h2><p>Izberi izmišljeno geslo z vsaj 12 znaki. Ob naslednjem zagonu uporabi isto. Ne uporabljaj poslovnega gesla.</p><input type="password" minlength="12" required autocomplete="off"><button>Odkleni</button><p role="status"></p></form>';
 document.body.append(gate);
+const supportsMobileGoogle=mobileNativeGoogle&&window.Capacitor?.isNativePlatform?.()===true&&
+ ['ios','android'].includes(window.Capacitor.getPlatform?.())&&['App','Browser'].every(name=>window.Capacitor.isPluginAvailable?.(name)===true);
+let cancelMobileGoogle=null;
 if(mobileIntegrationPreview){
- gate.querySelector('button[value=google]').remove();
+ if(!supportsMobileGoogle)gate.querySelector('button[value=google]').remove();
  gate.querySelector('h2').textContent='MOBILNI TEST – ločena prijava';
- const note=document.createElement('p');note.textContent='Samo sintetični računi. Mobilna Google prijava še ni na voljo.';gate.querySelector('h2').after(note);
+ const note=document.createElement('p');
+ note.textContent=supportsMobileGoogle?'Uporabi izključno odobren testni Google račun.':
+  mobileNativeGoogle?'Google preizkus zahteva namensko izvorno aplikacijo z vtičnikoma App in Browser.':
+  'Samo sintetični računi. Mobilna Google prijava še ni na voljo.';
+ gate.querySelector('h2').after(note);
+ if(mobileNativeGoogle){
+  const password=gate.querySelector('[name=loginPassword]');password.hidden=true;password.disabled=true;
+  const passwordLogin=gate.querySelector('button');passwordLogin.hidden=true;
+  if(!supportsMobileGoogle)for(const control of gate.querySelectorAll('button,input'))control.disabled=true;
+  else {
+   const cancel=Object.assign(document.createElement('button'),{type:'button',textContent:'Prekliči Google prijavo',hidden:true});
+   cancel.onclick=()=>cancelMobileGoogle?.();
+   gate.querySelector('button[value=google]').after(cancel);
+   gate.cancelGoogle=cancel;
+  }
+ }
 }
 if(connected&&googleBuild?.kind!=='isolated'){
  const info=document.createElement('p');info.textContent='Ta razvojni paket ne dostopa do poslovne baze. Za spletno prijavo potrebuješ posebej pripravljen izolirani paket.';
@@ -110,6 +129,8 @@ gate.querySelector('form').onsubmit=async e=>{
  e.preventDefault();const input=gate.querySelector(connected?'[name=vault]':'input'),button=gate.querySelector('button');if(button.disabled)return;button.disabled=true;
  let session,auth,syncSession,photoSession,catalogSession,remembered,notifications;
  try{if(connected){
+ if(mobileNativeGoogle&&(!supportsMobileGoogle||!['google','resume','offline'].includes(e.submitter?.value)))
+  throw Error('Za ta preizkus uporabi namensko izvorno aplikacijo in testni Google račun.');
  const localOnly=e.submitter?.value==='offline';
  let email=gate.querySelector('[name=email]').value.trim().toLowerCase();
  if(localOnly){
@@ -149,7 +170,13 @@ gate.querySelector('form').onsubmit=async e=>{
   document.querySelector('.sidefoot').replaceChildren(lock);
   gate.close();render();notifications?.start();toast('Lokalno delo – za sinhronizacijo se ponovno prijavi prek spleta.');return;
  }
- auth=createDesktopAuth(window.supabase.createClient,googleBuild?.config,googleBuild?.policy);
+ if(mobileNativeGoogle){
+  const [{createCapacitorStagingGoogle},{default:stage}]=await Promise.all([
+   import('./native-capacitor-google.mjs'),import('./mobile-native-google-config.mjs')
+  ]);
+  auth=createCapacitorStagingGoogle({capacitor:window.Capacitor,stage,googleBuild,createClient:window.supabase.createClient});
+  if(!auth)throw Error('Mobilna Google prijava ni na voljo.');
+ }else auth=createDesktopAuth(window.supabase.createClient,googleBuild?.config,googleBuild?.policy);
  let identity;
  const resume=e.submitter?.value==='resume';
  const remember=resume||gate.querySelector('[name=remember]').checked;
@@ -159,9 +186,17 @@ gate.querySelector('form').onsubmit=async e=>{
   remembered=await openRememberedLogin(userId,input.value);
   identity=await auth.resume(remembered.refreshToken,userId);
  }else if(e.submitter?.value==='google'){
-  if(mobileIntegrationPreview)throw Error('Mobilna Google prijava še ni na voljo.');
+  if(mobileIntegrationPreview&&!mobileNativeGoogle)throw Error('Mobilna Google prijava še ni na voljo.');
   if(input.value.length<12)throw Error('Vnesi lokalno geslo z najmanj 12 znaki.');
-  try{const redirect=await window.zagGoogleDesktop.begin();const url=await auth.beginGoogleLogin(redirect);const code=await window.zagGoogleDesktop.complete(url);identity=await auth.finishGoogleLogin(code);const result=await identity.client.auth.getUser();email=String(result.data?.user?.email||'').trim().toLowerCase();if(!email)throw Error('Manjka e-pošta uporabnika.');}finally{await window.zagGoogleDesktop.cancel();}
+  if(mobileNativeGoogle){
+   cancelMobileGoogle=auth.cancel;gate.cancelGoogle.hidden=false;
+   try{identity=await auth.signIn();}
+   finally{cancelMobileGoogle=null;gate.cancelGoogle.hidden=true;}
+  }else{
+   try{const redirect=await window.zagGoogleDesktop.begin();const url=await auth.beginGoogleLogin(redirect);const code=await window.zagGoogleDesktop.complete(url);identity=await auth.finishGoogleLogin(code);}
+   finally{await window.zagGoogleDesktop.cancel();}
+  }
+  const result=await identity.client.auth.getUser();email=String(result.data?.user?.email||'').trim().toLowerCase();if(!email)throw Error('Manjka e-pošta uporabnika.');
  }else identity=await auth.login(gate.querySelector('[name=email]').value,gate.querySelector('[name=loginPassword]').value);
  syncSession=await createOfflineSession('business-cloud-test:'+identity.userId,input.value);
  if(!remembered)remembered=await openRememberedLogin(identity.userId,input.value);

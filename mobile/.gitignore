@@ -3,3 +3,5 @@ node_modules/
 android/
 ios/
 www-integration/
+
+/www-native-google/
