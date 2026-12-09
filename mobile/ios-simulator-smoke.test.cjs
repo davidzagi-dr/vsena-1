@@ -1,0 +1,23 @@
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const {spawnSync}=require('node:child_process');
+const {join}=require('node:path');
+const {chooseDevice}=require('./ios-simulator-smoke.cjs');
+const id=n=>'AB000000-0000-0000-0000-00000000000'+n;
+const phone=(n,state='Shutdown',isAvailable=true)=>({name:'iPhone test',udid:id(n),state,isAvailable});
+test('iOS fixture chooses newest available iPhone and prefers an already booted one on that runtime',()=>{
+ const devices={
+  'com.apple.CoreSimulator.SimRuntime.iOS-18-9':[phone(0,'Booted')],
+  'com.apple.CoreSimulator.SimRuntime.iOS-18-10':[phone(1),phone(2,'Booted')],
+  'com.apple.CoreSimulator.SimRuntime.iOS-26-0':[phone(3,'Shutdown',false),{...phone(8),name:'iPad synthetic'}],
+  'com.apple.CoreSimulator.SimRuntime.tvOS-27-0':[phone(4,'Booted')],
+ };
+ assert.equal(chooseDevice({devices}).udid,id(2));
+ assert.equal(chooseDevice({}),undefined);
+});
+test('simulator instrumentation cannot run outside isolated macOS CI',()=>{
+ const run=spawnSync(process.execPath,[join(__dirname,'ios-simulator-smoke.cjs'),'--instrument'],
+  {env:{...process.env,GITHUB_ACTIONS:'false'},encoding:'utf8'});
+ assert.equal(run.status,1);
+ assert.match(run.stderr,/restricted to the isolated macOS CI runner/);
+});
