@@ -7,7 +7,7 @@
     "prepare:preview": "node build-preview.cjs",
     "prepare:integration": "node build-preview.cjs --isolated",
     "prepare:staging-links": "node staging-link-plan.mjs",
-    "test": "node --test mobile-pdf.test.cjs mobile-preview.test.cjs mobile-integration.test.cjs mobile-oauth-handoff.test.mjs staging-link-plan.test.mjs native-google-flow.test.mjs ios-simulator-smoke.test.cjs native-capacitor-google.test.mjs",
+    "test": "node --test mobile-pdf.test.cjs mobile-preview.test.cjs mobile-integration.test.cjs mobile-oauth-handoff.test.mjs staging-link-plan.test.mjs native-google-flow.test.mjs ios-simulator-smoke.test.cjs native-capacitor-google.test.mjs android-gradle-build.test.cjs",
     "android:init": "npm run prepare:preview && cap add android && node verify-native.cjs android",
     "ios:init": "npm run prepare:preview && cap add ios && node verify-native.cjs ios",
     "android:sync": "npm run prepare:preview && cap sync android && node verify-native.cjs android",

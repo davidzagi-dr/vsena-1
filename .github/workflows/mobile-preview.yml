@@ -41,13 +41,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: npm ci --prefix windows --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix mobile --ignore-scripts --no-audit --no-fund
+      - run: npm run android:init --prefix mobile
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - run: npm ci --prefix windows --ignore-scripts --no-audit --no-fund
-      - run: npm ci --prefix mobile --ignore-scripts --no-audit --no-fund
-      - run: npm run android:init --prefix mobile
+          cache: gradle
+          cache-dependency-path: |
+            mobile/package-lock.json
+            mobile/android/**/*.gradle
+            mobile/android/gradle/wrapper/gradle-wrapper.properties
       - name: Compile unsigned-for-release Android sandbox
         working-directory: mobile/android
         run: |
@@ -58,7 +63,7 @@ jobs:
             [[ -n "$manager" && -x "$manager" ]] || { echo "Android SDK command-line tools unavailable"; exit 1; }
             "$manager" --sdk_root="$sdk" 'platforms;android-36' 'build-tools;36.0.0'
           fi
-          ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" bash gradlew --no-daemon assembleDebug
+          ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" node ../android-gradle-build.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: kamenzagi-android-synthetic-preview
