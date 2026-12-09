@@ -37,7 +37,7 @@ jobs:
           plist="$app/Info.plist"
           [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$plist")" == si.zagorc.kamenzagi.mobile.preview ]]
           [[ "$(/usr/libexec/PlistBuddy -c 'Print DTPlatformName' "$plist")" == iphoneos ]]
-          lipo -verify_arch arm64 "$app/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$plist")"
+          lipo "$app/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$plist")" -verify_arch arm64
           test -s "$app/PrivacyInfo.xcprivacy"
           test ! -e "$app/public/ios-simulator-fixture.js"
           grep -Fq 'const mobileOfflinePreview=true;' "$app/public/index.html"

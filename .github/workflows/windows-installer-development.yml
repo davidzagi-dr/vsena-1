@@ -66,6 +66,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $install = Start-Process -FilePath $current[0].FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
             if ($install.ExitCode -ne 0) { throw "Upgrade NSIS exit $($install.ExitCode)" }
+            $shell = New-Object -ComObject WScript.Shell
+            $desktops = @([Environment]::GetFolderPath('DesktopDirectory'), [Environment]::GetFolderPath('CommonDesktopDirectory'))
+            $matchesTarget = @($desktops | Where-Object { $_ -and (Test-Path -LiteralPath $_) } |
+              ForEach-Object { Get-ChildItem -LiteralPath $_ -Filter '*.lnk' } |
+              Where-Object { $shell.CreateShortcut($_.FullName).TargetPath -eq $exe })
+            if ($matchesTarget.Count -lt 1) { throw 'Installed app has no working desktop shortcut' }
             node installed-upgrade-smoke.cjs verify $exe $profile $version
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             node installed-smoke.cjs $exe

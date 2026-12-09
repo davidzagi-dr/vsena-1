@@ -6,6 +6,8 @@ const path=require('node:path');
 const {test}=require('node:test');
 const {build}=require('./build-preview.cjs');
 const {chromium,webkit,devices}=require('playwright');
+const jpeg=require('jpeg-js');
+const jsQR=require('jsqr');
 const {jsPDF}=require('../windows/node_modules/jspdf');
 
 const www=path.join(__dirname,'www');
@@ -134,6 +136,29 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    const exported=await fs.readFile(await download.path());
    assert.equal(exported.subarray(0,5).toString(),'%PDF-');
    assert.ok(exported.length>500);
+   await exportDialog.getByRole('button',{name:'Zapri'}).click();
+   await page.evaluate(()=>{
+    const c=db.clients.find(c=>c.name==='Testna mobilna stranka');
+    db.invoices.push({id:'synthetic-qr',number:'004-26',date:'2026-12-01',dueDate:'2026-12-15',client:c.id,items:[{desc:'Testna polica',unit:'kos',qty:2,price:50}],discount:10,vat:22,status:'Poslano',amount:90});
+    openDoc('invoices','synthetic-qr');
+   });
+   await page.getByRole('button',{name:/Natisni račun/}).click();
+   const invoiceDownload=page.waitForEvent('download');
+   await exportDialog.getByRole('link',{name:'Prenesi PDF'}).click();
+   const invoice=await invoiceDownload;
+   assert.equal(invoice.suggestedFilename(),'Račun 004-26.pdf');
+   const bytes=await fs.readFile(await invoice.path());
+   // jsPDF stores the rendered A4 page as one JPEG inside this fixture PDF.
+   assert.equal((bytes.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,1);
+   const start=bytes.indexOf(Buffer.from([0xff,0xd8,0xff]));
+   const end=bytes.indexOf(Buffer.from([0xff,0xd9]),start+3);
+   assert.ok(start>=0&&end>start,'missing rendered invoice page');
+   const image=jpeg.decode(bytes.subarray(start,end+2),{useTArray:true});
+   const code=jsQR(new Uint8ClampedArray(image.data.buffer,image.data.byteOffset,image.data.byteLength),image.width,image.height);
+   assert.ok(code,'UPN must be readable from the exported invoice');
+   const fields=code.data.split('\n');
+   assert.equal(fields[8],'00000010980');
+   assert.equal(fields[15],'SI00004-26');
    assert.deepEqual(external,[]);
   }finally{await browser.close();}
  });

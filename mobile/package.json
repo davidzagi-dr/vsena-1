@@ -25,6 +25,8 @@
   },
   "devDependencies": {
     "@capacitor/cli": "8.4.3",
+    "jpeg-js": "0.4.4",
+    "jsqr": "1.4.0",
     "playwright": "1.58.2"
   },
   "overrides": {

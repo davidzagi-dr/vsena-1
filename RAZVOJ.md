@@ -414,3 +414,11 @@ Namestitveni program Windows iz preverjene gradnje 48223502898 ima SHA-256 245be
 ## 9. 12. 2026 – priprava za fizični iPhone in TestFlight
 
 Pred dodajanjem simulatorjskih testnih datotek CI posebej zgradi Release arhiv za cilj iphoneos. Preveri arm64, identifikator lokalnega predogleda in vključeno oznako zasebnosti. Arhiv je brez podpisa. Navodila za Windows, APK, podpis v Xcode, interno skupino TestFlight in varen prehod na poslovne podatke so v docs/testne-namestitve.md. Podpisana gradnja za fizični iPhone zahteva lastnikovo ekipo Apple Developer.
+
+## 9. 12. 2026 – preverjanje UPN iz izvoženega mobilnega računa
+
+Mobilni preizkus na izmišljenem izdanem računu iz dveh polic po 50 EUR, 10 % popusta in 22 % DDV prebere QR iz izrisane strani dejansko prenesenega PDF. Preveri 109,80 EUR in sklic SI00004-26. Lokalno je uspelo vseh 30 mobilnih preizkusov s Chromiumom. GitHub posebej preverja tudi WebKit. Pravila izdajanja in številčenja ostajajo obstoječa.
+
+Obe ločeni mobilni sestavi na popravljenem Capacitorju sta se uspešno prevedli v postopku 48240338760. Prvi arhiv za fizični iPhone se je zgradil, preverjanje pa je zaznalo napačen vrstni red argumentov orodja lipo. Popravljena kontrola pregleda arhitekturo pred simulatorjskim preizkusom. Windows namestitveni preizkus po nadgradnji dodatno preverja, da bližnjica na namizju kaže na dejansko nameščeni EXE.
+
+Androidova prva telefonska Release gradnja je uspela, podpis pa je pričakoval debug.keystore na napačni sistemski poti. Telefonski paket sedaj dobi lasten začasni preskusni ključ v imeniku izvajalnika. Po preverbi se ključ odstrani. Izolirani emulator preide na svoj ločeno podpisani razhroščevalni paket šele po zagonu praznega telefonskega predogleda.
