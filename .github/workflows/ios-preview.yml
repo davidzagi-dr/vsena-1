@@ -27,6 +27,21 @@ jobs:
       - run: npm run ios:init --prefix mobile
       - name: Check Xcode and simulator SDK
         run: xcodebuild -version && xcodebuild -showsdks
+      - name: Archive the clean local-only app for an iPhone before simulator instrumentation
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/kamenZAGI-test.xcarchive"
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$archive" CODE_SIGNING_ALLOWED=NO archive
+          app="$archive/Products/Applications/App.app"
+          plist="$app/Info.plist"
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$plist")" == si.zagorc.kamenzagi.mobile.preview ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print DTPlatformName' "$plist")" == iphoneos ]]
+          lipo -verify_arch arm64 "$app/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$plist")"
+          test -s "$app/PrivacyInfo.xcprivacy"
+          test ! -e "$app/public/ios-simulator-fixture.js"
+          grep -Fq 'const mobileOfflinePreview=true;' "$app/public/index.html"
+          if grep -Fq 'ios-simulator-fixture.js' "$app/public/index.html"; then exit 1; fi
       - name: Add synthetic smoke probe to the simulator bundle only
         run: node mobile/ios-simulator-smoke.cjs --instrument
       - name: Compile iOS simulator app without signing

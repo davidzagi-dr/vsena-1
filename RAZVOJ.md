@@ -410,3 +410,7 @@ V običajnem in integracijskem paketu sta posodobljena Capacitor 8.4.3 (GHSA-rvm
 CI pripravi posebej podpisan testni Android APK z izključeno možnostjo oddaljenega razhroščevanja. Preveri podpis in konfiguracijo v dejansko sestavljenem APK ter zažene njegovo dejavnost na emulatorju. Podpisni ključ trenutnega CI zagona je začasen. Namestitev druge gradnje čez isto aplikacijo na telefonu zahteva isti podpis. Preizkus z razhroščevalnim APK je namenjen le emulatorju.
 
 Namestitveni program Windows iz preverjene gradnje 48223502898 ima SHA-256 245be76dd7547fd9475601505d330b66e94630202b272cc984642694693516d7. Paket je nepodpisan in uporablja lokalni šifrirani testni profil.
+
+## 9. 12. 2026 – priprava za fizični iPhone in TestFlight
+
+Pred dodajanjem simulatorjskih testnih datotek CI posebej zgradi Release arhiv za cilj iphoneos. Preveri arm64, identifikator lokalnega predogleda in vključeno oznako zasebnosti. Arhiv je brez podpisa. Navodila za Windows, APK, podpis v Xcode, interno skupino TestFlight in varen prehod na poslovne podatke so v docs/testne-namestitve.md. Podpisana gradnja za fizični iPhone zahteva lastnikovo ekipo Apple Developer.
