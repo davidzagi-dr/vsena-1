@@ -29,3 +29,16 @@ CI pred preizkusom simulatorja posebej prevede izvorno kodo za fizični iPhone b
 1. V ločenem okolju preveri Google prijavo z dvema odobrenima računoma, zavrnitev neodobrenega uporabnika, ločena nabiralnika, skupni projekt in obnovo Drive kopije v prazno zbirko. Pošiljanje strankam med temi preizkusi ostane izključeno.
 2. Pred prehodom zabeleži prejšnjo preverjeno različico, zadnjo uspešno kopijo in rezultat vaje obnove. Za številčenje računov uporabi postopek iz `docs/invoice-numbering-rollout.md`. Preveri združljivost lokalne shrambe s prejšnjo različico in ohranitev čakajočih sprememb.
 3. Po odobritvi lastnika uporabi podpisane poslovne pakete in najprej preveri eno napravo. Preveri odklep, odpiranje obstoječega projekta, stanje sinhronizacije in številke izdanih računov. Ob napaki ustavi širjenje, zavaruj lokalne čakajoče spremembe in uporabi preverjeno združljivo prejšnjo različico. Obnovitev poslovne zbirke je ločena odločitev lastnika.
+
+## Trajni podpis za nadgradnje testnega Androida
+
+Enkrat ustvari **namenski testni** ključ na lastnem računalniku z JDK. V terminalu izvedi spodnji ukaz in geslo vnesi v interaktivni poziv. Datoteko in njeno zaščiteno varnostno kopijo hrani zunaj repozitorija.
+
+```sh
+keytool -genkeypair -storetype PKCS12 -keystore kamenzagi-test.p12 -alias kamenzagi-test -keyalg RSA -keysize 3072 -validity 10000
+keytool -list -v -keystore kamenzagi-test.p12 -alias kamenzagi-test
+```
+
+V GitHub Settings → Environments ustvari okolje `android-test-signing` in ga omeji na `windows-development`. Dodaj okoljski skrivnosti `KAMENZAGI_TEST_KEYSTORE_B64` (base64 celotnega PKCS12) in `KAMENZAGI_TEST_STORE_PASS`. V okoljsko spremenljivko `KAMENZAGI_TEST_CERT_SHA256` zapiši javni SHA-256 prstni odtis certifikata iz izpisa keytool. Nazadnje pod Settings → Secrets and variables → Actions → Variables nastavi repozitorijsko spremenljivko `KAMENZAGI_SIGN_TEST_PHONE=true`. Vrednosti ključa in gesla vnesi neposredno pri ponudniku. Preglej, kdo lahko spreminja razvojno vejo in podpisno okolje.
+
+Na telefonu za večkratne nadgradnje izberi vedno artefakt **kamenzagi-android-test-upgrade**. Skrivnosti so dostopne le ločenemu podpisnemu opravilu po uspešnih mobilnih testih. Preveri identiteto paketa, številko gradnje in prstni odtis certifikata. Številka nove gradnje narašča z mobilnim CI. Ob napačnem ali manjkajočem ključu trajno podpisani artefakt ne nastane. Prejšnji začasno podpisani APK ima drug certifikat. Če že vsebuje podatke, ga ohrani; neposredna nadgradnja z novim podpisom na isti napravi ni mogoča.

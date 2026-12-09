@@ -190,3 +190,48 @@ jobs:
           # This disposable emulator has just launched a fresh, empty phone fixture.
           adb -s "$ANDROID_SERIAL" uninstall si.zagorc.kamenzagi.mobile.preview
           node android-webview-smoke.cjs "${apks[0]}"
+  sign-phone-upgrade:
+    if: github.ref == 'refs/heads/windows-development' && vars.KAMENZAGI_SIGN_TEST_PHONE == 'true'
+    needs: [browser, android-webview]
+    environment: android-test-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kamenzagi-android-phone-preview
+          path: phone-input
+      - name: Sign the verified phone build with the persistent test identity
+        env:
+          STORE_B64: ${{ secrets.KAMENZAGI_TEST_KEYSTORE_B64 }}
+          STORE_PASS: ${{ secrets.KAMENZAGI_TEST_STORE_PASS }}
+          CERT_SHA256: ${{ vars.KAMENZAGI_TEST_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${STORE_B64:?Missing test keystore}" "${STORE_PASS:?Missing test password}" "${CERT_SHA256:?Missing pinned certificate}"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools/36.0.0"
+          src=phone-input/kamenZAGI-Android-test.apk
+          "$sdk/apksigner" verify "$src"
+          "$sdk/aapt2" dump badging "$src" > "$RUNNER_TEMP/phone.info"
+          grep -Fq "package: name='si.zagorc.kamenzagi.mobile.preview' versionCode='$GITHUB_RUN_NUMBER'" "$RUNNER_TEMP/phone.info"
+          if grep -Fq application-debuggable "$RUNNER_TEMP/phone.info"; then exit 1; fi
+          keyfile="$(mktemp "$RUNNER_TEMP/kamenzagi-key-XXXXXX")"
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s' "$STORE_B64" | base64 --decode > "$keyfile"
+          unset STORE_B64
+          expected="${CERT_SHA256//:/}"
+          [[ "$expected" =~ ^[[:xdigit:]]{64}$ ]]
+          actual="$(keytool -exportcert -alias kamenzagi-test -keystore "$keyfile" -storepass:env STORE_PASS | sha256sum | cut -d' ' -f1)"
+          [[ "$actual" == "${expected,,}" ]] || { echo 'Wrong test certificate'; exit 1; }
+          mkdir signed-phone
+          out=signed-phone/kamenZAGI-Android-test.apk
+          "$sdk/apksigner" sign --ks "$keyfile" --ks-key-alias kamenzagi-test --ks-pass env:STORE_PASS --out "$out" "$src"
+          "$sdk/apksigner" verify --print-certs "$out" > "$RUNNER_TEMP/phone.cert"
+          grep -Fxiq "Signer #1 certificate SHA-256 digest: $actual" "$RUNNER_TEMP/phone.cert"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kamenzagi-android-test-upgrade
+          path: signed-phone/*.apk
+          if-no-files-found: error
+          retention-days: 14

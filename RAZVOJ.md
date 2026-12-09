@@ -432,3 +432,7 @@ Dodana je ponovna namestitev istega Windows EXE po že uspešni nadgradnji. Test
 ## 9. 12. 2026 – preverjanje po popoldanskem prevzemu
 
 Na d18a23f so uspeli Windows ponovna namestitev in nadgradnja, arhiv arm64 ter iPhone simulator, prevajanje obeh Google integracij in Android emulator. Pri mobilnem CI 48241345379 pa je padel WebKit. Bralnik iz PDF testnega računa na izvajalniku Ubuntu ni prebral UPN. Skupni generator PDF zdaj poleg izrisa dokumenta vstavi neposreden brezizgubni izris QR s štirimi moduli belega roba na mestu iz tiskovne predloge. Test še naprej bere vrednost in referenco iz celotne končne strani pri 150 dpi. Diskont, DDV in številka računa ostanejo podatki iz obstoječega obrazca.
+
+## 9. 12. 2026 – podpis za ponavljajoče se namestitve testnega Androida
+
+Mobilni CI dodeli APK zaporedno številko gradnje. Dodano je ločeno izbirno podpisno opravilo po preverbi WebKita in Android emulatorja. Zasebni ključ prejme iz zaščitenega GitHub okolja, preveri javni prstni odtis pred podpisom in po njem ter objavi ločen artefakt kamenzagi-android-test-upgrade. Za prvo uporabo skrbnik nastavi svoj namenski testni ključ po docs/testne-namestitve.md. Dosedanjih začasnih ključev ni mogoče obnoviti. Trajna podpisa dveh izdanih različic bosta preverljiva po nastavitvi istega ključa.

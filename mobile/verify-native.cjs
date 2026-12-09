@@ -16,6 +16,14 @@ async function verify(platform){
  assert.match(html,/connect-src 'self';/);
  assert.doesNotMatch(html,/https:\/\/hxvwahlwcyztwzomfupy\.supabase\.co/);
  if(platform==='android'){
+  if(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_WORKFLOW==='Isolated mobile preview'){
+   const version=Number(process.env.GITHUB_RUN_NUMBER);
+   assert.ok(Number.isInteger(version)&&version>=1&&version<=2100000000,'Invalid phone build number');
+   const gradle=path.join(root,'android/app/build.gradle');
+   const source=await fs.readFile(gradle,'utf8');
+   assert.equal((source.match(/^\s*versionCode \d+$/gm)||[]).length,1,'Expected one Android versionCode');
+   await fs.writeFile(gradle,source.replace(/^(\s*versionCode )\d+$/m,(_,prefix)=>prefix+version));
+  }
   assert.equal(config.android.webContentsDebuggingEnabled,false);
   // Only the emulator's debug variant exposes the WebView test interface.
   const debugAssets=path.join(root,'android/app/src/debug/assets');
