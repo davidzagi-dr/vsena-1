@@ -8,13 +8,21 @@ async function runGradleWithRetry(run,{delay=ms=>new Promise(resolve=>setTimeout
  await delay(60000);
  return (await run()).status;
 }
-function build(){
- const result=spawnSync('bash',['gradlew','--no-daemon','--max-workers=2','assembleDebug'],
+function gradleTask(args){
+ if(args.length===0)return 'assembleDebug';
+ if(args.length===1&&args[0]==='--unsigned-release')return 'assembleRelease';
+ throw new Error('Expected only the optional --unsigned-release flag.');
+}
+function build(task){
+ const result=spawnSync('bash',['gradlew','--no-daemon','--max-workers=2',task],
   {encoding:'utf8',timeout:390000,maxBuffer:8*1024*1024});
  if(result.error)console.error(result.error.message);
  process.stdout.write(result.stdout||'');process.stderr.write(result.stderr||'');
  return {status:Number.isInteger(result.status)?result.status:1,output:(result.stdout||'')+'\n'+(result.stderr||'')};
 }
-if(require.main===module)runGradleWithRetry(build,{log:console.warn}).then(code=>{process.exitCode=code;})
+if(require.main===module)Promise.resolve().then(()=>{
+ const task=gradleTask(process.argv.slice(2));
+ return runGradleWithRetry(()=>build(task),{log:console.warn});
+}).then(code=>{process.exitCode=code;})
  .catch(error=>{console.error(error.message);process.exitCode=1;});
-module.exports={runGradleWithRetry};
+module.exports={gradleTask,runGradleWithRetry};

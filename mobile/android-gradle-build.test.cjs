@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {runGradleWithRetry}=require('./android-gradle-build.cjs');
+const {gradleTask,runGradleWithRetry}=require('./android-gradle-build.cjs');
 const throttle="Could not GET 'https://repo.maven.apache.org/maven2/org/fixture'. Received status code 429 from server: Too Many Requests";
 const fixtures=[
  ['successful compile runs once',[{status:0}],0,0],
@@ -15,4 +15,10 @@ for(const [label,results,expected,retries] of fixtures)test(label,async()=>{
  assert.equal(result,expected);
  assert.equal(waits,retries);
  assert.equal(calls,retries+1);
+});
+test('ordinary preview remains debug; staging explicitly compiles the unsigned release target',()=>{
+ assert.equal(gradleTask([]),'assembleDebug');
+ assert.equal(gradleTask(['--unsigned-release']),'assembleRelease');
+ assert.throws(()=>gradleTask(['assembleRelease']),/optional --unsigned-release/);
+ assert.throws(()=>gradleTask(['--unsigned-release','publish']),/optional --unsigned-release/);
 });

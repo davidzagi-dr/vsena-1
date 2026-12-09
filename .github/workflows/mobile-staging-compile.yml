@@ -1,0 +1,91 @@
+name: Isolated mobile Google staging compile
+on:
+  push:
+    branches: [windows-development]
+    paths:
+      - 'mobile/**'
+      - 'windows/prepare-business-preview.cjs'
+      - 'windows/offline-*.mjs'
+      - 'index.html'
+      - 'mail-links.js'
+      - '.github/workflows/mobile-staging-compile.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.ref == 'refs/heads/windows-development'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            os: ubuntu-24.04
+          - platform: ios
+            os: macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 22
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      KAMENZAGI_INTEGRATION_BUILD: '1'
+      KAMENZAGI_ISOLATED_ORIGIN: 'https://nativefixture.supabase.co'
+      KAMENZAGI_ALLOWED_STAGING_ORIGIN: 'https://nativefixture.supabase.co'
+      KAMENZAGI_ISOLATED_PUBLIC_KEY: 'sb_publishable_native_build_fixture'
+      KAMENZAGI_MOBILE_TEST_LINK_ORIGIN: 'https://auth-test.kamenzagi.example.test'
+      KAMENZAGI_ALLOWED_MOBILE_TEST_LINK_ORIGIN: 'https://auth-test.kamenzagi.example.test'
+      KAMENZAGI_MOBILE_TEST_EMAILS: 'native.test@example.invalid'
+      KAMENZAGI_MOBILE_TEST_APPLE_TEAM_ID: 'ABC123DE45'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix windows --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix mobile --ignore-scripts --no-audit --no-fund
+      - name: Generate the separate native app with synthetic values only
+        shell: bash
+        run: |
+          export KAMENZAGI_MOBILE_TEST_ANDROID_SHA256=$(printf 'AB:%.0s' {1..31}; printf AB)
+          native="$RUNNER_TEMP/kamenzagi-native-integration"
+          npm run prepare:google-staging --prefix mobile
+          npm run prepare:google-native-shell --prefix mobile -- "$native"
+          npm ci --prefix "$native" --ignore-scripts --no-audit --no-fund
+          npm run "$PLATFORM:init" --prefix "$native"
+      - uses: actions/setup-java@v4
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: mobile/staging/package-lock.json
+      - name: Compile and inspect the unsigned Android staging APK without distributing it
+        if: matrix.platform == 'android'
+        shell: bash
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ ! -d "$sdk/platforms/android-36" || ! -d "$sdk/build-tools/36.0.0" ]]; then
+            manager="$(find -L "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' -print | sort -V | tail -n 1)"
+            [[ -n "$manager" && -x "$manager" ]]
+            "$manager" --sdk_root="$sdk" 'platforms;android-36' 'build-tools;36.0.0'
+          fi
+          cd "$RUNNER_TEMP/kamenzagi-native-integration/android"
+          ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" node "$GITHUB_WORKSPACE/mobile/android-gradle-build.cjs" --unsigned-release
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          [[ -s "$apk" ]]
+          "$sdk/build-tools/36.0.0/aapt2" dump packagename "$apk" | grep -Fx 'si.zagorc.kamenzagi.mobile.integration'
+          unzip -p "$apk" assets/public/index.html > "$RUNNER_TEMP/built-android.html"
+          grep -Fq 'const mobileNativeGoogle=true;' "$RUNNER_TEMP/built-android.html"
+          unzip -p "$apk" assets/capacitor.config.json > "$RUNNER_TEMP/built-capacitor.json"
+          node -e 'const c=require(process.argv[1]);require("node:assert/strict").equal(c.android.webContentsDebuggingEnabled,false)' "$RUNNER_TEMP/built-capacitor.json"
+      - name: Compile and inspect the unsigned iOS staging simulator app
+        if: matrix.platform == 'ios'
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/kamenzagi-native-integration"
+          out="$RUNNER_TEMP/kamenzagi-staging-ios-build"
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -derivedDataPath "$out" CODE_SIGNING_ALLOWED=NO build
+          app="$out/Build/Products/Debug-iphonesimulator/App.app"
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" == 'si.zagorc.kamenzagi.mobile.integration' ]]
+          test -s "$app/PrivacyInfo.xcprivacy"
+          grep -Fq 'const mobileNativeGoogle=true;' "$app/public/index.html"
+          node -e 'const c=require(process.argv[1]);require("node:assert/strict").equal(c.ios.webContentsDebuggingEnabled,false)' "$app/capacitor.config.json"
