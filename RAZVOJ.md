@@ -392,7 +392,6 @@ Lokalno preverjeno: test PKCE s pravim SDK Supabase 2.120.0, resničnim lokalnim
 - Orodje iz preverjenih, ločenih mobilnih datotek pripravi nov izvorni projekt z drugim identifikatorjem in zaklenjenima vtičnikoma Capacitor App ter Browser. Varnostne nastavitve prepovedujejo oddaljeno razhroščevanje in dostop prek nezaščitenega HTTP. Androidov testni projekt ima le točno HTTPS povratno pot za Google; iOS ima namensko pravico Associated Domains, oznako zasebnosti in besedilo dovoljenja za kamero.
 - Lokalno je `npm ci` v ločeni mapi in dejanski `cap add` za oba sistema uspešno registriral vse štiri vtičnike; preverjena sta Androidov manifest in iOS Xcode konfiguracija, vključno s ponovnim zagonom priprave. Ni bilo prijave, oddaljenih zahtev do testnih gostiteljev, podpisa ali objave.
 - Naprej: prevesti ločeni izvorni testni sestavi in dokončati preizkus prave prijave šele z namenskim gostiteljem, podpisoma in odobrenimi testnimi računi. Produkcija je nespremenjena.
-sed: -e expression #1, char 1: unknown command: `"'
 
 ## 9. 12. 2026 – ločeno prevajanje mobilnega testnega paketa
 
@@ -400,3 +399,4 @@ sed: -e expression #1, char 1: unknown command: `"'
 - Poseben CI zdaj prevaja prav ločeni projekt s testnim Google gumbom: Android kot nepodpisani APK za izdajo, iOS kot nepodpisano simulatorjsko aplikacijo. Preveri identiteto obeh dejansko zgrajenih paketov, onemogočeno oddaljeno razhroščevanje in iOS oznako zasebnosti. CI ne objavlja artefaktov, ne vsebuje pravih uporabniških naslovov, ne zažene prijave in ne spreminja poslovnega okolja.
 - Naprej: pregledati dejanska rezultata obeh novih gradbenih opravil. Za preizkus pravega Google povratka so še potrebni podpisana testna paketa, namenski HTTPS gostitelj, ločen Supabase in odobreni testni računi.
 - Lokalno: uspešnih 13 usmerjenih testov, preverjena struktura YAML in sintaksa Bash, oba izvorna projekta ponovno ustvarjena iz nič. Izvorno prevajanje čaka na Android SDK in Xcode na CI.
+- Enotski testi Windows: 169 uspešnih, en preizkus za Windows je na Linuxu preskočen. [Ločeni mobilni CI](https://github.com/davidzagi-dr/vsena-1/actions/runs/48238748310) je v teku.
