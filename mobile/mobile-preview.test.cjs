@@ -6,7 +6,10 @@ const path=require('node:path');
 const {test}=require('node:test');
 const {build}=require('./build-preview.cjs');
 const {chromium,webkit,devices}=require('playwright');
-const jpeg=require('jpeg-js');
+const {execFile}=require('node:child_process');
+const {promisify}=require('node:util');
+const {PNG}=require('pngjs');
+const exec=promisify(execFile);
 const jsQR=require('jsqr');
 const {jsPDF}=require('../windows/node_modules/jspdf');
 
@@ -148,17 +151,18 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    const invoice=await invoiceDownload;
    assert.equal(invoice.suggestedFilename(),'Račun 004-26.pdf');
    const bytes=await fs.readFile(await invoice.path());
-   // jsPDF stores the rendered A4 page as one JPEG inside this fixture PDF.
    assert.equal((bytes.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,1);
-   const start=bytes.indexOf(Buffer.from([0xff,0xd8,0xff]));
-   const end=bytes.indexOf(Buffer.from([0xff,0xd9]),start+3);
-   assert.ok(start>=0&&end>start,'missing rendered invoice page');
-   const image=jpeg.decode(bytes.subarray(start,end+2),{useTArray:true});
-   const code=jsQR(new Uint8ClampedArray(image.data.buffer,image.data.byteOffset,image.data.byteLength),image.width,image.height);
-   assert.ok(code,'UPN must be readable from the exported invoice');
-   const fields=code.data.split('\n');
-   assert.equal(fields[8],'00000010980');
-   assert.equal(fields[15],'SI00004-26');
+   // Decode the entire final page at its printed size, including PDF placement.
+   const rasterPrefix=await invoice.path()+'-printed';
+   try{
+    await exec('pdftoppm',['-r','150','-f','1','-l','1','-singlefile','-png',await invoice.path(),rasterPrefix]);
+    const image=PNG.sync.read(await fs.readFile(rasterPrefix+'.png'));
+    const code=jsQR(new Uint8ClampedArray(image.data),image.width,image.height);
+    assert.ok(code,'UPN must be readable from the exported invoice');
+    const fields=code.data.split('\n');
+    assert.equal(fields[8],'00000010980');
+    assert.equal(fields[15],'SI00004-26');
+   }finally{await fs.rm(rasterPrefix+'.png',{force:true});}
    assert.deepEqual(external,[]);
   }finally{await browser.close();}
  });

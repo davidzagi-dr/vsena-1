@@ -422,3 +422,9 @@ Mobilni preizkus na izmišljenem izdanem računu iz dveh polic po 50 EUR, 10 % p
 Obe ločeni mobilni sestavi na popravljenem Capacitorju sta se uspešno prevedli v postopku 48240338760. Prvi arhiv za fizični iPhone se je zgradil, preverjanje pa je zaznalo napačen vrstni red argumentov orodja lipo. Popravljena kontrola pregleda arhitekturo pred simulatorjskim preizkusom. Windows namestitveni preizkus po nadgradnji dodatno preverja, da bližnjica na namizju kaže na dejansko nameščeni EXE.
 
 Androidova prva telefonska Release gradnja je uspela, podpis pa je pričakoval debug.keystore na napačni sistemski poti. Telefonski paket sedaj dobi lasten začasni preskusni ključ v imeniku izvajalnika. Po preverbi se ključ odstrani. Izolirani emulator preide na svoj ločeno podpisani razhroščevalni paket šele po zagonu praznega telefonskega predogleda.
+
+## 9. 12. 2026 – končni izris UPN in ponovna namestitev iste različice
+
+Branje notranje JPEG slike iz WebKitovega PDF je bilo na CI nezanesljivo. Preizkus zdaj rasterizira celotno končno stran A4 s Popplerjem pri 150 dpi ter iz nje prebere QR. Vseh 30 lokalnih mobilnih testov s Chromiumom in WebKitom je uspelo. Primerjava s preneseno vejo main je na štirih sintetičnih tiskovnih dokumentih dala enake izrisane slikovne pike (račun, obrnjena obveznost, ponudba, mere). To je primerjava skupne tiskovne predloge v istem pogonu, ne vseh gonilnikov tiskalnikov.
+
+Dodana je ponovna namestitev istega Windows EXE po že uspešni nadgradnji. Test ponovno odklene isti šifrirani profil ter preveri stranko, projekt in bajte fotografije. Lokalno je uspelo 169 namiznih testov, 12 testov strežniške logike ter ločeni Electron preizkusi poslovnih obrazcev, Gmaila in dveh naprav. Zadnji poslovni Drive status je pri branju pokazal uspeh 9. 12. ob 02:00:10 po slovenskem času brez prijavljene napake. Kopiranje ali obnova poslovnih podatkov med preverjanjem nista bila sprožena.

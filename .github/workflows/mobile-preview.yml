@@ -26,7 +26,9 @@ jobs:
       - run: npm ci --prefix mobile --ignore-scripts --no-audit --no-fund
       - name: Install Chromium and WebKit engines
         working-directory: mobile
-        run: npx playwright install --with-deps chromium webkit
+        run: |
+          npx playwright install --with-deps chromium webkit
+          command -v pdftoppm >/dev/null || sudo apt-get install -y poppler-utils
       - name: Verify offline mobile forms in both browser engines
         working-directory: mobile
         run: npm test

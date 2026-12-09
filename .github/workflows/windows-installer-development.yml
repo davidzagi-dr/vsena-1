@@ -74,6 +74,10 @@ jobs:
             if ($matchesTarget.Count -lt 1) { throw 'Installed app has no working desktop shortcut' }
             node installed-upgrade-smoke.cjs verify $exe $profile $version
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $reinstall = Start-Process -FilePath $current[0].FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
+            if ($reinstall.ExitCode -ne 0) { throw "Reinstall NSIS exit $($reinstall.ExitCode)" }
+            node installed-upgrade-smoke.cjs verify $exe $profile $version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             node installed-smoke.cjs $exe
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally {
