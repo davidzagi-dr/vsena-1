@@ -32,6 +32,24 @@ jobs:
         run: npm test
         env:
           KAMENZAGI_WEBKIT: '1'
+      - name: Generate and verify both isolated native Google test shells without signing
+        env:
+          KAMENZAGI_INTEGRATION_BUILD: '1'
+          KAMENZAGI_ISOLATED_ORIGIN: 'https://nativefixture.supabase.co'
+          KAMENZAGI_ALLOWED_STAGING_ORIGIN: 'https://nativefixture.supabase.co'
+          KAMENZAGI_ISOLATED_PUBLIC_KEY: 'sb_publishable_native_build_fixture'
+          KAMENZAGI_MOBILE_TEST_LINK_ORIGIN: 'https://auth-test.kamenzagi.example.test'
+          KAMENZAGI_ALLOWED_MOBILE_TEST_LINK_ORIGIN: 'https://auth-test.kamenzagi.example.test'
+          KAMENZAGI_MOBILE_TEST_EMAILS: 'native.test@example.invalid'
+          KAMENZAGI_MOBILE_TEST_APPLE_TEAM_ID: 'ABC123DE45'
+        run: |
+          export KAMENZAGI_MOBILE_TEST_ANDROID_SHA256=$(printf 'AB:%.0s' {1..31}; printf AB)
+          native="$RUNNER_TEMP/kamenzagi-native-integration"
+          npm run prepare:google-staging --prefix mobile
+          npm run prepare:google-native-shell --prefix mobile -- "$native"
+          npm ci --prefix "$native" --ignore-scripts --no-audit --no-fund
+          npm run android:init --prefix "$native"
+          npm run ios:init --prefix "$native"
   android:
     if: github.ref == 'refs/heads/windows-development'
     runs-on: ubuntu-24.04
