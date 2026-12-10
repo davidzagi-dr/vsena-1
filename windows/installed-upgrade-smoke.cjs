@@ -16,7 +16,8 @@ async function run(mode,executablePath,profile,version){
   app=await _electron.launch({executablePath,args:[...desktop,'--business-preview','--user-data-dir='+profile]});
   const page=await app.firstWindow();
   page.setDefaultTimeout(20000);
-  await page.context().route('https://**/*',route=>route.abort());
+  const externalRequests=[];
+  await page.context().route(/^https?:\/\//,route=>{externalRequests.push(route.request().url());return route.abort();});
   assert.equal(await app.evaluate(({app})=>app.getVersion()),version);
   await page.waitForURL('kamenzagi-dev://local/index.html');
   const gate=page.locator('dialog[open]');
@@ -56,8 +57,10 @@ async function run(mode,executablePath,profile,version){
     return {projects:projects.length,attachments:photos.filter(p=>p.name===attachment).length};
    },{project,attachment});
    assert.deepEqual(counts,{projects:1,attachments:1});
-   const server=await page.evaluate(()=>window.zagPreviewCloudRead());
-   assert.equal(server.data.projects.some(p=>p.name===project),false,'Offline reinstall must not silently synchronize the fixture');
+   // The simulated cloud is recreated from the restored local snapshot on each launch.
+   // Its contents cannot prove a network upload; verify offline state and isolation instead.
+   assert.equal(await page.evaluate(()=>navigator.onLine),false,'Installed verification must remain offline');
+   assert.equal(await page.evaluate(()=>location.protocol),'kamenzagi-dev:');
    await page.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
    await page.locator('.project-attachment-list img[alt="'+attachment+'"]').waitFor();
    const bytes=await page.evaluate(async({project,attachment})=>{
@@ -67,6 +70,7 @@ async function run(mode,executablePath,profile,version){
    },{project,attachment});
    assert.deepEqual(bytes,[...contents]);
   }
+  assert.deepEqual(externalRequests,[],'Isolated installer must not attempt external HTTP requests');
   await app.close();app=null;
   console.log('PASS:',mode,version,'encrypted project and attachment in isolated installed profile');
  }finally{if(app)await app.close();}
