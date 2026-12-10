@@ -49,6 +49,15 @@ async function run(mode,executablePath,profile,version){
    await page.getByText(project,{exact:true}).click();
    assert.equal(await page.getByRole('heading',{name:project,exact:true,level:2}).count(),1);
    await page.getByText(client,{exact:true}).first().waitFor();
+   // Regression: reinstall must not duplicate the offline project or its attachment.
+   const counts=await page.evaluate(async({project,attachment})=>{
+    const projects=db.projects.filter(p=>p.name===project);
+    const photos=projects.length===1?await window.zagPreviewPhotoList(projects[0].id):[];
+    return {projects:projects.length,attachments:photos.filter(p=>p.name===attachment).length};
+   },{project,attachment});
+   assert.deepEqual(counts,{projects:1,attachments:1});
+   const server=await page.evaluate(()=>window.zagPreviewCloudRead());
+   assert.equal(server.data.projects.some(p=>p.name===project),false,'Offline reinstall must not silently synchronize the fixture');
    await page.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
    await page.locator('.project-attachment-list img[alt="'+attachment+'"]').waitFor();
    const bytes=await page.evaluate(async({project,attachment})=>{
