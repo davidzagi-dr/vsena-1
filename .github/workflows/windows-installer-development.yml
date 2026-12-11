@@ -96,6 +96,12 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $files[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $($files[0].Name)" | Set-Content -LiteralPath (Join-Path dist 'installer.sha256') -Encoding ascii
           $env:GITHUB_SHA | Set-Content -LiteralPath (Join-Path dist 'installer-source.txt') -Encoding ascii
+          # Fail closed if the published metadata does not match the actual installer and checkout.
+          $recorded = (Get-Content -LiteralPath (Join-Path dist 'installer.sha256') -Raw).TrimEnd()
+          if ($recorded -cne "$hash  $($files[0].Name)") { throw 'Installer checksum metadata mismatch' }
+          $source = (Get-Content -LiteralPath (Join-Path dist 'installer-source.txt') -Raw).Trim()
+          $checkout = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $source -cne $checkout -or $source -cne $env:GITHUB_SHA) { throw 'Installer source revision mismatch' }
       - uses: actions/upload-artifact@v4
         with:
           name: kamenzagi-development-installer
