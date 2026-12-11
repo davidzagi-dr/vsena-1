@@ -103,10 +103,18 @@ jobs:
           if grep -Fq application-debuggable "$RUNNER_TEMP/kamen-phone-info"; then exit 1; fi
           unzip -p "$out" assets/capacitor.config.json > "$RUNNER_TEMP/kamen-phone-config.json"
           node -e 'const c=require(process.argv[1]);require("node:assert/strict").equal(c.android.webContentsDebuggingEnabled,false)' "$RUNNER_TEMP/kamen-phone-config.json"
+      - name: Record phone APK integrity and source revision
+        run: |
+          cd "$RUNNER_TEMP"
+          sha256sum kamenZAGI-Android-test.apk > kamenZAGI-Android-test.apk.sha256
+          printf "%s\n" "$GITHUB_SHA" > kamenZAGI-Android-source.txt
       - uses: actions/upload-artifact@v4
         with:
           name: kamenzagi-android-phone-preview
-          path: ${{ runner.temp }}/kamenZAGI-Android-test.apk
+          path: |
+            ${{ runner.temp }}/kamenZAGI-Android-test.apk
+            ${{ runner.temp }}/kamenZAGI-Android-test.apk.sha256
+            ${{ runner.temp }}/kamenZAGI-Android-source.txt
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
@@ -183,6 +191,7 @@ jobs:
           shopt -s nullglob
           apks=(/tmp/kamen-android-apk/*.apk)
           [[ "${#apks[@]}" -eq 1 ]]
+          (cd /tmp/kamen-phone && sha256sum -c kamenZAGI-Android-test.apk.sha256 && test "$(cat kamenZAGI-Android-source.txt)" = "$GITHUB_SHA")
           adb install /tmp/kamen-phone/kamenZAGI-Android-test.apk
           adb shell am start -W -n si.zagorc.kamenzagi.mobile.preview/.MainActivity | tee /tmp/kamen-phone-start
           grep -Fq 'Status: ok' /tmp/kamen-phone-start
