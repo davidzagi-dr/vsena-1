@@ -508,3 +508,7 @@ Izvor odjemalcev je f16556adbd09d3abec40ce5a5390cb2ad43d2f08. Poznejše sprememb
 3. V izoliranem Drive preveri nočni zagon ob 2.00 Europe/Ljubljana, obnovo v prazno okolje ter posebej potek aplikacijsko pripetih revizij. Trenutni test čiščenja pokriva stare nadomeščene datoteke in opuščene objekte. Preteklih poslovnih kopij ne spreminjaj.
 4. Lastnik uredi Apple Developer in App Store Connect, trajni testni podpis Android in Windows podpis ter zaupanja vreden vir posodobitev. Postopek v docs/testne-namestitve.md. Dopolni dejanski samodejni prenos, preverjanje podpisa in obnovo po prekinitvi na fizičnem Windows. Brez objave v produkcijo do izrecne potrditve. Pred prehodom preveri obnovo, zaustavi širjenje ob napaki in ohrani čakajoče lokalne spremembe.
 
+
+## 17. 12. 2026 – izgubljena potrditev prenosa fotografije
+
+Commit d443635b4fa36516b3907fa5a0809b174e467e34 razširi izolirani mobilni integracijski test: lokalni strežnik shrani fotografijo, nato prekine odgovor; profil se ponovno odpre in preveri eno samo kopijo, drugi profil pa preveri bajte. Test še ni izveden oziroma potrjen v CI. Štirje odjemalci in izbris na drugi napravi ostajajo odprti. Brez posega v produkcijo ali nove namestitvene gradnje.
