@@ -70,3 +70,26 @@ test('cancellation while subscribing avoids opening the browser altogether',asyn
  assert.equal(removed,true);
  assert.equal(browserOpened,false);
 });
+
+test('browser opening failure releases the listener and permits a fresh approved login',async()=>{
+ let listener, attempts=0, removals=0, closes=0, url;
+ const flow=createNativeGoogleFlow({authOrigin:authority,callbackOrigin:callback,
+  app:{async addListener(type,fn){listener=fn;return {async remove(){listener=null;removals++;}};}},
+  browser:{async open(options){if(++attempts===1)throw Error('Browser unavailable');url=options.url;},
+   async close(){closes++;}},
+ });
+ let exchanges=0;
+ const auth={begin:pkceURL,async exchangeAndApprove(code){exchanges++;return code;}};
+ await assert.rejects(flow.signIn(auth),/Browser unavailable/);
+ assert.equal(listener,null);
+ assert.equal(removals,1);
+ assert.equal(exchanges,0);
+ const next=flow.signIn(auth);
+ for(let i=0;!url&&i<40;i++)await new Promise(resolve=>setTimeout(resolve,2));
+ assert.ok(url);
+ listener({url:new URL(url).searchParams.get('redirect_to')+'&code=fresh-test-code'});
+ assert.equal(await next,'fresh-test-code');
+ assert.equal(exchanges,1);
+ assert.equal(removals,2);
+ assert.equal(closes,2);
+});
