@@ -469,3 +469,7 @@ Izveden preizkus pravega strežniškega obdelovalca s simuliranimi odgovori. Lo�
 ## 16. 12. 2026 – ponovljiv pregled mobilnih strani in tiskanja
 
 Ukaz `node --test scripts/mobilni-pregled.test.cjs` odpre izključno lokalne datoteke. Preveri zmanjšano gibanje, tipko Enter na kartici, naslov in telefon brez dejanskega klica, odpiranje ponudbe in povezanega računa ter vse glavne zavihke pri štirih širinah. Lokalno uspešen. Ločen CI brez izdelave namestitvenih paketov. Ponovljena primerjava štirih sintetičnih izpisov z main cc479eb pri 150 dpi uspešna, vključno z branjem 109,80 EUR in SI00004-26 s strani PDF.
+
+## 16. 12. 2026 – preverjanje izvora in paketov pred namestitvijo
+
+Dodana skripta scripts/preveri-paket.py in slovenska navodila za simulator. Lokalno preverjeni Windows 17035528082, Android 17034818948 in prva gradnja iOS 17036468833. Napačen SHA in napačna kontrolna vsota sta zavrnjena. Uvodni napis je bil v Chromiumu prikazan 1499 ms. CI 49877890469 je potrdil širine in povezave. Zadnji iOS za f16556a čaka na macOS.

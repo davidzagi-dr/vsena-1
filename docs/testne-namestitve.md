@@ -42,3 +42,23 @@ keytool -list -v -keystore kamenzagi-test.p12 -alias kamenzagi-test
 V GitHub Settings → Environments ustvari okolje `android-test-signing` in ga omeji na `windows-development`. Dodaj okoljski skrivnosti `KAMENZAGI_TEST_KEYSTORE_B64` (base64 celotnega PKCS12) in `KAMENZAGI_TEST_STORE_PASS`. V okoljsko spremenljivko `KAMENZAGI_TEST_CERT_SHA256` zapiši javni SHA-256 prstni odtis certifikata iz izpisa keytool. Nazadnje pod Settings → Secrets and variables → Actions → Variables nastavi repozitorijsko spremenljivko `KAMENZAGI_SIGN_TEST_PHONE=true`. Vrednosti ključa in gesla vnesi neposredno pri ponudniku. Preglej, kdo lahko spreminja razvojno vejo in podpisno okolje.
 
 Na telefonu za večkratne nadgradnje izberi vedno artefakt **kamenzagi-android-test-upgrade**. Skrivnosti so dostopne le ločenemu podpisnemu opravilu po uspešnih mobilnih testih. Preveri identiteto paketa, številko gradnje in prstni odtis certifikata. Številka nove gradnje narašča z mobilnim CI. Ob napačnem ali manjkajočem ključu trajno podpisani artefakt ne nastane. Prejšnji začasno podpisani APK ima drug certifikat. Če že vsebuje podatke, ga ohrani; neposredna nadgradnja z novim podpisom na isti napravi ni mogoča.
+
+## Preverjanje prenosa in zagon na simulatorju
+
+V GitHub Actions odpri izbrani uspešen postopek. Preveri vejo windows-development in izvorni SHA. Za Windows izberi postopek iz datoteke windows-installer-development.yml. Prenesi celoten ZIP artefakta in pri artefaktu preberi SHA-256 za ZIP. S Python 3.11 ali novejšim v korenu repozitorija izvedi spodnji ukaz, kjer zadnja dva argumenta zamenjaš s podatkoma iz GitHuba.
+
+```sh
+python scripts/preveri-paket.py paket.zip IZVORNI_SHA KONTROLNA_VSOTA_ZIP
+```
+
+Skripta pred razširjanjem preveri zunanjo kontrolno vsoto, zapis izvora in notranje vsote. Ob neujemanju paket zavrzi in preveri izvor prenosa. Kontrolna vsota sama ne potrjuje digitalnega podpisa založnika.
+
+Za iOS razširi zunanji paket kamenzagi-ios-preview. Na Macu z Xcode odpri Simulator in zaženi en iPhone. V mapi s simulator.zip izvedi naslednje ukaze. Izberi prazno ciljno mapo.
+
+```sh
+ditto -x -k simulator.zip KamenSimulator
+xcrun simctl install booted KamenSimulator/App.app
+xcrun simctl launch booted si.zagorc.kamenzagi.mobile.preview
+```
+
+iphone-arm64.zip vsebuje nepodpisani arhiv za napravo. Za pregled ga razširi z orodjem ditto in odpri .xcarchive v Xcode. Za TestFlight uporabi zgornje korake z izbrano ekipo in podpisano gradnjo iz istega izvornega commita.
