@@ -864,7 +864,8 @@ export async function backup(
   for (const { drive_id } of expired) {
     await trash(drive_id);
     checked(
-      await db.from("zagorc_drive_versions").delete().eq("drive_id", drive_id),
+      await db.from("zagorc_drive_versions").delete().eq("drive_id", drive_id)
+        .lt("superseded_at", cutoff),
       "prune version",
     );
   }
@@ -872,13 +873,17 @@ export async function backup(
     await db.rpc("zagorc_drive_expired_objects", { p_cutoff: cutoff }),
     "old files",
   );
+  const retainedKeys = rebuilt ? keys : new Set(current?.object_keys ?? []);
   for (const { object_key, drive_id } of orphaned ?? []) {
+    if (retainedKeys.has(object_key)) {
+      throw new BackupError("Trenutna kopija še uporablja datoteko za čiščenje.");
+    }
     await trash(drive_id);
     checked(
       await db.from("zagorc_drive_objects").delete().eq(
         "object_key",
         object_key,
-      ),
+      ).eq("drive_id", drive_id).lt("retired_at", cutoff),
       "prune file",
     );
   }

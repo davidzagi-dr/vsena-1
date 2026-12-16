@@ -453,3 +453,7 @@ V CI 49874829467 je test pričakoval notranjo angleško izjemo. Zdaj preveri dej
 ## 16. 12. 2026 – lokalni uvod kamenZAGI
 
 Uporabljen je obstoječi 1,6-sekundni GIF Kamnosekov udarec z logotipom kamenZAGI. Sledi 1,5 sekunde napisa na črni podlagi. Uvod deluje v skupni gradnji Windows in mobilnih odjemalcev brez mreže. Preskok ob kliku ali tipkanju, izpust ob nastavitvi zmanjšanega gibanja, samodejen umik ob napaki. Prijava se pripravlja sočasno. Lokalno 31 mobilnih testov v Chromiumu s preverjanjem dekodiranja in preskoka, 169 namiznih uspešnih, en preizkus podpisa samo za Windows izpuščen, 12 strežniških uspešnih.
+
+## 16. 12. 2026 – hramba in ponovitev čiščenja
+
+14/14 lokalnih strežniških testov. Funkcija backup v izoliranem preizkusu premakne 31 dni star nadomeščeni zapis in opuščeno priponko v simuliran koš, pusti 29 dni stara zapisa ter po napaki HTTP 503 nadaljuje ob naslednji kopiji. Preveri tudi napačno uvrščen aktivni PDF. Odstranitev kazalca je omejena na ustrezni ID in pretekli rok. Brez namestitve ali pisanja v poslovni Drive. Ločeno ostaja upravljanje pripetih revizij datotek.

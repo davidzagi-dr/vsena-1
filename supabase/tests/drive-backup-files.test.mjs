@@ -25,6 +25,7 @@ function harness(){
   const capture=path=>Array.from(storage.values()).filter(v=>v.path.startsWith(path)).map(({bytes,...manifest})=>manifest);
   return structuredClone({revision,data,attachments:capture('p/'),printPdfs:capture('backup-prints/')});
  }
+ const legacy=new Map(),retired=new Map();
  let current=null;
  function from(table){
   let action='select',arg,filters={};
@@ -36,6 +37,7 @@ function harness(){
    in(key,values){filters[key]=values;return this;},
    lt(key,value){filters[key]=value;return this;},
    limit(){return this;},
+   delete(){action='delete';return this;},
    update(value){action='update';arg=value;return this;},
    insert(value){action='insert';arg=value;return this;},
    upsert(value){action='upsert';arg=value;return this;},
@@ -47,10 +49,23 @@ function harness(){
     case 'zagorc_drive_connection':
      assert.deepEqual({action,filters},{action:'select',filters:{id:'zagorc'}});return {folder_id:'root'};
     case 'zagorc_drive_versions':
+     if(action==='delete'){
+      assert.ok(legacy.get(filters.drive_id)<filters.superseded_at);
+      assert.equal(files.get(filters.drive_id).trashed,true);
+      legacy.delete(filters.drive_id);return null;
+     }
      assert.equal(action,'select');
      if(filters.superseded_at===null)return structuredClone(current);
-     assert.ok(Date.parse(filters.superseded_at));return [];
+     assert.ok(Date.parse(filters.superseded_at));
+     return [...legacy].filter(([,date])=>date<filters.superseded_at).map(([drive_id])=>({drive_id}));
     case 'zagorc_drive_objects':
+     if(action==='delete'){
+      const row=retired.get(filters.object_key);
+      assert.equal(row.drive_id,filters.drive_id);
+      assert.ok(row.retired_at<filters.retired_at);
+      assert.equal(files.get(row.drive_id).trashed,true);
+      retired.delete(filters.object_key);return null;
+     }
      if(action==='insert'){assert.ok(!index.has(arg.object_key));index.set(arg.object_key,structuredClone(arg));return null;}
      if(action==='update'){assert.ok(index.has(filters.object_key));Object.assign(index.get(filters.object_key),arg);return null;}
      assert.equal(action,'select');
@@ -76,7 +91,8 @@ function harness(){
     assert.equal(args.p_run,runId);assert.equal(args.p_revision,revision);
     checkpoints.push(structuredClone(args));current={drive_id:'@readable-checkpoint',...current,fingerprint:args.p_fingerprint,object_keys:args.p_keys};return ok(null);
    }
-   if(method==='zagorc_drive_expired_objects'){assert.ok(Date.parse(args.p_cutoff));return ok([]);}
+   if(method==='zagorc_drive_expired_objects'){assert.ok(Date.parse(args.p_cutoff));
+    return ok([...retired.values()].filter(row=>row.retired_at<args.p_cutoff));}
    throw Error('Unexpected RPC: '+method);
   },
   storage:{from(bucket){
@@ -163,6 +179,10 @@ function harness(){
   }
   if(method==='PATCH'){
    const patch=JSON.parse(init.body);
+   if(patch.trashed && file.syntheticRetired){
+    if(file.rejectOnce){file.rejectOnce=false;return json({},503);}
+    file.trashed=true;mutations.push({kind:'trash',id});return json({id});
+   }
    assert.equal(patch.trashed,undefined,'fixture backup must not trash its source files');
    Object.assign(file,patch);mutations.push({kind:'metadata',id});return json({id});
   }
@@ -184,7 +204,7 @@ function harness(){
   assert.equal(response.status,200);
   target.set(objectKey,Buffer.from(await response.arrayBuffer()));
  }
- return {db,simulatedFetch,edit,files,index,pins,storage,checkpoints,mutations,restoreInto,
+ return {db,simulatedFetch,edit,files,legacy,retired,index,pins,storage,checkpoints,mutations,restoreInto,
   corruptSize(path){storage.get(path).size++;}, omit(path){storage.delete(path);},
   simulateConcurrentEdit(){changeDuringRun=true;storageReads=0;}};
 }
@@ -256,4 +276,37 @@ test('invalid attachment length or concurrent change cannot complete the checkpo
    assert.equal(h.checkpoints.length,0);
   }finally{mock.mock.restore();}
  }
+});
+
+test('po 30 dneh se čiščenje po prekinitvi nadaljuje brez izgube kazalcev',async t=>{
+ const h=harness();
+ t.mock.method(globalThis,'fetch',h.simulatedFetch);
+ await backup(h.db,syntheticToken,runId);
+ const date=days=>new Date(Date.now()-days*86400000).toISOString();
+ for(const age of [29,31]){
+  const id='old-'+age;
+  h.files.set(id,{syntheticRetired:true});
+  h.legacy.set(id,date(age));
+  const key='attachment-'+age;
+  h.files.set(key,{syntheticRetired:true,rejectOnce:true});
+  h.retired.set(key,{drive_id:key,object_key:key,retired_at:date(age)});
+ }
+ await assert.rejects(backup(h.db,syntheticToken,runId),/Google Drive ni sprejel/);
+ assert.equal(h.legacy.has('old-31'),false);
+ assert.equal(h.retired.has('attachment-31'),true);
+ await backup(h.db,syntheticToken,runId);
+ await backup(h.db,syntheticToken,runId);
+ assert.deepEqual([...h.legacy.keys()],['old-29']);
+ assert.deepEqual([...h.retired.keys()],['attachment-29']);
+ assert.deepEqual(h.mutations.filter(m=>m.kind==='trash').map(m=>m.id),['old-31','attachment-31']);
+});
+
+test('čiščenje zavrne še uporabljeni PDF tudi ob napačnem odgovoru zbirke',async t=>{
+ const h=harness();
+ t.mock.method(globalThis,'fetch',h.simulatedFetch);
+ await backup(h.db,syntheticToken,runId);
+ const key='print-pdf-project-p';
+ h.retired.set(key,{object_key:key,drive_id:h.index.get(key).drive_id,retired_at:'2020-01-01T00:00:00Z'});
+ await assert.rejects(backup(h.db,syntheticToken,runId),/še uporablja/);
+ assert.ok(h.retired.has(key));
 });
