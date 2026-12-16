@@ -40,6 +40,7 @@ test('mobile integration cannot accidentally generate a production or ambiguous 
 
 test('two mobile profiles use the real isolated SDK and reconcile offline records after reauthentication',async t=>{
  const errors=[],writes=[],objects=new Map();
+ let lostUploadResponse=false;
  let state={revision:0,data:{projects:[],clients:[],offers:[],invoices:[],expenses:[],calendarTasks:[],shoppingList:[],trash:[]}};
  const {server:backend,origin}=await listen(async(req,res)=>{
   res.setHeader('content-type','application/json');res.setHeader('access-control-allow-origin','*');
@@ -104,6 +105,8 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
     assert.deepEqual(bytes,png);
     assert.deepEqual(metadata,{originalFilename:'mobile-offline.png'});
     objects.set(k,{bytes,metadata});
+    // Storage accepted the bytes, but the client never received the acknowledgement.
+    if(!lostUploadResponse){lostUploadResponse=true;res.destroy();return;}
     return response({Key:'windows-test-attachments/'+k});
    }
    throw Error('Unexpected request: '+url.pathname);
@@ -191,9 +194,18 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  await signIn(reconnected,'a');
  await waitFor(()=>state.data.projects.some(x=>x.name==='Mobile offline record A'));
  await waitFor(()=>objects.size===1);
+ assert.equal(lostUploadResponse,true);
+ // Reopen the profile to exercise recovery from a lost upload acknowledgement.
+ await reconnected.close();
+ const recovered=await a.context.newPage();
+ recovered.setDefaultTimeout(15000);
+ await recovered.goto(frontend+'/');
+ await signIn(recovered,'a');
+ await recovered.evaluate(()=>window.zagPreviewFlush());
+ assert.equal(objects.size,1);
  assert.deepEqual(state.data.projects.map(x=>x.name).sort(),['Mobile offline record A','Mobile online record B']);
  assert.deepEqual(writes,['b','a']);
- assert.equal(await reconnected.evaluate(()=>Object.values(localStorage).some(x=>x.includes('fixture-refresh')||x.includes('fixture-access'))),false);
+ assert.equal(await recovered.evaluate(()=>Object.values(localStorage).some(x=>x.includes('fixture-refresh')||x.includes('fixture-access'))),false);
  await b.page.close();
  const synced=await b.context.newPage();
  synced.setDefaultTimeout(15000);
@@ -221,17 +233,17 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  // File inputs must not widen the page beyond the physical viewport.
  assert.equal(await synced.evaluate(()=>document.documentElement.scrollWidth),await synced.evaluate(()=>document.documentElement.clientWidth));
  await a.context.setOffline(true);
- await relocate(reconnected,'Offline mobile field');
+ await relocate(recovered,'Offline mobile field');
  await relocate(synced,'Online mobile field');
  await waitFor(()=>state.data.projects.find(p=>p.id===projectId)?.objectLocation==='Online mobile field');
  await a.context.setOffline(false);
- await reconnected.getByRole('button',{name:'Preglej konfliktne spremembe',exact:true}).tap();
- const conflict=reconnected.locator('dialog[open]').filter({has:reconnected.getByRole('heading',{name:'Pregled konfliktnih sprememb'})});
+ await recovered.getByRole('button',{name:'Preglej konfliktne spremembe',exact:true}).tap();
+ const conflict=recovered.locator('dialog[open]').filter({has:recovered.getByRole('heading',{name:'Pregled konfliktnih sprememb'})});
  await conflict.waitFor();
  assert.equal((await conflict.locator('pre').allTextContents()).some(v=>v.includes('Offline mobile field')),true);
  assert.equal(state.data.projects.find(p=>p.id===projectId).objectLocation,'Online mobile field');
  await conflict.getByRole('button',{name:'Predogled mojih sprememb'}).tap();
- const confirmation=reconnected.waitForEvent('dialog').then(async prompt=>{
+ const confirmation=recovered.waitForEvent('dialog').then(async prompt=>{
   const result={type:prompt.type(),message:prompt.message()};
   await prompt.accept();
   return result;
