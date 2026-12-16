@@ -473,3 +473,38 @@ Ukaz `node --test scripts/mobilni-pregled.test.cjs` odpre izključno lokalne dat
 ## 16. 12. 2026 – preverjanje izvora in paketov pred namestitvijo
 
 Dodana skripta scripts/preveri-paket.py in slovenska navodila za simulator. Lokalno preverjeni Windows 17035528082, Android 17034818948 in prva gradnja iOS 17036468833. Napačen SHA in napačna kontrolna vsota sta zavrnjena. Uvodni napis je bil v Chromiumu prikazan 1499 ms. CI 49877890469 je potrdil širine in povezave. Zadnji iOS za f16556a čaka na macOS.
+
+## PREDAJA WORK – SAMODEJNI RAZVOJ
+
+16. 12. 2026. Zadnji commit pred zapisom predaje je [5240a0a](https://github.com/davidzagi-dr/vsena-1/commit/5240a0ad82d78c4b7ed6c229d8b4d3a79f532719). Za nadaljevanje preberi trenutni vrh windows-development. [Vse spremembe od 0c2aa24](https://github.com/davidzagi-dr/vsena-1/compare/0c2aa243ce173604509b5a1723e66ef2ead59020...5240a0ad82d78c4b7ed6c229d8b4d3a79f532719).
+
+### Dokončano in preverjeno
+
+- [Mobilna navigacija in kartice](https://github.com/davidzagi-dr/vsena-1/commit/0844819ed1ed2b284e6cbe0623e80f4a7c4556de). Domov, Projekti, Koledar, Več, aktivni in zaključeni projekti, klic, pot, povezane ponudbe in računi. Preverjanje telefonskega naslova in cilja poti v brskalniku. Dejanski klic in navigacija na telefonu ostajata za terenski preizkus. [Preverjanje zavihkov pri širinah 320, 375, 430, 768 px](https://github.com/davidzagi-dr/vsena-1/actions/runs/49877890469) uspešno. Napaka testa 49874829467 odpravljena s preverjanjem varnega slovenskega sporočila, ponovitve in sprostitve poslušalca.
+- [Lokalni uvod](https://github.com/davidzagi-dr/vsena-1/commit/f16556adbd09d3abec40ce5a5390cb2ad43d2f08) iz lastnikove datoteke GIF je vključen v namizni in mobilni paket. Preverjeni preskok, zmanjšano gibanje in trajanje napisa. Izvorni posnetek je 348 × 264, 16 sličic. Za natančnejši udarec in višjo ločljivost je smiseln boljši izvorni posnetek.
+- [Windows NSIS](https://github.com/davidzagi-dr/vsena-1/actions/runs/49876391285) 170/170, bližnjica, nadgradnja 0.0.0 → 0.1.0, ponovna namestitev 0.1.0, ohranjen šifriran projekt in priponka. [Electron](https://github.com/davidzagi-dr/vsena-1/actions/runs/49876391370) poslovni obrazci, lokalni OAuth, simuliran Gmail, PDF, preklic in dva profila uspešno. [Ločeni testi in SQL številčenja](https://github.com/davidzagi-dr/vsena-1/actions/runs/49876391325) uspešni. Linux lokalno 169 in en izpuščen Windows test.
+- [Mobilni CI](https://github.com/davidzagi-dr/vsena-1/actions/runs/49876391306) 31/31 Chromium in WebKit. Emulator je namestil ter zagnal telefonski APK. Ločeni instrumentirani WebView je preveril prisilno zaprtje, ureditev z dotikom in sistemsko deljenje PDF brez prejemnika. Lokalno štirje profili v Chromiumu na istem simuliranem strežniku so po konfliktu videli potrjeno spremembo in fotografijo. Štirje sintetični izpisi pri 150 dpi enaki main cc479eb, UPN iz PDF 109,80 EUR in SI00004-26.
+- [Izolirana prevoda Google Android in iOS](https://github.com/davidzagi-dr/vsena-1/actions/runs/49876391284) uspešna. [Drive, Gmail in obnovitev PostgreSQL](https://github.com/davidzagi-dr/vsena-1/actions/runs/49877259892) uspešno. Lokalno 15 strežniških in 2 simulaciji HTTPS. Preverjeni dve šifrirani povezavi Gmail, manjkajoč nov refresh token, 401, odbita neodobrena prijava, 29/31 dni hrambe, napaka 503, ponovitev in zaščita aktivnega PDF. Brez pisanja v poslovno okolje ali pošiljanja pošte.
+
+### Datoteke
+
+- mobile/mobile-preview.js, mobile/mobile.css, mobile/mobile-preview.test.cjs, mobile/native-google-flow.test.mjs, windows/uvod.gif, windows/prepare-business-preview.cjs
+- supabase/functions/drive-backup/backup.ts, supabase/tests/drive-backup-files.test.mjs, supabase/tests/google-edge-isolation.test.mjs
+- scripts/preveri-google-povratek.mjs, scripts/preveri-google-povratek.test.mjs, scripts/mobilni-pregled.test.cjs, scripts/preveri-paket.py
+- .github/workflows/ios-preview.yml, .github/workflows/mobile-layout.yml, .github/workflows/drive-recovery-regression.yml, docs/google-isolated-check.md, docs/testne-namestitve.md, RAZVOJ.md
+
+### Preverjeni paketi
+
+Izvor odjemalcev je f16556adbd09d3abec40ce5a5390cb2ad43d2f08. Poznejše spremembe zadevajo strežnik, teste, orodja in navodila. Spodaj so SHA-256 notranjih datotek in poteki po slovenskem času.
+
+- [Windows EXE](https://github.com/davidzagi-dr/vsena-1/actions/runs/49876391285/artifacts/17035528082) do 30. 12. 2026 ob 19.52, nepodpisan. `ca213672bb4c13c9389c5e67816a4745c46339f75821cf070c53191ed1fa1609`
+- [Android APK](https://github.com/davidzagi-dr/vsena-1/actions/runs/49876391306/artifacts/17034818948) do 30. 12. 2026 ob 19.51, začasni podpis. `1f727b4339c1afdf2232aecae6f77c5d3e8b537f0576adf425867b82d0dfccdc`
+- [iOS simulator in nepodpisani arhiv arm64](https://github.com/davidzagi-dr/vsena-1/actions/runs/49876391296/artifacts/17037413793) do 30. 12. 2026 ob 20.11. [Drugi poskus CI](https://github.com/davidzagi-dr/vsena-1/actions/runs/49876391296/attempts/2) uspešen po preklicu v vrsti. Starejša različica 4273bb1 je odpovedala pri simctl launch. Zadnja je obnovila projekt in fotografijo ter izdelala PDF. Čista paketa sta brez simulatorjske skripte. Preverjeni izvor, platformi in SHA-256. Simulator `b1670df46fceabc1524717bd8b15c50283038bd16cbb94772b9653ee0dadece7`. Arhiv arm64 `ec8f2cff48eaaa31c3ec2c3db7b59d18f9ca9792ec1be6498e907d568354bca3`.
+
+### Odprto, omejitve in naslednji koraki
+
+1. Običajna namestitev je še vedno lokalni preizkus. Pravi Gmail je v njej omejen. Na voljo je samo poslovni Supabase. Lastnik naj zagotovi ločen brezplačen projekt ali odobri konkreten strošek, namenski testni Google OAuth, dve testni identiteti, domeno auth-test in ustrezne podpise. Poverilnice vnese pri ponudniku. Upoštevaj docs/google-isolated-check.md. Prvi korak je preverjanje obstoja ločenega Supabase in nastavitev testnega izvora. Po objavi testnih povezav poženi node scripts/preveri-google-povratek.mjs, potem preveri pravo prijavo obeh računov, zavrnitev tretjega, obnovo seje, ločevanje Gmaila in skupni projekt. Brez pisanja v poslovni projekt.
+2. Do ureditve dostopov dodaj test prekinjenega prenosa fotografije na štirih ločenih odjemalcih z lokalnim strežnikom. Začni z mobile/mobile-integration.test.cjs in windows/isolated-google-smoke.cjs. Preveri izbris na drugi napravi, ponovitev po zagonu in eno samo kopijo datoteke. Ostajajo sistemska obvestila pri zaprti aplikaciji, uskladitev nastavitev, terenska tipkovnica, kamera, lokacija, vse podrobnosti obrazcev in fizični preizkus vseh novih gradenj.
+3. V izoliranem Drive preveri nočni zagon ob 2.00 Europe/Ljubljana, obnovo v prazno okolje ter posebej potek aplikacijsko pripetih revizij. Trenutni test čiščenja pokriva stare nadomeščene datoteke in opuščene objekte. Preteklih poslovnih kopij ne spreminjaj.
+4. Lastnik uredi Apple Developer in App Store Connect, trajni testni podpis Android in Windows podpis ter zaupanja vreden vir posodobitev. Postopek v docs/testne-namestitve.md. Dopolni dejanski samodejni prenos, preverjanje podpisa in obnovo po prekinitvi na fizičnem Windows. Brez objave v produkcijo do izrecne potrditve. Pred prehodom preveri obnovo, zaustavi širjenje ob napaki in ohrani čakajoče lokalne spremembe.
+
