@@ -441,3 +441,7 @@ Mobilni CI dodeli APK zaporedno številko gradnje. Dodano je ločeno izbirno pod
 
 - Mobilni CI [29](https://github.com/davidzagi-dr/vsena-1/actions/runs/48765102283) na cd83821556186251fd74fb8806c549bfefdf63c3 je uspešen; telefonski APK ima kontrolno vsoto SHA-256 in izvorni SHA, ki ju preveri emulator pred namestitvijo. Artefakt je na voljo do 25. 12. 2026 ob 11:38 po slovenskem času. Podpis je začasen; fizični telefon ni preizkušen.
 - Windows namestitveni CI na 90bfb6d2728e64409ebedc98cf87158835af50c2 po uspešnih nameščenih testih izračuna SHA-256 EXE in zapiše izvorni SHA v artefakt. Rezultat novega CI še ni potrjen. Produkcija ni spremenjena.
+
+## 16. 12. 2026 – regresijski preizkus mobilne Google prijave
+
+Commit 4273bb1972f0fd7dcb56e61cc00ba590f79921e0 dodaja sintetični preizkus neuspešnega odpiranja sistemskega brskalnika, odstranitve poslušalca, ponovnega poskusa in enkratne izmenjave kode. Rezultat CI še ni potrjen. Produkcija ni spremenjena; prava Google prijava ni bila izvedena.
