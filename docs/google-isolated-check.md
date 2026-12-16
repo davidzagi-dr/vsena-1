@@ -28,3 +28,11 @@ Uporabimo izključno ločene vrednosti za Google odjemalca in šifrirni ključ G
 4. Izid zabeležimo posebej za pravega ponudnika in za simulirane teste. Ničesar ne objavimo v produkcijo.
 
 Za prvo kopijo na praznem projektu je pripravljena in izolirano testirana migracija `20261208104157_drive_readable_checkpoint_bootstrap`. Ne prepisuje zgodovine in ne zahteva kopije produkcijske vrstice. Namestitev samo v ločeni testni zbirki; produkcijska namestitev potrebuje izrecno odobritev. Lokalni označevalnik trenutne kopije ni Drive ID in nikoli ne vstopi v čiščenje oddaljenih datotek.
+
+## Preverjanje objavljene mobilne povezave
+
+Po pripravi ločenega okolja iz mobile/README.md objavi datoteki iz site/.well-known/ na namenski poddomeni auth-test. Na poti /oauth/mobile/callback vrni vsebino callback.html neposredno, s Cache-Control no-store in Referrer-Policy no-referrer. Na tej poti izključi beleženje poizvedbenih parametrov. Uporabi testni Team ID in prstni odtis certifikata dejanskega integracijskega paketa.
+
+V korenu repozitorija z istimi spremenljivkami kot pri pripravi povezav izvedi `node scripts/preveri-google-povratek.mjs`. Ukaz prebere samo javne datoteke in povratno stran brez kode ali prijavnih podatkov. Zavrnitev preusmeritve, nepravilnega podpisa ali predpomnjenja najprej odpravi na testni domeni. Za lokalno simulacijo uporabi `node --test scripts/preveri-google-povratek.test.mjs`.
+
+Po uspehu v podpisanem testnem paketu odpri sistemsko prijavo. Preveri zavrnitev neodobrenega uporabnika, vrnitev v aplikacijo, odjavo in prijavo drugega odobrenega računa. Ob menjavi mora biti pošta prvega računa nedostopna.

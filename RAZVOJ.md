@@ -457,3 +457,7 @@ Uporabljen je obstoječi 1,6-sekundni GIF Kamnosekov udarec z logotipom kamenZAG
 ## 16. 12. 2026 – hramba in ponovitev čiščenja
 
 14/14 lokalnih strežniških testov. Funkcija backup v izoliranem preizkusu premakne 31 dni star nadomeščeni zapis in opuščeno priponko v simuliran koš, pusti 29 dni stara zapisa ter po napaki HTTP 503 nadaljuje ob naslednji kopiji. Preveri tudi napačno uvrščen aktivni PDF. Odstranitev kazalca je omejena na ustrezni ID in pretekli rok. Brez namestitve ali pisanja v poslovni Drive. Ločeno ostaja upravljanje pripetih revizij datotek.
+
+## 16. 12. 2026 – preverjanje objavljenih povezav za mobilno prijavo
+
+Dodana skripta za primerjavo javnih datotek na auth-test s pričakovanim podpisom, aplikacijo, potjo in zaščito povratne strani. Lokalna simulacija 2/2. Navodila v docs/google-isolated-check.md. Trenutno je dostopen samo poslovni Supabase. Prijava s pravima testnima računoma čaka na ločeno okolje. Drive CI 49876686292 uspešen v začasnem PostgreSQL in s simuliranimi Googlovimi odgovori.
