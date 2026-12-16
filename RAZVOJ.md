@@ -449,3 +449,7 @@ Commit 4273bb1972f0fd7dcb56e61cc00ba590f79921e0 dodaja sintetični preizkus neus
 ## 16. 12. 2026 – mobilni meni, kartice in paketa iOS
 
 V CI 49874829467 je test pričakoval notranjo angleško izjemo. Zdaj preveri dejanski poskus odpiranja, varno slovensko napako, odstranitev poslušalca in uspešno ponovitev. Lokalno 31/31 vključno s Chromiumom v dveh velikostih, izolirano sinhronizacijo in branjem PDF. Spodnji meni odpre štiri glavne možnosti. Kartice ločijo aktivne in zaključene projekte. Podrobnosti povežejo telefon, pot do objekta in pripadajoče dokumente. iOS CI pred instrumentacijo pripravi čista simulator in arhiv arm64 ter ju objavi s SHA po uspešnem testu. Podpis in TestFlight ostajata odprta.
+
+## 16. 12. 2026 – lokalni uvod kamenZAGI
+
+Uporabljen je obstoječi 1,6-sekundni GIF Kamnosekov udarec z logotipom kamenZAGI. Sledi 1,5 sekunde napisa na črni podlagi. Uvod deluje v skupni gradnji Windows in mobilnih odjemalcev brez mreže. Preskok ob kliku ali tipkanju, izpust ob nastavitvi zmanjšanega gibanja, samodejen umik ob napaki. Prijava se pripravlja sočasno. Lokalno 31 mobilnih testov v Chromiumu s preverjanjem dekodiranja in preskoka, 169 namiznih uspešnih, en preizkus podpisa samo za Windows izpuščen, 12 strežniških uspešnih.

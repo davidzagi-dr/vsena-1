@@ -65,6 +65,10 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    await page.waitForFunction(()=>document.documentElement.dataset.mobileOffline==='ready'||document.documentElement.dataset.mobileOffline==='unsupported');
    assert.equal(await page.locator('html').getAttribute('data-mobile-offline'),'ready','WebCrypto, IndexedDB, Web Locks and SW are required');
    await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+   const intro=page.locator('#kamen-intro');
+   await intro.locator('img').evaluate(img=>img.decode());
+   await intro.getByRole('button',{name:'Preskoči'}).click();
+   assert.equal(await intro.count(),0);
    const unlock=async()=>{
     const gate=page.locator('dialog[open]');
     await gate.locator('input[type=password]').fill('synthetic-mobile-vault');

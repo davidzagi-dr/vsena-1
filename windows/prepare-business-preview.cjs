@@ -125,6 +125,42 @@ async function connectDesktopNotifications(userId,password,identity=null){
 }
 gate.addEventListener('cancel',e=>e.preventDefault());
 gate.showModal();
+// Uvod je samo vizualna plast nad že aktivnim obrazcem.
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+ const intro = document.createElement('div');
+ intro.id = 'kamen-intro';
+ intro.style.cssText = 'position:fixed;inset:0;background:#000;color:white;display:grid;place-items:center;z-index:10;cursor:pointer;overflow:hidden';
+ const film = new Image();
+ film.alt = '';
+ film.style.cssText = 'position:absolute;width:100%;height:100%;object-fit:contain;background:black';
+ const title = document.createElement('strong');
+ title.textContent = 'kamenZAGI';
+ title.style.cssText = 'font:600 clamp(32px,9vw,84px) system-ui;letter-spacing:.04em';
+ const skip = document.createElement('span');
+ skip.textContent = 'Preskoči';
+ skip.setAttribute('role','button');
+ skip.tabIndex = 0;
+ skip.style.cssText = 'position:absolute;right:14px;top:calc(12px + env(safe-area-inset-top));padding:14px;background:#000b;border-radius:22px;font:14px system-ui';
+ intro.append(title,film,skip);
+ gate.append(intro);
+ const events = new AbortController();
+ const options = {signal:events.signal};
+ let reveal;
+ const limit = setTimeout(finish,3100);
+ function finish(){
+  clearTimeout(limit);
+  clearTimeout(reveal);
+  events.abort();
+  intro.remove();
+ }
+ intro.addEventListener('click',finish,options);
+ gate.addEventListener('keydown',finish,options);
+ gate.addEventListener('input',finish,options);
+ gate.addEventListener('close',finish,options);
+ film.addEventListener('error',finish,options);
+ film.src = 'data:image/gif;base64,${fs.readFileSync(path.join(__dirname,'uvod.gif')).toString('base64')}';
+ reveal = setTimeout(()=>film.remove(),1600);
+}
 gate.querySelector('form').onsubmit=async e=>{
  e.preventDefault();const input=gate.querySelector(connected?'[name=vault]':'input'),button=gate.querySelector('button');if(button.disabled)return;button.disabled=true;
  let session,auth,syncSession,photoSession,catalogSession,remembered,notifications;
