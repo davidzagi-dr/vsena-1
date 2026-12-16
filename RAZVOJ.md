@@ -465,3 +465,7 @@ Dodana skripta za primerjavo javnih datotek na auth-test s pričakovanim podpiso
 ## 16. 12. 2026 – dve povezavi Gmail
 
 Izveden preizkus pravega strežniškega obdelovalca s simuliranimi odgovori. Ločeni identiteti ohranita lastni šifrirani poverilnici, tudi če ob ponovni potrditvi ni novega osvežitvenega žetona. Po HTTP 401 se obnovi samo seja prizadetega uporabnika. Lokalno 15/15 strežniških in 2/2 preizkusa domene. CI vključuje tudi skripto za preverjanje povezav. V Chromiumu pregled vseh glavnih zavihkov pri širinah 320, 375, 430 in 768 px brez vodoravnega preseganja celotne strani.
+
+## 16. 12. 2026 – ponovljiv pregled mobilnih strani in tiskanja
+
+Ukaz `node --test scripts/mobilni-pregled.test.cjs` odpre izključno lokalne datoteke. Preveri zmanjšano gibanje, tipko Enter na kartici, naslov in telefon brez dejanskega klica, odpiranje ponudbe in povezanega računa ter vse glavne zavihke pri štirih širinah. Lokalno uspešen. Ločen CI brez izdelave namestitvenih paketov. Ponovljena primerjava štirih sintetičnih izpisov z main cc479eb pri 150 dpi uspešna, vključno z branjem 109,80 EUR in SI00004-26 s strani PDF.

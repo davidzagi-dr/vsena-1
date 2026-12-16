@@ -1,0 +1,27 @@
+name: Mobilni zavihki in projektne bližnjice
+on:
+  push:
+    branches: [windows-development]
+    paths:
+      - 'scripts/mobilni-pregled.test.cjs'
+      - '.github/workflows/mobile-layout.yml'
+      - 'mobile/mobile.css'
+      - 'mobile/mobile-preview.js'
+      - 'index.html'
+      - 'windows/prepare-business-preview.cjs'
+permissions:
+  contents: read
+jobs:
+  pregled:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix windows --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix mobile --ignore-scripts --no-audit --no-fund
+      - working-directory: mobile
+        run: npx playwright install --with-deps chromium
+      - run: node --test scripts/mobilni-pregled.test.cjs
