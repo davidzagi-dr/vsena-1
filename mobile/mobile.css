@@ -10,3 +10,34 @@
 .mobile-sync { margin: 10px 15px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mobile-sync button { min-height: 44px; }
 @media print { .mobile-sync { display: none; } }
+#nav button[aria-haspopup=dialog], .mobile-project-links { display:none }
+#mobile-more { padding:16px; width:min(440px,94vw); border:none; border-radius:18px; color:var(--navy); }
+#mobile-more::backdrop { background:#0b1528a6 }
+#mobile-more div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px }
+#mobile-more button,.mobile-project-links > * { background:#edf2f7; border:0; border-radius:10px; padding:12px; min-height:46px; font:inherit; font-weight:600; color:var(--navy); text-decoration:none; overflow-wrap:anywhere }
+@media screen and (max-width: 900px) {
+ body > aside:has(#nav) { position:fixed; inset:auto 0 0; width:auto; height:auto; z-index:12; padding:4px 6px calc(5px + env(safe-area-inset-bottom)); }
+ aside .brand,aside .sidefoot,#nav .mobile-secondary { display:none }
+ #nav { display:flex; overflow:visible }
+ #nav button:not(.mobile-secondary) { display:flex; flex:1; min-width:0; flex-direction:column; gap:3px; margin:0; padding:6px 0; font-size:12px; min-height:52px; justify-content:center }
+ #nav button[aria-current] { color:var(--lime); background:#304256 }
+ #app { padding-bottom:calc(96px + env(safe-area-inset-bottom)); margin-left:0 }
+ html { scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom)) }
+ #app :is(input,textarea,select,.btn),#kamen-search input { min-height:44px }
+ #app :is(input[type=checkbox],input[type=radio]) { min-height:auto }
+ #app .panel, #app .actions, #app .sectiontop { min-width:0; overflow-wrap:anywhere }
+ #app .actions { flex-wrap:wrap }
+ #app table:has(.project-row[data-project-search]), #app table:has(.project-row[data-project-search]) tbody { display:block; min-width:0; width:100% }
+ #app table:has(.project-row[data-project-search]) thead { display:none }
+ #app tr.project-row[data-project-search] { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 12px; border:1px solid #d6e0e9; margin:10px 0; border-radius:14px; padding:14px; background:white }
+ #app tr.project-row[hidden] { display:none }
+ #app .project-row[data-project-search] td { padding:0; border:none; white-space:normal; overflow-wrap:anywhere }
+ #app .project-row[data-project-search] td:nth-child(-n+4) { grid-column:1 }
+ #app .project-row[data-project-search] td:first-child { font-size:17px }
+ #app .project-row[data-project-search] td:nth-child(3)::before { content:'Rok · ' }
+ #app .project-row[data-project-search] td:nth-child(5) { grid-area:1/2 }
+ #app .project-row[data-project-search] td:last-child { grid-area:4/2 }
+ .mobile-project-links { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 }
+ .mobile-project-links > * { flex:1 1 120px; text-align:center }
+ .mobile-project-links [aria-pressed=true] { background:var(--navy); color:white }
+}

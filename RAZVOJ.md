@@ -445,3 +445,7 @@ Mobilni CI dodeli APK zaporedno številko gradnje. Dodano je ločeno izbirno pod
 ## 16. 12. 2026 – regresijski preizkus mobilne Google prijave
 
 Commit 4273bb1972f0fd7dcb56e61cc00ba590f79921e0 dodaja sintetični preizkus neuspešnega odpiranja sistemskega brskalnika, odstranitve poslušalca, ponovnega poskusa in enkratne izmenjave kode. Rezultat CI še ni potrjen. Produkcija ni spremenjena; prava Google prijava ni bila izvedena.
+
+## 16. 12. 2026 – mobilni meni, kartice in paketa iOS
+
+V CI 49874829467 je test pričakoval notranjo angleško izjemo. Zdaj preveri dejanski poskus odpiranja, varno slovensko napako, odstranitev poslušalca in uspešno ponovitev. Lokalno 31/31 vključno s Chromiumom v dveh velikostih, izolirano sinhronizacijo in branjem PDF. Spodnji meni odpre štiri glavne možnosti. Kartice ločijo aktivne in zaključene projekte. Podrobnosti povežejo telefon, pot do objekta in pripadajoče dokumente. iOS CI pred instrumentacijo pripravi čista simulator in arhiv arm64 ter ju objavi s SHA po uspešnem testu. Podpis in TestFlight ostajata odprta.

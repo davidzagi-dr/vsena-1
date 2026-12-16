@@ -100,7 +100,15 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    await page.close();
    page=await open();
    await unlock();
-   await page.evaluate(()=>go('projects'));
+   const nav=page.locator('#nav');
+   assert.equal(await nav.locator('button:visible').count(),4);
+   await nav.getByRole('button',{name:'Več'}).click();
+   await page.locator('#mobile-more').getByRole('button',{name:/Gmail/}).waitFor();
+   await page.locator('#mobile-more').getByText('Zapri').click();
+   await nav.getByRole('button',{name:'Projekti',exact:true}).click();
+   await page.getByRole('button',{name:'Zaključeni',exact:true}).click();
+   await page.getByRole('button',{name:'Aktivni',exact:true}).click();
+   assert.equal(await page.locator('.project-row').first().evaluate(row=>getComputedStyle(row).display),'grid');
    await page.getByText(title,{exact:true}).click();
    await page.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
    await page.locator('img[alt="mobilni-test.png"]').waitFor();

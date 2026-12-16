@@ -42,6 +42,22 @@ jobs:
           test ! -e "$app/public/ios-simulator-fixture.js"
           grep -Fq 'const mobileOfflinePreview=true;' "$app/public/index.html"
           if grep -Fq 'ios-simulator-fixture.js' "$app/public/index.html"; then exit 1; fi
+      - name: Pripravi čisti paket za simulator in arhiv arm64
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -derivedDataPath "$RUNNER_TEMP/clean-ios" CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/clean-ios/Build/Products/Debug-iphonesimulator/App.app"
+          test ! -e "$app/public/ios-simulator-fixture.js"
+          grep -Fq 'const mobileOfflinePreview=true;' "$app/public/index.html"
+          mkdir -p "$RUNNER_TEMP/ios-packages"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/ios-packages/simulator.zip"
+          ditto -c -k --keepParent "$RUNNER_TEMP/kamenZAGI-test.xcarchive" "$RUNNER_TEMP/ios-packages/iphone-arm64.zip"
+          cd "$RUNNER_TEMP/ios-packages"
+          git -C "$GITHUB_WORKSPACE" rev-parse HEAD > source.txt
+          test "$(cat source.txt)" = "$GITHUB_SHA"
+          shasum -a 256 *.zip > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
       - name: Add synthetic smoke probe to the simulator bundle only
         run: node mobile/ios-simulator-smoke.cjs --instrument
       - name: Compile iOS simulator app without signing
@@ -49,3 +65,12 @@ jobs:
         run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -derivedDataPath /tmp/kamenzagi-ios-build CODE_SIGNING_ALLOWED=NO build
       - name: Install, terminate and reopen the offline app on an iPhone simulator
         run: node mobile/ios-simulator-smoke.cjs /tmp/kamenzagi-ios-build/Build/Products/Debug-iphonesimulator/App.app
+
+      - name: Shrani preverjena paketa iOS
+        uses: actions/upload-artifact@v4
+        with:
+          name: kamenzagi-ios-preview
+          path: ${{ runner.temp }}/ios-packages/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

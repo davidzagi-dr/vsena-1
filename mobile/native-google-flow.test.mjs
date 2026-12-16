@@ -80,7 +80,8 @@ test('browser opening failure releases the listener and permits a fresh approved
  });
  let exchanges=0;
  const auth={begin:pkceURL,async exchangeAndApprove(code){exchanges++;return code;}};
- await assert.rejects(flow.signIn(auth),/Browser unavailable/);
+ await assert.rejects(flow.signIn(auth),/^Error: Mobilne Google prijave ni mogoče začeti\.$/);
+ assert.equal(attempts,1);
  assert.equal(listener,null);
  assert.equal(removals,1);
  assert.equal(exchanges,0);
