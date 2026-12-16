@@ -74,15 +74,19 @@ async function loadHandlers(t,overrides={},options={}){
   assert.equal(url,env.SUPABASE_URL);
   return {auth:{async getUser(){return {data:{user:{id:options.account??adminId}}};}},
    from(table){
-    let action='select';
+    let action='select',owner;
     return {
-     select(){return this;},eq(){return this;},gt(){return this;},
+     select(){return this;},eq(key,value){if(key==='user_id')owner=value;return this;},gt(){return this;},
      delete(){action='delete';return this;},
      async insert(row){sideEffects.push([table,'insert',row]);return {error:null};},
      async upsert(row){sideEffects.push([table,'upsert',row]);return {error:null};},
      async maybeSingle(){
-      if(table==='app_users')return {data:{user_id:adminId}};
-      if(table==='gmail_oauth_states'&&action==='delete')return {data:{user_id:adminId,code_verifier:'synthetic'}};
+      if(table==='app_users')return {data:{user_id:owner}};
+      if(table==='gmail_connections'){
+       assert.ok(owner);
+       return {data:sideEffects.findLast(([name,,row])=>name===table&&row.user_id===owner)?.[2]??null};
+      }
+      if(table==='gmail_oauth_states'&&action==='delete')return {data:{user_id:options.account??adminId,code_verifier:'synthetic'}};
       if(table==='zagorc_drive_state'&&action==='delete')return {data:{state:'synthetic'}};
       throw Error('Unexpected fixture table: '+table);
      },
@@ -154,4 +158,56 @@ test('staging Drive still requires its separate approved administrator',async t=
  t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected network');});
  assert.equal((await h.drive(h.post('drive-backup',{action:'backup'}))).status,403);
  assert.deepEqual(h.sideEffects,[]);
+});
+
+test('dve prijavi ohranita ločeni šifrirani povezavi in po 401 osvežita samo pravo sejo',async t=>{
+ const second='22222222-0000-4000-8000-000000000002';
+ const users=new Map([[adminId,inbox],[second,'other@example.invalid']]);
+ const options={account:adminId};
+ const h=await loadHandlers(t,{KAMENZAGI_STAGING_GMAIL_ACCOUNTS:[...users.values()].join(',')},options);
+ let renewals=0,repeat=false,refuse=false;
+ t.mock.method(globalThis,'fetch',async(input,init)=>{
+  const url=new URL(input);
+  const id=options.account;
+  if(url.href==='https://oauth2.googleapis.com/token'){
+   const params=new URLSearchParams(init.body);
+   if(params.get('grant_type')==='refresh_token'){
+    assert.equal(params.get('refresh_token'),'fixture-'+id);
+    renewals++;
+    return Response.json({access_token:'access-'+id+'-'+renewals,expires_in:3600});
+   }
+   return Response.json({access_token:'callback-'+id,...(repeat?{}:{refresh_token:'fixture-'+id})});
+  }
+  assert.equal(url.origin,'https://gmail.googleapis.com');
+  const bearer=new Headers(init.headers).get('authorization');
+  assert.ok(bearer.includes(id));
+  if(url.pathname.endsWith('/profile'))return Response.json({emailAddress:users.get(id)});
+  assert.equal(url.pathname,'/gmail/v1/users/me/labels/INBOX');
+  assert.equal(init.method,'GET');
+  if(refuse){refuse=false;return Response.json({}, {status:401});}
+  return Response.json({messagesUnread:id===adminId?3:7});
+ });
+ const count=async()=>await (await h.gmail(h.post('gmail-api',{action:'unreadCount'}))).json();
+ for(const [id,email] of users){
+  options.account=id;
+  repeat=false;
+  const connect=async()=>assert.match((await h.gmail(h.callback('gmail-api'))).headers.get('Location'),/gmail=connected$/);
+  await connect();
+  const saved=h.sideEffects.at(-1)[2];
+  assert.equal(saved.gmail_email,email);
+  assert.equal(saved.user_id,id);
+  assert.ok(!saved.encrypted_refresh_token.includes('fixture-'));
+  repeat=true;
+  await connect();
+  assert.equal(h.sideEffects.at(-1)[2].encrypted_refresh_token,saved.encrypted_refresh_token);
+  assert.equal((await count()).count,id===adminId?3:7);
+ }
+ assert.equal(renewals,2);
+ options.account=adminId;
+ refuse=true;
+ assert.equal((await count()).count,3);
+ assert.equal(renewals,3);
+ options.account=second;
+ assert.equal((await count()).count,7);
+ assert.equal(renewals,3);
 });

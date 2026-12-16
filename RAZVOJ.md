@@ -461,3 +461,7 @@ Uporabljen je obstoječi 1,6-sekundni GIF Kamnosekov udarec z logotipom kamenZAG
 ## 16. 12. 2026 – preverjanje objavljenih povezav za mobilno prijavo
 
 Dodana skripta za primerjavo javnih datotek na auth-test s pričakovanim podpisom, aplikacijo, potjo in zaščito povratne strani. Lokalna simulacija 2/2. Navodila v docs/google-isolated-check.md. Trenutno je dostopen samo poslovni Supabase. Prijava s pravima testnima računoma čaka na ločeno okolje. Drive CI 49876686292 uspešen v začasnem PostgreSQL in s simuliranimi Googlovimi odgovori.
+
+## 16. 12. 2026 – dve povezavi Gmail
+
+Izveden preizkus pravega strežniškega obdelovalca s simuliranimi odgovori. Ločeni identiteti ohranita lastni šifrirani poverilnici, tudi če ob ponovni potrditvi ni novega osvežitvenega žetona. Po HTTP 401 se obnovi samo seja prizadetega uporabnika. Lokalno 15/15 strežniških in 2/2 preizkusa domene. CI vključuje tudi skripto za preverjanje povezav. V Chromiumu pregled vseh glavnih zavihkov pri širinah 320, 375, 430 in 768 px brez vodoravnega preseganja celotne strani.

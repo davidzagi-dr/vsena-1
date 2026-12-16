@@ -10,6 +10,8 @@ on:
       - 'supabase/functions/gmail-api/**'
       - 'supabase/functions/_shared/google-environment.ts'
       - 'supabase/tests/google-edge-isolation.test.mjs'
+      - 'scripts/preveri-google-povratek*.mjs'
+      - 'mobile/staging-link-plan.mjs'
       - '.github/workflows/drive-recovery-regression.yml'
 permissions:
   contents: read
@@ -23,7 +25,7 @@ jobs:
         with:
           node-version: 24
       - name: Verify Drive files and isolated Google settings without credentials
-        run: node --test supabase/tests/drive-backup-files.test.mjs supabase/tests/google-edge-isolation.test.mjs
+        run: node --test supabase/tests/drive-backup-files.test.mjs supabase/tests/google-edge-isolation.test.mjs scripts/preveri-google-povratek.test.mjs
   drive-recovery:
     runs-on: ubuntu-latest
     timeout-minutes: 5
