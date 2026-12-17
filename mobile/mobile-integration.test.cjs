@@ -222,6 +222,23 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
   const files=await window.zagPreviewPhotoList(selectedProjectId);
   return [...new Uint8Array(await files[0].blob.arrayBuffer())];
  }),[...png]);
+ // Two additional independent device profiles must recover the same remote bytes.
+ const c=await profile('iPhone 13'),d=await profile('Pixel 7');
+ for(const [client,id] of [[c,'a'],[d,'b']]){
+  await signIn(client.page,id);
+  await client.page.evaluate(()=>go('projects'));
+  await client.page.getByText('Mobile offline record A',{exact:true}).click();
+  await client.page.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
+  await client.page.locator('img[alt="mobile-offline.png"]').waitFor();
+  assert.deepEqual(await client.page.evaluate(async()=>{
+   const files=await window.zagPreviewPhotoList(selectedProjectId);
+   if(files.length!==1)throw Error('Expected exactly one recovered attachment');
+   return [...new Uint8Array(await files[0].blob.arrayBuffer())];
+  }),[...png]);
+ }
+ assert.equal(objects.size,1);
+ await c.context.close();
+ await d.context.close();
  // A concurrent edit of the same field must remain visible for review.
  const projectId=state.data.projects.find(p=>p.name==='Mobile offline record A').id;
  async function relocate(page,value){
