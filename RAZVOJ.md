@@ -517,3 +517,7 @@ Commit d443635b4fa36516b3907fa5a0809b174e467e34 razširi izolirani mobilni integ
 ## 17. 12. 2026 – popravek simulacije ponovnega prenosa
 
 CI 49933052069: 30/31, Android gradnja in WebView uspešna; browser test odpove zaradi dveh zahtev za že shranjeni ključ. Commit 01e6a6ec242da70eb170c09954de5cf4a208f0bf popravi lokalni testni strežnik: ponovitev z enakimi bajti in metapodatki vrne 409 Duplicate brez prepisa, drugačna vsebina ostane napaka. Preverjanje ene kopije in prenosa na drugi profil ostane obvezno. To je popravek simulacije, ne dokaz popravka aplikacije; novi CI še ni potrjen. Brez posega v produkcijo.
+
+## 17. 12. 2026 – štirje izolirani mobilni profili
+
+CI 50002113762, 50002113623 in 50002113736 na 01e6a6ec so uspešni. Commit de6e30e54202d975c19fdb02ee08d782b2134587 razširi preizkus izgubljene potrditve prenosa na štiri neodvisne profile Chromium z dvema sintetičnima identitetama. Dodatna profila preverita eno priponko in identične bajte; strežnik mora ohraniti eno kopijo. Novi CI še ni potrjen; izbris na drugi napravi ostaja odprt. Brez fizičnih naprav ali posega v produkcijo.
