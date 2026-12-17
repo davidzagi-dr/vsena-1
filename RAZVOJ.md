@@ -512,3 +512,8 @@ Izvor odjemalcev je f16556adbd09d3abec40ce5a5390cb2ad43d2f08. Poznejše sprememb
 ## 17. 12. 2026 – izgubljena potrditev prenosa fotografije
 
 Commit d443635b4fa36516b3907fa5a0809b174e467e34 razširi izolirani mobilni integracijski test: lokalni strežnik shrani fotografijo, nato prekine odgovor; profil se ponovno odpre in preveri eno samo kopijo, drugi profil pa preveri bajte. Test še ni izveden oziroma potrjen v CI. Štirje odjemalci in izbris na drugi napravi ostajajo odprti. Brez posega v produkcijo ali nove namestitvene gradnje.
+
+
+## 17. 12. 2026 – popravek simulacije ponovnega prenosa
+
+CI 49933052069: 30/31, Android gradnja in WebView uspešna; browser test odpove zaradi dveh zahtev za že shranjeni ključ. Commit 01e6a6ec242da70eb170c09954de5cf4a208f0bf popravi lokalni testni strežnik: ponovitev z enakimi bajti in metapodatki vrne 409 Duplicate brez prepisa, drugačna vsebina ostane napaka. Preverjanje ene kopije in prenosa na drugi profil ostane obvezno. To je popravek simulacije, ne dokaz popravka aplikacije; novi CI še ni potrjen. Brez posega v produkcijo.
