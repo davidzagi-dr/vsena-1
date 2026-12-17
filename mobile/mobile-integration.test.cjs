@@ -99,11 +99,14 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
      res.setHeader('content-type','image/png');return res.end(objects.get(k).bytes);
     }
     assert.equal(req.method,'POST');assert.equal(req.headers['x-upsert'],'false');
-    assert.equal(objects.has(k),false,'No duplicate upload');
     const form=await new Response(raw,{headers:{'content-type':req.headers['content-type']}}).formData();
     const bytes=Buffer.from(await form.get('').arrayBuffer()),metadata=JSON.parse(form.get('metadata'));
     assert.deepEqual(bytes,png);
     assert.deepEqual(metadata,{originalFilename:'mobile-offline.png'});
+    if(objects.has(k)){
+     assert.deepEqual(objects.get(k),{bytes,metadata},'Retry must preserve existing bytes and metadata');
+     res.writeHead(409).end(JSON.stringify({statusCode:'409',error:'Duplicate',message:'The resource already exists'}));return;
+    }
     objects.set(k,{bytes,metadata});
     // Storage accepted the bytes, but the client never received the acknowledgement.
     if(!lostUploadResponse){lostUploadResponse=true;res.destroy();return;}
