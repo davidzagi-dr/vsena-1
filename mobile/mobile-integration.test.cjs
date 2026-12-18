@@ -256,6 +256,8 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  for(const [client,id] of [[c,'a'],[d,'b']]){
   await client.page.close();
   const reopened=await client.context.newPage();
+  reopened.setDefaultTimeout(15000);
+  await reopened.goto(frontend+'/');
   await signIn(reopened,id);
   await reopened.evaluate(()=>go('projects'));
   await reopened.getByText('Mobile offline record A',{exact:true}).click();
