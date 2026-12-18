@@ -526,3 +526,8 @@ CI 50002113762, 50002113623 in 50002113736 na 01e6a6ec so uspešni. Commit de6e3
 ## 18. 12. 2026 – izbris fotografije med mobilnimi profili
 
 Commit 91d701960e66840f3af4e25abea4e86d7d75c2a1 razširi lokalni simulirani strežnik z evidenco izbrisov, odzivom 23505 za dvojnik in filtriranjem po projektu. Drugi odobreni profil izbriše fotografijo, dva dodatna profila po ponovnem odprtju preverita prazen katalog, originalni bajti pa ostanejo v simulirani shrambi. Test še ni potrjen; brez fizičnih naprav ali posega v produkcijo. Windows installer workflow na predhodnem 10424a7 pregledan, brez push CI; nadgradnja in ponovna namestitev sta definirani, ne na novo izvedeni. Brez nove namenske gradnje paketov.
+
+
+## 19. 12. 2026 – stabilizacija testa uvoda
+
+Na 93822d0 je mobilni CI 50316985048 neuspešen, iOS simulator 50316985151 in Google staging compile 50316985061 uspešna. Commit eea0788f8d062622fb2c21dfe5dcc7a570f93c97 prestavi preverjanje preskoka pred čakanje na offline pripravljenost in zamrzne čas strani pred navigacijo; po preskoku čas ponovno teče. Spremenjen je samo test, ne trajanje uvoda. Novi CI še ni potrjen. Windows installer workflow pregledan na 93822d0; push ni sprožil Windows gradnje, ker je sprememba omejena na mobilni test. Brez novih paketov, fizičnih preizkusov ali posega v produkcijo.
