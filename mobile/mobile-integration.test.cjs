@@ -41,6 +41,7 @@ test('mobile integration cannot accidentally generate a production or ambiguous 
 test('two mobile profiles use the real isolated SDK and reconcile offline records after reauthentication',async t=>{
  const errors=[],writes=[],objects=new Map();
  let lostUploadResponse=false;
+ const deletions=new Map();
  let state={revision:0,data:{projects:[],clients:[],offers:[],invoices:[],expenses:[],calendarTasks:[],shoppingList:[],trash:[]}};
  const {server:backend,origin}=await listen(async(req,res)=>{
   res.setHeader('content-type','application/json');res.setHeader('access-control-allow-origin','*');
@@ -80,7 +81,16 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
     return response(state.revision);
    }
    if(url.pathname==='/rest/v1/windows_test_attachment_deletions'){
-    assert.equal(req.method,'GET');return response([]);
+    if(req.method==='GET'){
+     const project=url.searchParams.get('project_id');
+     assert.ok(project?.startsWith('eq.'));
+     return response([...deletions.values()].filter(row=>'eq.'+row.project_id===project).map(row=>({attachment_id:row.attachment_id})));
+    }
+    assert.equal(req.method,'POST');
+    assert.ok(objects.has(body.project_id+'/'+body.attachment_id));
+    const k=body.project_id+'/'+body.attachment_id;
+    if(deletions.has(k)){res.writeHead(409).end(JSON.stringify({code:'23505',message:'Duplicate deletion'}));return;}
+    deletions.set(k,body);res.writeHead(201).end();return;
    }
    if(url.pathname==='/storage/v1/object/list/windows-test-attachments'){
     assert.equal(req.method,'POST');
@@ -237,6 +247,23 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
   }),[...png]);
  }
  assert.equal(objects.size,1);
+ // Delete from a different approved profile while the original bytes remain in storage.
+ const attachmentId=await synced.evaluate(async()=> (await window.zagPreviewPhotoList(selectedProjectId))[0].id);
+ const confirmDelete=synced.waitForEvent('dialog').then(async prompt=>{assert.equal(prompt.type(),'confirm');await prompt.accept();});
+ await Promise.all([confirmDelete,synced.evaluate(id=>window.zagPreviewPhotoRemove(id),attachmentId)]);
+ await synced.evaluate(()=>window.zagPreviewFlush());
+ await waitFor(()=>deletions.size===1);
+ for(const [client,id] of [[c,'a'],[d,'b']]){
+  await client.page.close();
+  const reopened=await client.context.newPage();
+  await signIn(reopened,id);
+  await reopened.evaluate(()=>go('projects'));
+  await reopened.getByText('Mobile offline record A',{exact:true}).click();
+  await reopened.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
+  assert.equal(await reopened.evaluate(async()=> (await window.zagPreviewPhotoList(selectedProjectId)).length),0);
+ }
+ assert.equal(objects.size,1,'Deletion marker must prevent resurrection without deleting stored bytes');
+ assert.equal(deletions.size,1);
  await c.context.close();
  await d.context.close();
  // A concurrent edit of the same field must remain visible for review.
