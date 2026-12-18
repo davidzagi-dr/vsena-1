@@ -521,3 +521,8 @@ CI 49933052069: 30/31, Android gradnja in WebView uspešna; browser test odpove 
 ## 17. 12. 2026 – štirje izolirani mobilni profili
 
 CI 50002113762, 50002113623 in 50002113736 na 01e6a6ec so uspešni. Commit de6e30e54202d975c19fdb02ee08d782b2134587 razširi preizkus izgubljene potrditve prenosa na štiri neodvisne profile Chromium z dvema sintetičnima identitetama. Dodatna profila preverita eno priponko in identične bajte; strežnik mora ohraniti eno kopijo. Novi CI še ni potrjen; izbris na drugi napravi ostaja odprt. Brez fizičnih naprav ali posega v produkcijo.
+
+
+## 18. 12. 2026 – izbris fotografije med mobilnimi profili
+
+Commit 91d701960e66840f3af4e25abea4e86d7d75c2a1 razširi lokalni simulirani strežnik z evidenco izbrisov, odzivom 23505 za dvojnik in filtriranjem po projektu. Drugi odobreni profil izbriše fotografijo, dva dodatna profila po ponovnem odprtju preverita prazen katalog, originalni bajti pa ostanejo v simulirani shrambi. Test še ni potrjen; brez fizičnih naprav ali posega v produkcijo. Windows installer workflow na predhodnem 10424a7 pregledan, brez push CI; nadgradnja in ponovna namestitev sta definirani, ne na novo izvedeni. Brez nove namenske gradnje paketov.
