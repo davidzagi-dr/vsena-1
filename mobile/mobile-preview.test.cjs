@@ -61,14 +61,20 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    await context.route(url=>/^https?:$/.test(url.protocol)&&url.origin!==origin,route=>{
     external.push(route.request().url());return route.abort();
    });
-   let page=await open();
-   await page.waitForFunction(()=>document.documentElement.dataset.mobileOffline==='ready'||document.documentElement.dataset.mobileOffline==='unsupported');
-   assert.equal(await page.locator('html').getAttribute('data-mobile-offline'),'ready','WebCrypto, IndexedDB, Web Locks and SW are required');
-   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+   let page=await context.newPage();
+   page.setDefaultTimeout(15000);
+   // Freeze page time before navigation so slow CI startup cannot consume the intro.
+   await page.clock.install();
+   await page.clock.pauseAt(new Date(Date.now()+1000));
+   await page.goto(origin+'/');
    const intro=page.locator('#kamen-intro');
    await intro.locator('img').evaluate(img=>img.decode());
    await intro.getByRole('button',{name:'Preskoči'}).click();
    assert.equal(await intro.count(),0);
+   await page.clock.resume();
+   await page.waitForFunction(()=>document.documentElement.dataset.mobileOffline==='ready'||document.documentElement.dataset.mobileOffline==='unsupported');
+   assert.equal(await page.locator('html').getAttribute('data-mobile-offline'),'ready','WebCrypto, IndexedDB, Web Locks and SW are required');
+   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
    const unlock=async()=>{
     const gate=page.locator('dialog[open]');
     await gate.locator('input[type=password]').fill('synthetic-mobile-vault');
