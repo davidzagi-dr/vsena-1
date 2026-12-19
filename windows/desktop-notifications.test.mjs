@@ -129,3 +129,16 @@ test('clearing one account scope leaves another scope active, and native creatio
  notices[0].emit('click');notices[1].emit('click');
  assert.deepEqual(activated,[[b,'project','p2']]);
 });
+
+test('explicit tray hide keeps notification timers active; restore and quit use normal window operations',()=>{
+ const calls=[];let destroyed=false;
+ const win={isDestroyed:()=>destroyed,isMinimized:()=>true,
+  webContents:{isDestroyed:()=>false,setBackgroundThrottling:value=>calls.push(['throttle',value])},
+  hide:()=>calls.push('hide'),show:()=>calls.push('show'),restore:()=>calls.push('restore'),
+  focus:()=>calls.push('focus'),close:()=>calls.push('close')};
+ const bg=engineMain.backgroundNotificationWindow(win);
+ bg.hide();bg.restore();bg.quit();
+ assert.deepEqual(calls,[['throttle',false],'hide','restore','show','focus',['throttle',true],'close']);
+ destroyed=true;bg.hide();bg.restore();bg.quit();
+ assert.equal(calls.length,7);
+});
