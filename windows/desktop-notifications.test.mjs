@@ -112,3 +112,20 @@ test('controller can persist and recover through the real encrypted session adap
  assert.deepEqual(await second.call({action:'settings'}),{rules,active:true});
  await second.close();
 });
+
+test('clearing one account scope leaves another scope active, and native creation errors are retryable',async()=>{
+ const notices=[],activated=[];
+ let fail=true;
+ const native=engineMain.desktopNotificationWindow({supported:()=>true,activate:(...a)=>activated.push(a),create:()=>{
+  if(fail)throw Error('OS unavailable');
+  const n=Object.assign(new EventEmitter(),{show(){this.emit('show');},close(){this.emit('close');}});notices.push(n);return n;
+ }});
+ const a=crypto.randomUUID(),b=crypto.randomUUID();
+ assert.equal(await native.show(a,'project','p1'),false);
+ fail=false;
+ assert.equal(await native.show(a,'project','p1'),true);
+ assert.equal(await native.show(b,'project','p2'),true);
+ native.clear(a);
+ notices[0].emit('click');notices[1].emit('click');
+ assert.deepEqual(activated,[[b,'project','p2']]);
+});
