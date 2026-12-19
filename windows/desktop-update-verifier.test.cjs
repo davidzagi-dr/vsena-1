@@ -4,7 +4,7 @@ const {generateKeyPairSync,sign,createHash}=require('node:crypto');
 const {mkdtemp,readFile,writeFile,rm,readdir,chmod}=require('node:fs/promises');
 const {join}=require('node:path');
 const {tmpdir}=require('node:os');
-const {updatePolicy,checkUpdate,stageInstaller,prepareAvailableUpdate}=require('./desktop-update-verifier.cjs');
+const {updatePolicy,checkUpdate,stageInstaller,prepareAvailableUpdate,updateBuildConfig,createUpdateMonitor}=require('./desktop-update-verifier.cjs');
 
 const {publicKey,privateKey}=generateKeyPairSync('ed25519');
 const fixed=Date.UTC(2026,11,8,12),origin='https://updates.example.invalid';
@@ -101,4 +101,44 @@ test('complete preparation downloads only newer signed packages, pins the publis
  },checkWindows:async()=>{throw Error('must not inspect');}});
  assert.equal(noUpdate,null);
  assert.equal(calls.length,4);
+});
+
+test('development update config is opt-in and accepts only public pinned keys',()=>{
+ const raw=JSON.stringify({origin,publicKeys:{fixture:publicKey.export({type:'spki',format:'pem'})},publisherPins:['a'.repeat(64)]});
+ assert.equal(updateBuildConfig(null,{isolated:false}),null);
+ assert.throws(()=>updateBuildConfig(raw,{isolated:false,version:cfg.version,arch:'x64'}),/ločen/);
+ const build=updateBuildConfig(raw,{isolated:true,version:cfg.version,arch:'x64'});
+ assert.equal(build.policy.manifestUrl,origin+'/dist/development/x64.manifest.json');
+ assert.throws(()=>updateBuildConfig(raw.replace('BEGIN PUBLIC KEY','BEGIN PRIVATE KEY'),{isolated:true,version:cfg.version,arch:'x64'}));
+});
+test('automatic polling is single-flight, skips repeat downloads and cleans its staged package',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'fixture-monitor-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const policy=updatePolicy(cfg);let checks=0,downloads=0,none=false;
+ const monitor=createUpdateMonitor(policy,{tempRoot:root,now:cfg.now,publisherPins:['synthetic'],checkWindows:async()=>{},
+  fetch:async url=>{
+   if(url===policy.manifestUrl){checks++;return new Response(envelope(none?{...m,version:cfg.version}:m));}
+   downloads++;return new Response(bytes);
+  }});
+ const first=await Promise.all([monitor.poll(),monitor.poll()]);
+ assert.deepEqual(first,[{version:m.version,newlyPrepared:true},{version:m.version,newlyPrepared:true}]);
+ assert.deepEqual(await monitor.poll(),{version:m.version,newlyPrepared:false});
+ assert.deepEqual([checks,downloads],[2,1]);
+ assert.equal((await readdir(root)).length,1);
+ none=true;assert.equal(await monitor.poll(),null);assert.deepEqual(await readdir(root),[]);
+ none=false;await monitor.poll();await monitor.close();assert.deepEqual(await readdir(root),[]);
+ assert.equal(await monitor.poll(),null);
+});
+
+test('closing monitor aborts an in-flight download and prevents new requests',async()=>{
+ const policy=updatePolicy(cfg);let requests=0;
+ const monitor=createUpdateMonitor(policy,{fetch:async(url,{signal})=>{
+  requests++;
+  return new Promise((_,reject)=>{signal.addEventListener('abort',()=>reject(signal.reason),{once:true});});
+ }});
+ const first=monitor.poll();
+ await monitor.close();
+ await assert.rejects(first);
+ assert.equal(await monitor.poll(),null);
+ assert.equal(requests,1);
 });
