@@ -34,4 +34,24 @@ function desktopNotificationWindow({create,supported,activate}){
   }
  };
 }
-module.exports={desktopNotificationWindow};
+// Explicitly hiding the window keeps the current session alive. Closing it
+// still uses the normal encrypted-save close handler, never a forced exit.
+function backgroundNotificationWindow(win){
+ const available=()=>!win.isDestroyed()&&!win.webContents.isDestroyed();
+ return {
+  hide(){
+   if(!available())return;
+   win.webContents.setBackgroundThrottling(false);
+   win.hide();
+  },
+  restore(){
+   if(!available())return;
+   if(win.isMinimized())win.restore();
+   win.show();
+   win.focus();
+   win.webContents.setBackgroundThrottling(true);
+  },
+  quit(){if(available())win.close();},
+ };
+}
+module.exports={desktopNotificationWindow,backgroundNotificationWindow};
