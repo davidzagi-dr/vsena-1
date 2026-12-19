@@ -1,6 +1,7 @@
 const {app,BrowserWindow,protocol,net,session,ipcMain,shell,dialog,Notification,Tray,Menu}=require("electron");
 const path=require("node:path");
 const fs=require("node:fs/promises");
+let updateShutdown=Promise.resolve();
 const mime={".html":"text/html; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".js":"text/javascript; charset=utf-8",".jpg":"image/jpeg",".webmanifest":"application/manifest+json"};
 async function serve(file){try{return new Response(await fs.readFile(file),{headers:{"Content-Type":mime[path.extname(file)]||"application/octet-stream"}});}catch{return new Response("Not found",{status:404});}}
 protocol.registerSchemesAsPrivileged([{scheme:"kamenzagi-dev",privileges:{standard:true,secure:true,supportFetchAPI:true,codeCache:true}}]);
@@ -61,21 +62,52 @@ app.whenReady().then(async()=>{
  const verify=e=>{if(e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame||e.senderFrame.url!==entry)throw Error('Invalid OAuth sender');};
  const {desktopNotificationWindow,backgroundNotificationWindow}=require('./desktop-notifications.cjs');
  const background=backgroundNotificationWindow(win);
- let tray=null;
+ let tray=null,updateMonitor=null,updateTimer=null,updateStart=null;
+ const checkDesktopUpdate=async(manual=false)=>{
+  if(!updateMonitor||win.isDestroyed())return;
+  try{
+   const result=await updateMonitor.poll();
+   if(win.isDestroyed())return;
+   if(manual)await dialog.showMessageBox(win,{type:'info',message:result?'Preverjena posodobitev '+result.version+' je pripravljena. Samodejna namestitev še ni omogočena.':'Nove posodobitve ni.'});
+   else if(result?.newlyPrepared&&Notification.isSupported()){
+    const n=new Notification({title:'kamenZAGI – posodobitev',body:'Preverjena različica '+result.version+' je pripravljena.'});
+    n.show();
+   }
+  }catch(error){
+   if(manual&&!win.isDestroyed())await dialog.showMessageBox(win,{type:'warning',message:'Posodobitve ni bilo mogoče varno pripraviti. Trenutna različica ostaja nespremenjena.'});
+   else console.warn('Posodobitve:',error.message);
+  }
+ };
  if(process.platform==='win32'&&app.isPackaged){
   // The tray is opt-in by action: closing the window still exits normally.
   // Never start the program in the background or retain a session on exit.
-  void app.getFileIcon(process.execPath,{size:'small'}).then(icon=>{
+  void app.getFileIcon(process.execPath,{size:'small'}).then(async icon=>{
    if(win.isDestroyed())return;
+   if(build.record.kind==='isolated'){
+    // This file is generated only for an explicitly configured isolated build.
+    // Missing or invalid trust configuration never causes a network request.
+    try{
+     const raw=await fs.readFile(path.join(base,'desktop-update.json'),'utf8');
+     const {updateBuildConfig,createUpdateMonitor}=require('./desktop-update-verifier.cjs');
+     const config=updateBuildConfig(raw,{isolated:true,version:app.getVersion(),arch:process.arch});
+     updateMonitor=createUpdateMonitor(config.policy,{publisherPins:config.publisherPins});
+    }catch(error){if(error.code!=='ENOENT')console.warn('Posodobitve niso omogočene:',error.message);}
+   }
+   if(win.isDestroyed()){await updateMonitor?.close();return;}
    tray=new Tray(icon);
    tray.setToolTip('kamenZAGI – odpri ali skrij aplikacijo');
    tray.setContextMenu(Menu.buildFromTemplate([
     {label:'Odpri kamenZAGI',click:()=>background.restore()},
     {label:'Skrij v sistemsko vrstico (obvestila ostanejo aktivna)',click:()=>background.hide()},
+    ...(updateMonitor?[{label:'Preveri posodobitve',click:()=>{background.restore();void checkDesktopUpdate(true);}}]:[]),
     {type:'separator'},
     {label:'Zapri program',click:()=>background.quit()},
    ]));
    tray.on('double-click',()=>background.restore());
+   if(updateMonitor){
+    updateStart=setTimeout(()=>void checkDesktopUpdate(),30000);
+    updateTimer=setInterval(()=>void checkDesktopUpdate(),6*60*60*1000);
+   }
   }).catch(error=>{tray?.destroy();tray=null;console.warn('Sistemska vrstica:',error.message);});
  }
  const notices=desktopNotificationWindow({create:opts=>new Notification(opts),supported:()=>Notification.isSupported(),
@@ -142,6 +174,7 @@ app.whenReady().then(async()=>{
   void cancelOAuth()?.catch(()=>{});
   notices.clear();
   tray?.destroy();tray=null;
+  clearTimeout(updateStart);clearInterval(updateTimer);updateShutdown=updateMonitor?.close().catch(()=>{})??Promise.resolve();
   ipcMain.removeHandler('zag-mail-open-link');
   for(const name of ['show','clear'])ipcMain.removeHandler('zag-desktop-'+name);
   for(const name of ['begin','complete','cancel','service','connect-gmail'])ipcMain.removeHandler('zag-google-'+name);
@@ -154,4 +187,4 @@ app.whenReady().then(async()=>{
  dialog.showErrorBox('kamenZAGI – zagon ni uspel', error.message);
  app.quit();
 });
-app.on("window-all-closed",()=>app.quit());
+app.on("window-all-closed",()=>{void updateShutdown.finally(()=>app.quit());});
