@@ -63,8 +63,9 @@ function updatePolicy({origin,channel,arch,version,publicKeys,now=()=>Date.now()
  return Object.freeze({read,manifestUrl:origin+'/dist/'+channel+'/'+arch+'.manifest.json'});
 }
 
-async function noRedirect(fetch,url,timeout){
- const signal=AbortSignal.timeout(timeout);
+async function noRedirect(fetch,url,timeout,cancel){
+ const timeoutSignal=AbortSignal.timeout(timeout);
+ const signal=cancel?AbortSignal.any([timeoutSignal,cancel]):timeoutSignal;
  const response=await fetch(url,{method:'GET',redirect:'error',cache:'no-store',signal});
  if(!response?.ok||response.redirected||response.status!==200||!response.body||(response.url&&response.url!==url)){
   await response?.body?.cancel().catch(()=>{});
@@ -72,8 +73,8 @@ async function noRedirect(fetch,url,timeout){
  }
  return {response,signal};
 }
-async function checkUpdate(policy,fetch=globalThis.fetch){
- const {response,signal}=await noRedirect(fetch,policy.manifestUrl,10000);
+async function checkUpdate(policy,fetch=globalThis.fetch,cancel){
+ const {response,signal}=await noRedirect(fetch,policy.manifestUrl,10000,cancel);
  const chunks=[];let total=0;
  for await(const part of response.body){
   signal.throwIfAborted();total+=part.byteLength;
@@ -92,13 +93,13 @@ async function verifyFile(file,m){
  }
  if(size!==m.size||hash.digest('hex')!==m.sha256)throw Error('Vsebina posodobitve se ne ujema s podpisom.');
 }
-async function stageInstaller(m,{fetch=globalThis.fetch,tempRoot=os.tmpdir(),now=()=>Date.now()}={}){
+async function stageInstaller(m,{fetch=globalThis.fetch,tempRoot=os.tmpdir(),now=()=>Date.now(),signal:cancel}={}){
  if(!issued.has(m)||m.expires<=now())throw Error('Posodobitev ni bila preverjena ali je potekla.');
  const dir=await mkdtemp(path.join(tempRoot,'kamenzagi-update-'));
  const file=path.join(dir,'update.exe');
  const cleanup=()=>rm(dir,{recursive:true,force:true});
  try{
-  const {response,signal}=await noRedirect(fetch,m.url,180000);
+  const {response,signal}=await noRedirect(fetch,m.url,180000,cancel);
   let length=0;
   const hash=createHash('sha256');
   const check=new Transform({transform(chunk,_,done){
@@ -120,9 +121,7 @@ async function stageInstaller(m,{fetch=globalThis.fetch,tempRoot=os.tmpdir(),now
 }
 // One complete, fail-closed download attempt. The caller never receives an
 // untrusted package or a partial file; no installer is executed here.
-async function prepareAvailableUpdate(policy,{publisherPins,checkWindows=require('./desktop-authenticode.cjs').assertAuthenticode,...options}={}){
- const manifest=await checkUpdate(policy,options.fetch);
- if(!manifest)return null;
+async function prepareVerifiedInstaller(manifest,{publisherPins,checkWindows=require('./desktop-authenticode.cjs').assertAuthenticode,...options}={}){
  const staged=await stageInstaller(manifest,options);
  try{
   await checkWindows(staged.file,publisherPins);
@@ -130,4 +129,56 @@ async function prepareAvailableUpdate(policy,{publisherPins,checkWindows=require
   return staged;
  }catch(error){await staged.cleanup();throw error;}
 }
-module.exports={updatePolicy,checkUpdate,stageInstaller,prepareAvailableUpdate,isVerifiedStaged:value=>stagedFiles.has(value),isNewerVersion:newer};
+async function prepareAvailableUpdate(policy,options={}){
+ const manifest=await checkUpdate(policy,options.fetch,options.signal);
+ return manifest?prepareVerifiedInstaller(manifest,options):null;
+}
+
+// Configuration is embedded by the isolated build process, not supplied by
+// the renderer or downloaded from a server. Ordinary builds stay disabled.
+function updateBuildConfig(raw,{isolated,version,arch}){
+ if(raw==null)return null;
+ if(!isolated)throw Error('Posodobitve zahtevajo ločen razvojni paket.');
+ if(typeof raw!=='string'||Buffer.byteLength(raw)>MAX_MANIFEST)throw Error('Neveljavne nastavitve posodobitev.');
+ const config=JSON.parse(raw);
+ if(!exactKeys(config,'origin,publicKeys,publisherPins')||!Array.isArray(config.publisherPins)||
+    !config.publisherPins.length||!config.publisherPins.every(pin=>typeof pin==='string'&&/^[a-f0-9]{64}$/.test(pin))||
+    !config.publicKeys||Object.values(config.publicKeys).some(key=>typeof key!=='string'||!key.includes('BEGIN PUBLIC KEY')))throw Error('Manjkajo zaupanja vredni podpisi posodobitev.');
+ const policy=updatePolicy({origin:config.origin,channel:'development',arch,version,publicKeys:config.publicKeys});
+ return {config,policy,publisherPins:config.publisherPins};
+}
+
+// Serialize checks, avoid downloading an identical installer repeatedly,
+// and remove prepared files on shutdown or when a different release arrives.
+function createUpdateMonitor(policy,options={}){
+ let pending=null,manifest=null,flight=null,closed=false;
+ const cancel=new AbortController();
+ const signal=options.signal?AbortSignal.any([options.signal,cancel.signal]):cancel.signal;
+ async function discard(){
+  const old=pending;pending=null;manifest=null;
+  await old?.cleanup();
+ }
+ async function run(){
+  const next=await checkUpdate(policy,options.fetch,signal);
+  if(closed)return null;
+  if(!next){await discard();return null;}
+  if(pending&&manifest.version===next.version&&manifest.sha256===next.sha256&&manifest.size===next.size){
+   try{await pending.reverify();return {version:next.version,newlyPrepared:false};}
+   catch{await discard();}
+  }
+  await discard();
+  const staged=await prepareVerifiedInstaller(next,{...options,signal});
+  if(closed){await staged.cleanup();return null;}
+  pending=staged;manifest=next;
+  return {version:next.version,newlyPrepared:true};
+ }
+ return {
+  poll(){
+   if(closed)return Promise.resolve(null);
+   if(!flight)flight=run().finally(()=>{flight=null;});
+   return flight;
+  },
+  async close(){closed=true;cancel.abort();await flight?.catch(()=>{});await discard();},
+ };
+}
+module.exports={updatePolicy,checkUpdate,stageInstaller,prepareAvailableUpdate,updateBuildConfig,createUpdateMonitor,isVerifiedStaged:value=>stagedFiles.has(value),isNewerVersion:newer};
