@@ -4,7 +4,7 @@ const {generateKeyPairSync,sign,createHash}=require('node:crypto');
 const {mkdtemp,readFile,writeFile,rm,readdir,chmod}=require('node:fs/promises');
 const {join}=require('node:path');
 const {tmpdir}=require('node:os');
-const {updatePolicy,checkUpdate,stageInstaller}=require('./desktop-update-verifier.cjs');
+const {updatePolicy,checkUpdate,stageInstaller,prepareAvailableUpdate}=require('./desktop-update-verifier.cjs');
 
 const {publicKey,privateKey}=generateKeyPairSync('ed25519');
 const fixed=Date.UTC(2026,11,8,12),origin='https://updates.example.invalid';
@@ -76,4 +76,29 @@ test('stage and reverify the exact signed bytes, clean partial or wrong download
  }
  await assert.rejects(stageInstaller({...installer},{...opts,fetch:async()=>{throw Error('must not fetch');}}),/preverjena/);
  await assert.rejects(stageInstaller(installer,{...opts,now:()=>m.expires,fetch:async()=>{throw Error('must not fetch');}}),/potekla/);
+});
+
+test('complete preparation downloads only newer signed packages, pins the publisher and removes rejected bytes',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'fixture-prepared-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const policy=updatePolicy(cfg),calls=[];
+ const fetch=async url=>{
+  calls.push(url);
+  return new Response(url===policy.manifestUrl?envelope():bytes);
+ };
+ const opts={fetch,tempRoot:root,now:cfg.now,publisherPins:['synthetic-pin']};
+ await assert.rejects(prepareAvailableUpdate(policy,{...opts,checkWindows:async()=>{throw Error('wrong publisher');}}),/publisher/);
+ assert.deepEqual(await readdir(root),[]);
+ const staged=await prepareAvailableUpdate(policy,{...opts,checkWindows:async(file,pins)=>{
+  assert.deepEqual(pins,['synthetic-pin']);assert.deepEqual(await readFile(file),bytes);
+ }});
+ assert.equal(staged.version,m.version);
+ await staged.cleanup();
+ assert.deepEqual(await readdir(root),[]);
+ const noUpdate=await prepareAvailableUpdate(policy,{...opts,fetch:async url=>{
+  assert.equal(url,policy.manifestUrl);
+  return new Response(envelope({...m,version:cfg.version}));
+ },checkWindows:async()=>{throw Error('must not inspect');}});
+ assert.equal(noUpdate,null);
+ assert.equal(calls.length,4);
 });
