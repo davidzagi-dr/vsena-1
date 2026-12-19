@@ -4,11 +4,9 @@ const titles=Object.freeze({
 });
 const scopeOK=scope=>typeof scope==='string'&&/^[a-f0-9-]{36}$/.test(scope);
 function desktopNotificationWindow({create,supported,activate}){
- let generation=0;
  const live=new Map();
  function clear(scope){
   if(scope!==undefined&&!scopeOK(scope))return;
-  generation++;
   for(const [notice,token] of live)if(scope===undefined||token===scope){
    live.delete(notice);
    try{notice.close();}catch{}
@@ -19,11 +17,11 @@ function desktopNotificationWindow({create,supported,activate}){
   async show(scope,kind,id){
    if(!scopeOK(scope)||typeof kind!=='string'||!Object.hasOwn(titles,kind)||typeof id!=='string'||
       !(kind==='test'?id==='':/^[a-z0-9_-]{1,128}$/i.test(id))||!supported()||live.size>=20)return false;
-   const epoch=generation;
-   const notice=create({title:titles[kind],body:'Odpri zapis v aplikaciji kamenZAGI.'});
+   let notice;
+   try{notice=create({title:titles[kind],body:'Odpri zapis v aplikaciji kamenZAGI.'});}catch{return false;}
    live.set(notice,scope);
    const remove=()=>live.delete(notice);
-   notice.once('click',()=>{if(remove()&&epoch===generation)activate(scope,kind,id);});
+   notice.once('click',()=>{if(remove())activate(scope,kind,id);});
    notice.once('close',remove);
    return await new Promise(resolve=>{
     let timer=setTimeout(()=>{if(remove())try{notice.close();}catch{}resolve(false);},5000);
