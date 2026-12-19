@@ -3,8 +3,11 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 async function prepare({out=path.join(__dirname, 'generated-business-preview'),env=process.env}={}) {
 fs.rmSync(path.join(out,'google-build.json'),{force:true});
+fs.rmSync(path.join(out,'desktop-update.json'),{force:true});
 const {readGoogleBuildEnvironment} = await import('./offline-google-build-config.mjs');
 const {record, backend} = readGoogleBuildEnvironment(env);
+const {updateBuildConfig}=require('./desktop-update-verifier.cjs');
+const update=updateBuildConfig(env.KAMENZAGI_DESKTOP_UPDATE_CONFIG,{isolated:record.kind==='isolated',version:require('./package.json').version,arch:'x64'});
 const assets = ['iskanje.js','obvestila.js','uporabniki.js','mail-links.js','kamen.webmanifest','logo kam.jpg'];
 const dependencies = [
  ['https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js','qrcode-generator/qrcode.js','qrcode.js'],
@@ -449,6 +452,7 @@ const connectedHtml=html.replace('const connected=false;', 'const connected=true
  .replace('TEST – samo izmišljeni podatki',record.kind==='isolated'?'TEST – ločeno okolje Supabase':'TEST – brez dostopa do poslovnega Supabase');
 fs.writeFileSync(path.join(out,'connected-test.html'),connectedHtml);
 fs.writeFileSync(path.join(out,'google-build.json'),JSON.stringify(record));
+if(update)fs.writeFileSync(path.join(out,'desktop-update.json'),JSON.stringify(update.config));
 console.log('Prepared business previews. No account or test data was accessed.');
 }
 module.exports={prepare};
