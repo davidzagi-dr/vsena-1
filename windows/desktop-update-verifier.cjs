@@ -118,4 +118,16 @@ async function stageInstaller(m,{fetch=globalThis.fetch,tempRoot=os.tmpdir(),now
   return staged;
  }catch(error){await cleanup();throw error;}
 }
-module.exports={updatePolicy,checkUpdate,stageInstaller,isVerifiedStaged:value=>stagedFiles.has(value),isNewerVersion:newer};
+// One complete, fail-closed download attempt. The caller never receives an
+// untrusted package or a partial file; no installer is executed here.
+async function prepareAvailableUpdate(policy,{publisherPins,checkWindows=require('./desktop-authenticode.cjs').assertAuthenticode,...options}={}){
+ const manifest=await checkUpdate(policy,options.fetch);
+ if(!manifest)return null;
+ const staged=await stageInstaller(manifest,options);
+ try{
+  await checkWindows(staged.file,publisherPins);
+  await staged.reverify();
+  return staged;
+ }catch(error){await staged.cleanup();throw error;}
+}
+module.exports={updatePolicy,checkUpdate,stageInstaller,prepareAvailableUpdate,isVerifiedStaged:value=>stagedFiles.has(value),isNewerVersion:newer};
