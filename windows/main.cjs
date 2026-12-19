@@ -1,4 +1,4 @@
-const {app,BrowserWindow,protocol,net,session,ipcMain,shell,dialog,Notification}=require("electron");
+const {app,BrowserWindow,protocol,net,session,ipcMain,shell,dialog,Notification,Tray,Menu}=require("electron");
 const path=require("node:path");
 const fs=require("node:fs/promises");
 const mime={".html":"text/html; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".js":"text/javascript; charset=utf-8",".jpg":"image/jpeg",".webmanifest":"application/manifest+json"};
@@ -59,12 +59,29 @@ app.whenReady().then(async()=>{
   Object.defineProperty(win,'kamenPrepareUpdateForIsolation',{value:desktopUpdateQuiesce(win)});
  }
  const verify=e=>{if(e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame||e.senderFrame.url!==entry)throw Error('Invalid OAuth sender');};
- const {desktopNotificationWindow}=require('./desktop-notifications.cjs');
+ const {desktopNotificationWindow,backgroundNotificationWindow}=require('./desktop-notifications.cjs');
+ const background=backgroundNotificationWindow(win);
+ let tray=null;
+ if(process.platform==='win32'&&app.isPackaged){
+  // The tray is opt-in by action: closing the window still exits normally.
+  // Never start the program in the background or retain a session on exit.
+  void app.getFileIcon(process.execPath,{size:'small'}).then(icon=>{
+   if(win.isDestroyed())return;
+   tray=new Tray(icon);
+   tray.setToolTip('kamenZAGI – odpri ali skrij aplikacijo');
+   tray.setContextMenu(Menu.buildFromTemplate([
+    {label:'Odpri kamenZAGI',click:()=>background.restore()},
+    {label:'Skrij v sistemsko vrstico (obvestila ostanejo aktivna)',click:()=>background.hide()},
+    {type:'separator'},
+    {label:'Zapri program',click:()=>background.quit()},
+   ]));
+   tray.on('double-click',()=>background.restore());
+  }).catch(error=>{tray?.destroy();tray=null;console.warn('Sistemska vrstica:',error.message);});
+ }
  const notices=desktopNotificationWindow({create:opts=>new Notification(opts),supported:()=>Notification.isSupported(),
   activate:(scope,kind,id)=>{
    if(win.isDestroyed())return;
-   if(win.isMinimized())win.restore();
-   win.focus();win.webContents.send('zag-desktop-activate',scope,kind,id);
+   background.restore();win.webContents.send('zag-desktop-activate',scope,kind,id);
   }});
  win.webContents.on('did-start-navigation',()=>notices.clear());
  win.webContents.on('render-process-gone',()=>notices.clear());
@@ -124,6 +141,7 @@ app.whenReady().then(async()=>{
  win.on('closed',()=>{
   void cancelOAuth()?.catch(()=>{});
   notices.clear();
+  tray?.destroy();tray=null;
   ipcMain.removeHandler('zag-mail-open-link');
   for(const name of ['show','clear'])ipcMain.removeHandler('zag-desktop-'+name);
   for(const name of ['begin','complete','cancel','service','connect-gmail'])ipcMain.removeHandler('zag-google-'+name);
