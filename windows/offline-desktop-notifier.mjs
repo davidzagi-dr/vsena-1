@@ -52,17 +52,22 @@ export async function desktopNotifier({session,events,desktop,engine,now=()=>new
    const candidates=await events(clock,rules,time);
    const stillOpen=new Set(candidates.filter(ev=>ev.kind==='invoice').map(ev=>'invoice/'+ev.id+'/'+ev.event_date));
    let count=0;
-   for(const event of candidates){
-    const key=due(event,rules,clock);
-    if(closed||count>=4)break;
-    // Keep an occurrence recorded while the same overdue invoice remains open.
-    // Other receipts age out after 90 days; their events will no longer be due.
-    if(!key||seen.has(key)||(event.kind==='invoice'&&delivered.has(key)))continue;
-    if(!await desktop.show(scope,event.kind,event.id))break;
-    seen.set(key,at);count++;
+   try{
+    for(const event of candidates){
+     const key=due(event,rules,clock);
+     if(closed||count>=4)break;
+     // Keep an occurrence recorded while the same overdue invoice remains open.
+     // Other receipts age out after 90 days; their events will no longer be due.
+     if(!key||seen.has(key)||(event.kind==='invoice'&&delivered.has(key)))continue;
+     if(!await desktop.show(scope,event.kind,event.id))break;
+     seen.set(key,at);count++;
+    }
+   }finally{
+    // close() waits for this tick before closing the encrypted session.
+    // Preserve earlier OS confirmations even if a later IPC call rejects.
+    for(const [key,value] of delivered)if(stillOpen.has(key)&&!seen.has(key))seen.set(key,value);
+    if(count||(!closed&&seen.size!==delivered.size))await store({delivered:[...seen]});
    }
-   for(const [key,value] of delivered)if(stillOpen.has(key)&&!seen.has(key))seen.set(key,value);
-   if(!closed&&(count||seen.size!==delivered.size))await store({delivered:[...seen]});
   }),
   listen(fn){return desktop.listen((token,kind,id)=>{if(!closed&&enabled&&token===scope)fn(kind,id);});},
   async flush(){await tail;},

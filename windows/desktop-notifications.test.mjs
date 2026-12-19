@@ -142,3 +142,37 @@ test('explicit tray hide keeps notification timers active; restore and quit use 
  destroyed=true;bg.hide();bg.restore();bg.quit();
  assert.equal(calls.length,7);
 });
+
+test('after IPC interruption only the unconfirmed notice is retried on restart',async()=>{
+ let snapshot,interrupted=false;
+ const shown=[];
+ const open=()=>desktopNotifier({engine,now,
+  session:{restore:async()=>snapshot,persist:async data=>{snapshot={data};},close:async()=>{}},
+  events:()=>['one','two'].map(id=>({kind:'task',id,event_date:'2026-12-08'})),
+  desktop:{clear:async()=>{},show:async(_scope,_kind,id)=>{
+   if(id==='two'&&!interrupted){interrupted=true;throw Error('IPC interrupted');}
+   shown.push(id);return true;
+  }}});
+ const a=await open();
+ await a.call({action:'desktop-toggle'});
+ await assert.rejects(a.tick(),/IPC interrupted/);
+ await a.close();
+ const b=await open();await b.tick();await b.close();
+ assert.deepEqual(shown,['one','two']);
+});
+
+test('closing during OS confirmation persists receipt before locking and stops remaining notices',async()=>{
+ let confirm,started;
+ const ready=new Promise(resolve=>{started=resolve;});
+ const calls=[];
+ const controller=await desktopNotifier({engine,now,
+  session:{restore:async()=>({data:{enabled:true}}),persist:async data=>calls.push(data.delivered[0][0]),close:async()=>calls.push('locked')},
+  events:()=>['one','two'].map(id=>({kind:'task',id,event_date:'2026-12-08'})),
+  desktop:{clear:async()=>{},show:async(_scope,_kind,id)=>{
+   calls.push(id);started();return new Promise(resolve=>{confirm=resolve;});
+  }}});
+ const tick=controller.tick();await ready;
+ const closing=controller.close();confirm(true);
+ await Promise.all([tick,closing]);
+ assert.deepEqual(calls,['one','task/one/2026-12-08','locked']);
+});
