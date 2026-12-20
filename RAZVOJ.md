@@ -622,3 +622,5 @@ Sočasne obnovitve iste povezave v enem strežniškem procesu si delijo eno zaht
 Prijava v aplikacijo loči začasno nedosegljivost od poteka seje. Ob kratki prekinitvi ponovi samo preverjanje identitete ali odobritve. Prijava je še vedno pogojena z uspešnim preverjanjem obeh. Po neuspelem zapisu v šifrirano shrambo se znova shrani samo zadnja različica prijave. Zakasnjen dogodek po odjavi je ne more obnoviti.
 
 Lokalno 18 uspešnih preizkusov strežniških funkcij s simuliranimi odzivi, 200 namiznih preizkusov in 37 mobilnih v Chromium z nadomestno uvodno sliko. Dva testa zahtevata Windows. Pravih računov ali sporočil nismo uporabili. Spremembe niso nameščene v produkciji. Dolgoročnega delovanja s pravimi dovoljenji ti preizkusi ne dokazujejo.
+
+Dodatno preverjanje z Deno je pokazalo tri napake tipov pri obdelavi bajtov in morebitnih praznih odgovorov zbirke. Manjkajoč zapis povezave zdaj ustavi postopek pred ustvarjanjem mape, nepopoln seznam starih različic pa pred njihovim premikanjem v koš. Obe strežniški funkciji sta po popravku uspešno prestali deno check z lokalno nameščenimi odvisnostmi. Vseh 20 lokalnih strežniških testov uspešnih.

@@ -12,7 +12,7 @@ const pdf=label=>Buffer.from('%PDF-1.4\n% synthetic cached print: '+label+'\n%%E
 const photo=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0ioAAAAASUVORK5CYII=','base64');
 const imagePath='p/photo_0_'+Buffer.from('Izmera č.png').toString('hex');
 
-function harness(){
+function harness(overrides={}){
  const storage=new Map(),index=new Map(),pins=new Map(),sessions=new Map(),checkpoints=[],mutations=[];
  const files=new Map([['root',{id:'root',name:'Existing backup',mimeType:folderMime}]]);
  let serial=0,revision=1,changeDuringRun=false;
@@ -47,7 +47,7 @@ function harness(){
   function result(){
    switch(table){
     case 'zagorc_drive_connection':
-     assert.deepEqual({action,filters},{action:'select',filters:{id:'zagorc'}});return {folder_id:'root'};
+     assert.deepEqual({action,filters},{action:'select',filters:{id:'zagorc'}});return Object.hasOwn(overrides,'connection')?overrides.connection:{folder_id:'root'};
     case 'zagorc_drive_versions':
      if(action==='delete'){
       assert.ok(legacy.get(filters.drive_id)<filters.superseded_at);
@@ -57,6 +57,7 @@ function harness(){
      assert.equal(action,'select');
      if(filters.superseded_at===null)return structuredClone(current);
      assert.ok(Date.parse(filters.superseded_at));
+     if(Object.hasOwn(overrides,'expired'))return overrides.expired;
      return [...legacy].filter(([,date])=>date<filters.superseded_at).map(([drive_id])=>({drive_id}));
     case 'zagorc_drive_objects':
      if(action==='delete'){
@@ -335,5 +336,22 @@ test('a rejected write or second 401 stops without replaying uploads or completi
   await assert.rejects(backup(h.db,syntheticToken,runId,async()=>{renewals++;return 'replacement';}),/Google Drive/);
   assert.equal(renewals,rejectRead?1:0);assert.equal(denied,rejectRead?2:1);
   assert.equal(h.checkpoints.length,0);mock.mock.restore();
+ }
+});
+
+test('missing connection must not create a replacement Drive folder',async t=>{
+ const h=harness({connection:null});
+ const mock=t.mock.method(globalThis,'fetch',h.simulatedFetch);
+ await assert.rejects(backup(h.db,syntheticToken,runId),/Manjkajo podatki/);
+ assert.equal(mock.mock.callCount(),0);
+ assert.equal(h.checkpoints.length,0);
+});
+test('incomplete retention results stop cleanup before the first trash request',async t=>{
+ for(const expired of [null,[{drive_id:'first'},{}]]){
+  const h=harness({expired});
+  const mock=t.mock.method(globalThis,'fetch',h.simulatedFetch);
+  await assert.rejects(backup(h.db,syntheticToken,runId),/varno preveriti/);
+  assert.equal(mock.mock.calls.some(({arguments:[,init]})=>String(init?.body).includes('"trashed":true')),false);
+  mock.mock.restore();
  }
 });

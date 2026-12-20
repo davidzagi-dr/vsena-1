@@ -44,7 +44,7 @@ async function digest(value: string) {
 }
 async function digestBytes(value: Uint8Array) {
   return Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", value)),
+    new Uint8Array(await crypto.subtle.digest("SHA-256", Uint8Array.from(value))),
     (x) => x.toString(16).padStart(2, "0"),
   ).join("");
 }
@@ -697,11 +697,15 @@ export async function backup(
     }
   }
 
-  let { folder_id: folder } = checked(
+  const connection = checked(
     await db.from("zagorc_drive_connection")
       .select("folder_id").eq("id", "zagorc").single(),
     "folder",
   );
+  if (!connection || !Object.hasOwn(connection, "folder_id")) {
+    throw new BackupError("Manjkajo podatki o povezavi z Google Drive.");
+  }
+  let folder = connection.folder_id;
   if (!folder || !(await driveFileExists(folder))) {
     const response = await fileMetadata(api + "/files?fields=id", {
       name: "kamenZAGI – Varnostne kopije",
@@ -872,6 +876,9 @@ export async function backup(
       .lt("superseded_at", cutoff).limit(100),
     "expired versions",
   );
+  if (!Array.isArray(expired) || expired.some(row => typeof row?.drive_id !== "string" || !row.drive_id.trim())) {
+    throw new BackupError("Ni mogoče varno preveriti starih različic kopije.");
+  }
   const trash = (id: string) =>
     fileMetadata(api + "/files/" + encodeURIComponent(id) + "?fields=id", {
       trashed: true,
