@@ -69,7 +69,7 @@ async function build({integration=false,nativeGoogle=false,env=process.env}={}){
   const rendered=path.join(temp,'renderer'),out=path.join(temp,'mobile');
   await prepare({out:rendered,env:integration?env:{}});
   await fs.mkdir(out);
-  const html=await fs.readFile(path.join(rendered,integration?'connected-test.html':'index.html'),'utf8');
+  let html=await fs.readFile(path.join(rendered,integration?'connected-test.html':'index.html'),'utf8');
   assert.ok(html.includes('const connected='+integration+';'));
   assert.match(html,/const mobileOfflinePreview=false;/);
   assert.match(html,/const mobileNativeGoogle=false;/);
@@ -79,6 +79,25 @@ async function build({integration=false,nativeGoogle=false,env=process.env}={}){
   }else{
    assert.match(html,/connect-src 'self';/,'Mobile preview must not allow external connections');
    assert.ok(html.includes('TEST – samo izmišljeni podatki'));
+  }
+  if(!integration){
+   // Bind only after the standalone encrypted adapter has opened successfully.
+   const save='window.zagPreviewSave=async next=>{await adapter.save(next);await sync?.save(next);};';
+   const flush='await adapter.flush();await sync?.flush();';
+   assert.equal(html.split(save).length,2);
+   assert.equal(html.split(flush).length,2);
+   html=html.replace(save,`let reminders;
+    if(window.Capacitor?.isNativePlatform?.()){
+     try{
+      const {connectReminders}=await import('./mobile-reminder-ui.mjs');
+      reminders=await connectReminders(()=>createOfflineSession('mobile-notices:preview',input.value),adapter);
+     }catch{toast('Nastavitev opomnikov ni bilo mogoče odpreti.');}
+    }
+    window.zagPreviewSave=async next=>{await adapter.save(next);await sync?.save(next);await reminders?.refresh();};`)
+    .replace(flush,flush+'await reminders?.flush();');
+   for(const name of ['mobile-reminders.mjs','mobile-reminder-ui.mjs']){
+    await fs.copyFile(path.join(__dirname,name),path.join(out,name));
+   }
   }
   await fs.writeFile(path.join(out,'index.html'),noBackend(html)
    .replaceAll('kamenzagi-dev://local/vendor/','./vendor/')

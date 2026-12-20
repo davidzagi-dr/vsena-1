@@ -1,0 +1,68 @@
+const assert=require('node:assert/strict');
+module.exports=async t=>{
+ const {controller,plan,reconcile}=await import('./www/mobile-reminders.mjs');
+ const {defaults}=await import('./www/offline-notification-rules.mjs');
+ const now=Date.parse('2026-03-27T18:00Z');
+ const task={id:'secret',title:'Private',date:'2026-03-29'};
+ const fixture=()=>({calendarTasks:[task,{...task,id:'second'}]});
+ function fake(){
+  let data,permission='prompt',asked=0,scheduled=0;
+  const ids=new Set([42]);
+  const plugin={
+   checkPermissions:async()=>({display:permission}),
+   requestPermissions:async()=>{asked++;return {display:permission};},
+   getPending:async()=>({notifications:[...ids].map(id=>({id}))}),
+   schedule:async({notifications})=>{scheduled++;for(const row of notifications)ids.add(row.id);},
+   cancel:async({notifications})=>{for(const row of notifications)ids.delete(row.id);}
+  };
+  const session={restore:async()=>({data}),persist:async d=>{data=structuredClone(d);}};
+  return {plugin,ids,permit:p=>permission=p,counts:()=>[asked,scheduled],open:read=>controller(plugin,session,read,()=>now)};
+ }
+ await t.test('Ljubljana DST, privacy, grouped times, cancelled and paid records',()=>{
+  const data=fixture();
+  data.invoices=[{number:'001',id:'paid',due:'2026-03-29',status:'Plačano'}];
+  data.projects=[{id:'done',deadline:'2026-03-31',status:'Zaključeno'}];
+  data.calendarTasks.push({...task,date:'2026-04-30'},{...task,date:'2026-02-31'});
+  const rows=plan(data,defaults,now);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].schedule.at.toISOString(),'2026-03-29T06:00:00.000Z');
+  assert.equal(rows[0].isExactNotification,false);
+  const close=rows[0].schedule.at.getTime()-15000;
+  assert.deepEqual(plan(data,defaults,close),[]);
+  assert.deepEqual(plan(data,defaults,close,new Set([rows[0].id])),rows);
+  assert.doesNotMatch(JSON.stringify(rows),/Private|secret|second|001/);
+  const rules=structuredClone(defaults);
+  rules.task.time='02:30';
+  assert.equal(plan(data,rules,now)[0].schedule.at.toISOString(),'2026-03-29T01:00:00.000Z');
+  rules.task.enabled=false;
+  assert.deepEqual(plan(data,rules,now),[]);
+ });
+ await t.test('no implicit permission, denied opt-in and explicit retry',async()=>{
+  const f=fake(),c=await f.open(fixture);
+  await c.refresh();assert.deepEqual(f.counts(),[0,0]);
+  await c.apply(true,defaults);assert.equal(c.settings().enabled,false);
+  assert.deepEqual(f.counts(),[1,0]);
+  f.permit('granted');await c.apply(true,defaults);
+  assert.deepEqual(f.counts(),[1,1]);
+  f.permit('denied');await c.refresh();assert.deepEqual([...f.ids],[42]);
+  assert.deepEqual(f.counts(),[1,1]);
+ });
+ await t.test('relaunch, concurrent refresh, changed date, delete and switch off',async()=>{
+  const data=fixture(),f=fake();f.permit('granted');
+  await (await f.open(()=>data)).apply(true,defaults);
+  const c=await f.open(()=>data);
+  await Promise.all([c.refresh(),c.refresh()]);
+  assert.deepEqual(f.counts(),[0,1]);
+  data.calendarTasks=[{...task,date:'2026-03-31'}];await c.refresh();
+  assert.equal(f.ids.size,2);assert.deepEqual(f.counts(),[0,2]);
+  data.calendarTasks=[];await c.refresh();assert.deepEqual([...f.ids],[42]);
+  data.calendarTasks=[task];await c.refresh();
+  await c.apply(false,defaults);await (await f.open(fixture)).refresh();
+  assert.deepEqual([...f.ids],[42]);
+ });
+ await t.test('missing system confirmation is not success',async()=>{
+  const f=fake();
+  f.plugin.schedule=async()=>{};
+  await assert.rejects(reconcile(f.plugin,plan(fixture(),defaults,now),async()=>{}),/ni potrdil/);
+ });
+};

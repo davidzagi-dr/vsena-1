@@ -580,3 +580,11 @@ Na iPhone in Android je po odklepu na voljo pregled zamud, današnjih obveznosti
 Lokalno preverjena sestava paketa z nadomestno uvodno sliko ter pravila razvrščanja in meje poletnega časa. Test v brskalniku je vključen v mobilni CI, lokalnemu Chromium manjka izvedljiva datoteka.
 
 Potrjeno za 173bbab na GitHubu. Vsi štirje postopki so uspeli, mobilni sklop ima 32 uspešnih testov brez preskokov, med njimi odpiranje pomembnega opravila brez povezave v Chromium in WebKit. [Simulator iPhona](https://github.com/davidzagi-dr/vsena-1/actions/runs/50668267392) je po ponovnem zagonu obnovil projekt in fotografijo ter pripravil PDF. [Android WebView](https://github.com/davidzagi-dr/vsena-1/actions/runs/50668267476) je po ponovitvi gradnje zaradi Maven HTTP 429 potrdil šifrirano hrambo po prisilnem zaprtju, urejanje na dotik in predajo PDF sistemskemu izbirniku brez izbire prejemnika. Podpisovanje nadgradnje telefona je bilo preskočeno. Fizičnih naprav nismo preizkusili.
+
+## 20. 12. 2026 – lokalni sistemski opomniki na iOS in Android
+
+V izvorni testni aplikaciji s samostojnim šifriranim profilom odpri Domov → Opomniki po zaprtju aplikacije. Izberi vrste, uro in dneve ter potrdi vklop. Privzeto izklopljeno. Ločena šifrirana nastavitev na napravi, brez prijave v storitve. Brskalnik in integracijski paket te možnosti nimata.
+
+Po odklepu, shranjevanju sprememb, vrnitvi v aplikacijo in vsako uro v ospredju se uskladijo samo termini aplikacije. Do 48 združenih terminov v naslednjih 30 dneh po ljubljanskem času. Na telefonu ostane splošno besedilo brez podatkov o zapisih. Sistem lahko dostavo zamakne. Prisilna zaustavitev v sistemskih nastavitvah ni podprta. Za podaljšanje urnika ali prevzem sprememb je treba aplikacijo znova odpreti.
+
+Lokalno 36 uspešnih mobilnih testov v Chromium z nadomestno uvodno sliko, vključno s simuliranim vklopom in izklopom, spremembami, zavrnitvijo dovoljenja, ponovitvami in prehodom na poletni čas. Preverjena registracija vtičnika v obeh ustvarjenih projektih. Brez dejanske dostave. Na fizičnih napravah ostaja preverjanje prikaza po običajnem zaprtju in odpiranja aplikacije po dotiku.

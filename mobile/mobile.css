@@ -51,3 +51,14 @@
 #mobile-agenda [data-kind=important] small, #mobile-agenda:has(div button:first-child[aria-pressed=true]) small { color:#a13020 }
 #mobile-agenda p { margin:12px 6px 4px; color:#496077 }
 @media print { #mobile-agenda { display:none } }
+#mobile-reminders { margin:0 0 16px; padding:0 12px; background:white; border:1px solid #d6e0e9; border-radius:14px; color:#203346 }
+#mobile-reminders summary { padding:14px 0; cursor:pointer; font-weight:600 }
+#mobile-reminders fieldset { border:0; min-width:0; padding:0 }
+#mobile-reminders fieldset div { display:grid; grid-template-columns:1fr 1fr; gap:6px; align-items:center; padding:8px 0; border-top:1px solid #edf2f7 }
+#mobile-reminders label { display:flex; align-items:center; gap:6px; font-size:14px }
+#mobile-reminders label:first-child { grid-column:1/-1; min-height:44px }
+#mobile-reminders input[type=number] { width:68px }
+#mobile-reminders input[type=checkbox] { width:20px; height:20px }
+#mobile-reminders button { background:#203346; color:white; padding:10px; min-height:46px; border:0; border-radius:10px; margin:4px }
+#mobile-reminders button[type=button] { background:#edf2f7; color:#203346 }
+@media print { #mobile-reminders { display:none } }

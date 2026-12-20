@@ -15,7 +15,11 @@ async function verify(platform){
  assert.match(html,/const mobileOfflinePreview=true;/);
  assert.match(html,/connect-src 'self';/);
  assert.doesNotMatch(html,/https:\/\/hxvwahlwcyztwzomfupy\.supabase\.co/);
+ assert.match(html,/mobile-reminder-ui\.mjs/);
+ for(const name of ['mobile-reminders.mjs','mobile-reminder-ui.mjs'])await fs.access(path.join(root,base,'public',name));
  if(platform==='android'){
+  const plugins=JSON.parse(await fs.readFile(path.join(root,base,'capacitor.plugins.json'),'utf8'));
+  assert.ok(plugins.some(p=>p.pkg==='@capacitor/local-notifications'&&p.classpath.endsWith('.LocalNotificationsPlugin')));
   if(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_WORKFLOW==='Isolated mobile preview'){
    const version=Number(process.env.GITHUB_RUN_NUMBER);
    assert.ok(Number.isInteger(version)&&version>=1&&version<=2100000000,'Invalid phone build number');
@@ -39,6 +43,7 @@ async function verify(platform){
   assert.match(xml,/android:usesCleartextTraffic="false"/);
   await fs.writeFile(file,xml);
  }else{
+  assert.ok(config.packageClassList.includes('LocalNotificationsPlugin'));
   const plist=path.join(root,'ios/App/App/Info.plist');
   let xml=await fs.readFile(plist,'utf8');
   if(!xml.includes('NSCameraUsageDescription')){

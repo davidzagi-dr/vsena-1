@@ -38,6 +38,7 @@ async function listen(){
 test('emulated mobile screen stays usable and saves through the real encrypted browser store after offline reload',async t=>{
  await build();
  await t.test('mobilni opomniki',require('./mobile-agenda.test.cjs'));
+ await t.test('sistemski opomniki',require('./mobile-reminders.test.cjs'));
  for(const [name,type,options] of [
   ['Pixel 7',chromium,process.env.KAMENZAGI_CHROMIUM_PATH?{executablePath:process.env.KAMENZAGI_CHROMIUM_PATH}:{}],
   ['iPhone 13',process.env.KAMENZAGI_WEBKIT==='1'?webkit:chromium,process.env.KAMENZAGI_WEBKIT==='1'?{}:process.env.KAMENZAGI_CHROMIUM_PATH?{executablePath:process.env.KAMENZAGI_CHROMIUM_PATH}:{}],
@@ -201,6 +202,38 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
     assert.equal(fields[8],'00000010980');
     assert.equal(fields[15],'SI00004-26');
    }finally{await fs.rm(rasterPrefix+'.png',{force:true});}
+   await page.close();
+   // Only a memory sink is available. Never call a real notification API.
+   await context.addInitScript(()=>{
+    const pending=new Map();
+    window.noticeTest={pending,requests:0};
+    let display='prompt';
+    window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:name=>name==='LocalNotifications',
+     Plugins:{LocalNotifications:{
+      checkPermissions:async()=>({display}),
+      requestPermissions:async()=>{window.noticeTest.requests++;display='granted';return {display};},
+      getPending:async()=>({notifications:[...pending.values()]}),
+      schedule:async({notifications})=>notifications.forEach(n=>pending.set(n.id,n)),
+      cancel:async({notifications})=>notifications.forEach(n=>pending.delete(n.id))
+     }}};
+   });
+   page=await open();
+   await unlock();
+   const panel=page.locator('#mobile-reminders');
+   await panel.locator('summary').click();
+   assert.equal(await page.evaluate(()=>window.noticeTest.requests),0);
+   await page.evaluate(async()=>{
+    const {localClock}=await import('./offline-notification-rules.mjs');
+    db.calendarTasks.push({id:'native_test',date:localClock(new Date(Date.now()+2*86400000)).date,title:'Zaseben vnos'});
+    await window.zagPreviewSave(db);
+   });
+   await panel.getByRole('button',{name:'Vključi opomnike'}).click();
+   await panel.getByText(/Načrtovanih terminov/).waitFor();
+   assert.equal(await page.evaluate(()=>window.noticeTest.requests),1);
+   assert.ok(await page.evaluate(()=>window.noticeTest.pending.size>0));
+   await panel.getByRole('button',{name:'Izključi opomnike'}).click();
+   await panel.getByText(/Opomniki so izklopljeni/).waitFor();
+   assert.equal(await page.evaluate(()=>window.noticeTest.pending.size),0);
    assert.deepEqual(external,[]);
   }finally{await browser.close();}
  });
