@@ -61,5 +61,56 @@ export async function connectReminders(open,adapter){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});
  setInterval(()=>{if(!document.hidden)void refresh();},3600000);
  state();mount();void refresh();
+ void listenForTaps(cap.Plugins.LocalNotifications,control).catch(()=>toast('Odpiranje opomnikov ni na voljo.'));
  return {refresh,flush:control.flush};
+}
+
+// The native bridge retains cold-start taps until the unlocked session subscribes.
+// Do not use any route, title or record identifier supplied by the notification.
+async function listenForTaps(plugin,control){
+ const viewer=document.createElement('dialog');
+ viewer.id='mobile-reminder-viewer';
+ viewer.setAttribute('aria-label','Zapisi opomnika');
+ document.body.append(viewer);
+ const queue=[];
+ function show(){
+  if(!queue.length||document.hidden||viewer.open||!document.getElementById('mobile-agenda')||
+   document.querySelector('dialog[open],#overlay,#docForm,#expenseForm,#zg-compose:not([hidden])'))return;
+  const event=queue.shift(),records=control.tapped(event);
+  if(!records)return;
+  const title=document.createElement('h2'),close=document.createElement('button');
+  title.textContent='Opomnik';
+  close.textContent='Zapri';close.onclick=()=>viewer.close();
+  viewer.replaceChildren(title,close);
+  if(!records.length){
+   const note=document.createElement('p');
+   note.textContent='Za ta opomnik ni več aktualnih zapisov.';
+   viewer.append(note);
+  }
+  for(const record of records){
+   const button=document.createElement('button');
+   const [year,month,day]=record.date.split('-');
+   button.textContent=labels[record.kind]+' · '+day+'. '+month+'. '+year+' — '+record.title;
+   button.onclick=()=>{
+    viewer.close();
+    const current=control.tapped(event)?.some(r=>r.id===record.id&&r.kind===record.kind&&r.date===record.date);
+    if(!current){toast('Zapis se je spremenil.');return;}
+    if(record.kind==='invoice')openDoc('invoices',record.id);
+    else window.kamenPush.openRecord(record.kind,record.id);
+   };
+   viewer.append(button);
+  }
+  viewer.showModal();
+ }
+ viewer.addEventListener('close',()=>{if(!viewer.open)viewer.replaceChildren();});
+ document.addEventListener('close',show,true);
+ document.addEventListener('visibilitychange',show);
+ new MutationObserver(show).observe(document.body,{childList:true,subtree:true});
+ await plugin.addListener('localNotificationActionPerformed',event=>{
+  if(!control.tapped(event))return;
+  const id=event.notification.id;
+  if(!queue.some(e=>e.notification.id===id))queue.push({actionId:'tap',notification:{id}});
+  show();
+  if(queue.length&&!document.hidden&&!document.querySelector('dialog[open]'))toast('Opomnik te čaka na strani Domov.');
+ });
 }

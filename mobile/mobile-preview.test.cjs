@@ -78,7 +78,7 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    assert.equal(await page.locator('html').getAttribute('data-mobile-offline'),'ready','WebCrypto, IndexedDB, Web Locks and SW are required');
    await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
    const unlock=async()=>{
-    const gate=page.locator('dialog[open]');
+    const gate=page.locator('dialog[open]:has(input[type=password])');
     assert.equal(await page.locator('#mobile-agenda').count(),0);
     await gate.locator('input[type=password]').fill('synthetic-mobile-vault');
     await gate.getByRole('button',{name:'Odkleni',exact:true}).click();
@@ -210,7 +210,12 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
     let display='prompt';
     window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:name=>name==='LocalNotifications',
      Plugins:{LocalNotifications:{
-      checkPermissions:async()=>({display}),
+      addListener:async(name,fn)=>{
+       if(name!=='localNotificationActionPerformed')throw Error('wrong event');
+       window.noticeTest.tap=fn;
+       if(window.coldTap)fn(window.coldTap);
+      },
+      checkPermissions:async()=>({display:window.coldTap?'granted':display}),
       requestPermissions:async()=>{window.noticeTest.requests++;display='granted';return {display};},
       getPending:async()=>({notifications:[...pending.values()]}),
       schedule:async({notifications})=>notifications.forEach(n=>pending.set(n.id,n)),
@@ -231,8 +236,38 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    await panel.getByText(/Načrtovanih terminov/).waitFor();
    assert.equal(await page.evaluate(()=>window.noticeTest.requests),1);
    assert.ok(await page.evaluate(()=>window.noticeTest.pending.size>0));
-   await panel.getByRole('button',{name:'Izključi opomnike'}).click();
-   await panel.getByText(/Opomniki so izklopljeni/).waitFor();
+   const appointment=await page.evaluate(async()=>{
+    const {plan}=await import('./mobile-reminders.mjs');
+    const {defaults}=await import('./offline-notification-rules.mjs');
+    const task=db.calendarTasks.find(t=>t.id==='native_test');
+    const row=plan({calendarTasks:[task]},defaults,Date.now())[0];
+    return {id:row.id,at:row.schedule.at.getTime()};
+   });
+   await page.close();
+   await context.addInitScript(({id,at})=>{
+    const start=Date.now(),original=Date.now;
+    Date.now=()=>at+1000+original()-start;
+    window.coldTap={actionId:'tap',notification:{id}};
+   },appointment);
+   page=await open();
+   const viewer=page.locator('#mobile-reminder-viewer');
+   await page.locator('dialog[open] input[type=password]').waitFor();
+   assert.equal(await viewer.count(),0);
+   await unlock();
+   await viewer.getByRole('button',{name:/Zaseben vnos/}).click();
+   assert.equal(await page.locator('input[name=title]').inputValue(),'Zaseben vnos');
+   await page.evaluate(()=>{
+    document.querySelector('input[name=title]').value='Neshranjeno';
+    window.noticeTest.tap(window.coldTap);
+   });
+   assert.equal(await viewer.isVisible(),false);
+   assert.equal(await page.locator('input[name=title]').inputValue(),'Neshranjeno');
+   await page.evaluate(()=>{closeModal();go('home');});
+   await viewer.getByRole('button',{name:'Zapri'}).click();
+   const reopened=page.locator('#mobile-reminders');
+   await reopened.locator('summary').click();
+   await reopened.getByRole('button',{name:'Izključi opomnike'}).click();
+   await reopened.getByText(/Opomniki so izklopljeni/).waitFor();
    assert.equal(await page.evaluate(()=>window.noticeTest.pending.size),0);
    assert.deepEqual(external,[]);
   }finally{await browser.close();}

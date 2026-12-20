@@ -16,7 +16,7 @@ module.exports=async t=>{
    cancel:async({notifications})=>{for(const row of notifications)ids.delete(row.id);}
   };
   const session={restore:async()=>({data}),persist:async d=>{data=structuredClone(d);}};
-  return {plugin,ids,permit:p=>permission=p,counts:()=>[asked,scheduled],open:read=>controller(plugin,session,read,()=>now)};
+  return {plugin,ids,permit:p=>permission=p,counts:()=>[asked,scheduled],open:(read,clock=()=>now)=>controller(plugin,session,read,clock)};
  }
  await t.test('Ljubljana DST, privacy, grouped times, cancelled and paid records',()=>{
   const data=fixture();
@@ -64,5 +64,26 @@ module.exports=async t=>{
   const f=fake();
   f.plugin.schedule=async()=>{};
   await assert.rejects(reconcile(f.plugin,plan(fixture(),defaults,now),async()=>{}),/ni potrdil/);
+ });
+ await t.test('cold tap resolves only original records still active after unlock',async()=>{
+  const data=fixture(),f=fake();f.permit('granted');
+  data.invoices=[{id:'bill',number:'004',status:'Zamuda',due:'2026-03-28'}];
+  data.projects=[{id:'work',name:'Polica',deadline:'2026-03-29'}];
+  const c=await f.open(()=>data);
+  await c.apply(true,defaults);
+  const {id,schedule}=plan(data,defaults,now)[0];
+  const tap={actionId:'tap',notification:{id,title:'Injected',url:'https://invalid.example'}};
+  assert.equal(c.tapped(tap),null);
+  let time=schedule.at.getTime()+1000;
+  const next=await f.open(()=>data,()=>time);
+  await next.refresh();
+  assert.deepEqual(next.tapped(tap).map(r=>r.id).sort(),['bill','second','secret','work']);
+  assert.equal(next.tapped({...tap,actionId:'dismiss'}),null);
+  assert.equal(next.tapped({actionId:'tap',notification:{id:42}}),null);
+  data.projects[0].status='Zaključeno';data.invoices[0].status='Plačano';
+  data.calendarTasks=[{...task,date:'2026-04-04'},{...task,id:'new'}];
+  assert.deepEqual(next.tapped(tap),[]);
+  time+=8*86400000;
+  assert.equal(next.tapped(tap),null);
  });
 };

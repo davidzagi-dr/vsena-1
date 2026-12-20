@@ -590,3 +590,9 @@ Po odklepu, shranjevanju sprememb, vrnitvi v aplikacijo in vsako uro v ospredju 
 Lokalno 36 uspešnih mobilnih testov v Chromium z nadomestno uvodno sliko, vključno s simuliranim vklopom in izklopom, spremembami, zavrnitvijo dovoljenja, ponovitvami in prehodom na poletni čas. Preverjena registracija vtičnika v obeh ustvarjenih projektih. Brez dejanske dostave. Na fizičnih napravah ostaja preverjanje prikaza po običajnem zaprtju in odpiranja aplikacije po dotiku.
 
 GitHub za a045ed7 je uspešno zaključil vse štiri postopke. [Mobilni testi in Android](https://github.com/davidzagi-dr/vsena-1/actions/runs/50670064670) so potrdili 37 testov brez preskokov v mobilnem sklopu, gradnjo in preizkus Android WebView. [Simulator iPhona](https://github.com/davidzagi-dr/vsena-1/actions/runs/50670064747) je obnovil projekt in fotografijo ter pripravil PDF brez povezave. Preizkusi obvestil uporabljajo nadomestni vmesnik. Podpisovanje nadgradnje telefona je bilo preskočeno.
+
+## 20. 12. 2026 – odpiranje mobilnega opomnika po odklepu
+
+Ob dotiku lokalnega obvestila aplikacija po uspešnem odklepu prikaže seznam povezanih zapisov. Med urejanjem opomnik počaka na vrnitev na Domov. Ob izbiri aplikacija znova preveri veljavnost zapisa. Upošteva prvotne povezave do še veljavnih zapisov, izloči prestavljene datume, izbrisane zapise, plačane račune in zaključene projekte. Povezave se hranijo v šifrirani nastavitvi in čistijo ob uskladitvi po sedmih dneh oziroma ob izklopu. Sistemsko obvestilo ostaja brez identifikatorjev poslovnih zapisov.
+
+Lokalno 37 uspešnih testov v Chromium z nadomestno uvodno sliko. Testni vmesnik je simuliral dotik po popolnem zaprtju, ponovni odklep, odpiranje opravila ter ohranitev neshranjenega obrazca. Brez dejanske dostave. Na telefonu je treba preveriti, ali operacijski sistem ob hladnem zagonu posreduje dotik.

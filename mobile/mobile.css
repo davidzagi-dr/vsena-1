@@ -62,3 +62,9 @@
 #mobile-reminders button { background:#203346; color:white; padding:10px; min-height:46px; border:0; border-radius:10px; margin:4px }
 #mobile-reminders button[type=button] { background:#edf2f7; color:#203346 }
 @media print { #mobile-reminders { display:none } }
+#mobile-reminder-viewer { width:min(420px,92vw); max-height:80dvh; overflow:auto; border:0; border-radius:18px; color:#203346; padding:16px }
+#mobile-reminder-viewer::backdrop { background:#0b1528a6 }
+#mobile-reminder-viewer h2 { display:inline-block; margin:4px 0 16px }
+#mobile-reminder-viewer button { font:inherit; border:0; border-radius:10px; padding:12px; min-height:46px; color:#203346; background:#edf2f7 }
+#mobile-reminder-viewer button:first-of-type { float:right }
+#mobile-reminder-viewer button:not(:first-of-type) { display:block; width:100%; margin-top:8px; text-align:left; overflow-wrap:anywhere }

@@ -4,18 +4,51 @@ import * as engine from './offline-notification-rules.mjs';
 // One anonymous reminder per minute, with stable IDs across cold starts.
 const base=1400000000;
 const ours=id=>Number.isInteger(id)&&id>=base&&id<base+100000000;
-export function plan(data,rules,now,pending=new Set()){
+function slotsFor(data,rules,now,pending){
  if(!engine.validRules(rules))throw Error('Preveri nastavitve.');
  const events=desktopEvents(data,null,engine.localClock(new Date(now))).filter(e=>{
   const stamp=Date.parse(e.event_date);
   return Number.isFinite(stamp)&&new Date(stamp).toISOString().slice(0,10)===e.event_date;
  });
- const slots=closedPlan(events,rules,new Map(),engine,now-30000)
+ return closedPlan(events,rules,new Map(),engine,now-30000)
   .filter(s=>s.at>now+30000||pending.has(base+Math.floor(s.at/60000)));
- return [...new Set(slots.map(s=>s.at))].slice(0,48).map(at=>({
-  id:base+Math.floor(at/60000),title:'kamenZAGI',body:'Preveri opomnike v aplikaciji.',
-  schedule:{at:new Date(at)},isExactNotification:false
+}
+function schedule(data,rules,now,pending){
+ const slots=slotsFor(data,rules,now,pending);
+ const links=new Map();
+ for(const {at,keys} of slots){
+  const id=base+Math.floor(at/60000);
+  if(!links.has(id)&&links.size>=48)break;
+  links.set(id,[...(links.get(id)||[]),...keys]);
+ }
+ const rows=[...links.keys()].map(id=>({
+  id,title:'kamenZAGI',body:'Preveri opomnike v aplikaciji.',
+  schedule:{at:new Date((id-base)*60000)},isExactNotification:false
  }));
+ return {rows,links};
+}
+export function plan(data,rules,now,pending=new Set()){
+ return schedule(data,rules,now,pending).rows;
+}
+
+const week=7*86400000;
+function recent(id,now){
+ const at=(id-base)*60000;
+ return ours(id)&&at<=now&&at>=now-week;
+}
+
+function targets(data,keys){
+ const wanted=new Set(keys),seen=new Set(),result=[];
+ const index=rows=>new Map((rows||[]).map(r=>[r.id,r]));
+ const projects=index(data.projects),tasks=index(data.calendarTasks),invoices=index(data.invoices);
+ for(const {kind,id,event_date:date} of desktopEvents(data,null)){
+  if(!wanted.delete([kind,id,date].join('/')))continue;
+  const item=(kind==='invoice'?invoices:kind==='project'||kind==='deadline'?projects:tasks).get(id);
+  const title=kind==='invoice'?'Račun '+item.number:item.title||item.name||engine.labels[kind];
+  if(!seen.has(item))result.push({kind,id,date,title});
+  seen.add(item);
+ }
+ return result;
 }
 
 export async function reconcile(plugin,rows,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
@@ -41,6 +74,8 @@ export async function controller(plugin,session,read,clock=Date.now){
  const saved=(await session.restore())?.data;
  let rules=engine.validRules(saved?.rules)?saved.rules:structuredClone(engine.defaults);
  let enabled=saved?.enabled===true&&engine.validRules(saved.rules);
+ let links=new Map(enabled&&Array.isArray(saved.links)?saved.links:[]);
+ const persist=(active,next,map)=>session.persist({enabled:active,rules:next,links:[...map]},{},0);
  let tail=Promise.resolve();
  function queue(fn){
   const task=tail.then(fn);
@@ -53,11 +88,26 @@ export async function controller(plugin,session,read,clock=Date.now){
    await reconcile(plugin,[]);
    return 'Obvestila so blokirana. Preveri dovoljenja telefona.';
   }
-  let rows;
-  await reconcile(plugin,have=>{rows=plan(read(),rules,clock(),have);return rows;});
+  let rows,next;
+  await reconcile(plugin,have=>{
+   const now=clock(),batch=schedule(read(),rules,now,have);
+   next=new Map([...links].filter(([id])=>recent(id,now)));
+   for(const [id,keys] of batch.links)next.set(id,keys);
+   rows=batch.rows;
+   return rows;
+  });
+  if(JSON.stringify([...links])!==JSON.stringify([...next])){
+   await persist(enabled,rules,next);
+   links=next;
+  }
   return rows.length?'Načrtovanih terminov na telefonu: '+rows.length+'.':'V naslednjih 30 dneh ni novih terminov.';
  }
  return {
+  tapped:event=>{
+   const id=event?.notification?.id;
+   if(!enabled||event?.actionId!=='tap'||!recent(id,clock()))return null;
+   return targets(read(),links.get(id)||[]);
+  },
   settings:()=>({enabled,rules:structuredClone(rules)}),
   refresh:()=>queue(refresh),
   apply:(active,next)=>queue(async()=>{
@@ -65,7 +115,9 @@ export async function controller(plugin,session,read,clock=Date.now){
    if(active&&(await plugin.checkPermissions()).display!=='granted'&&
       (await plugin.requestPermissions()).display!=='granted')return 'Dovoljenje ni bilo odobreno.';
    if(!active)await reconcile(plugin,[]);
-   await session.persist({enabled:active,rules:next},{},0);
+   const retained=active?links:new Map();
+   await persist(active,next,retained);
+   links=retained;
    enabled=active;rules=structuredClone(next);
    return refresh();
   }),
