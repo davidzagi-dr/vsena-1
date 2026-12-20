@@ -18,6 +18,7 @@ function desktopUpdateQuiesce(win){
    if(await frame.executeJavaScript(prepare)!==true)throw Error('Zaključi odprto urejanje pred posodobitvijo.');
    if(!current())throw Error('Okno se je med pripravo spremenilo.');
    return {
+    current,
     async flush(){return current()&&await frame.executeJavaScript(ready)===true&&current();},
     async release(){try{if(current())await frame.executeJavaScript(release);}finally{dispose();invalid=true;}},
    };

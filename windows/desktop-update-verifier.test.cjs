@@ -142,3 +142,31 @@ test('closing monitor aborts an in-flight download and prevents new requests',as
  assert.equal(await monitor.poll(),null);
  assert.equal(requests,1);
 });
+
+test('signed download to simulated NSIS, locked profile, retry, single handoff and recovery',async t=>{
+ const {createUpdateInstaller,updateJournal}=require('./desktop-update-install.cjs');
+ const root=await mkdtemp(join(tmpdir(),'kz-handoff-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const policy=updatePolicy(cfg),journal=updateJournal(root);
+ const monitor=createUpdateMonitor(policy,{tempRoot:root,now:cfg.now,checkWindows:async()=>{},
+  fetch:async url=>new Response(url===policy.manifestUrl?envelope():bytes)});
+ let unlocked=false,launches=0,file,checks=0;
+ const options={version:cfg.version,journal,checkWindows:async()=>{checks++;},
+  quiesce:async()=>({flush:async()=>unlocked,release:async()=>{}}),
+  launchInstaller:async path=>{file=path;launches++;}};
+ const installer=createUpdateInstaller(options);
+ assert.equal(monitor.available(),null);await monitor.poll();
+ const pick=monitor.available();
+ await assert.rejects(monitor.install({...pick,sha256:'bad'},installer),/na voljo/);
+ await assert.rejects(monitor.install(pick,installer),/trajno/);
+ assert.equal(launches,0);unlocked=true;
+ const started=monitor.install(pick,installer);
+ await assert.rejects(monitor.install(pick,installer),/na voljo/);
+ assert.equal(await monitor.poll(),null);
+ assert.equal(await started,'awaiting-restart');
+ await monitor.close();assert.deepEqual(await readFile(file),bytes);
+ assert.equal(launches,1);assert.equal(checks,2);
+ const next=createUpdateInstaller({...options,version:m.version});
+ assert.equal(await next.recover({verifyReady:async()=>false}),'recovery-needed');
+ assert.equal(await next.recover({verifyReady:async()=>true}),'updated');
+});

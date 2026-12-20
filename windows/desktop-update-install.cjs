@@ -63,12 +63,36 @@ function createUpdateInstaller({version,journal,checkWindows=assertAuthenticode,
     // Launch acceptance is not installation success. This state is saved first
     // so an interruption cannot be misreported as a completed update.
     await journal.write({...record,phase:'launching'});
-    await launchInstaller(staged.file);
+    let attempted=false;
+    try{
+     if(frozen.current && !frozen.current())throw Error('Okno je bilo zamenjano.');
+     await staged.reverify();
+     if(frozen.current && !frozen.current())throw Error('Okno je bilo zamenjano.');
+     attempted=true;
+     await launchInstaller(staged.file);
+    }catch(error){
+     // Only a confirmed pre-spawn failure may be retried automatically.
+     if(!attempted||error?.beforeSpawn===true)await journal.write(record);
+     throw error;
+    }
     awaitingRestart=true;
     return 'awaiting-restart';
    }finally{
     try{if(!awaitingRestart)await release?.();}finally{busy=false;}
    }
+  },
+  async acknowledgeRetained({confirm,verifyReady}){
+   if(busy)return false;
+   busy=true;
+   try{
+    const old=await journal.read();
+    if(old?.phase!=='launching'||old.from!==version||!isNewerVersion(old.to,version))return false;
+    if(await confirm(old.to)!==true||await verifyReady()!==true)return false;
+    const latest=await journal.read();
+    if(latest?.id!==old.id||latest.phase!=='launching')return false;
+    await journal.write({...old,phase:'prepared',at:now()});
+    return true;
+   }finally{busy=false;}
   },
   async recover({verifyReady}){
    const state=await journal.read();
@@ -83,4 +107,21 @@ function createUpdateInstaller({version,journal,checkWindows=assertAuthenticode,
   },
  };
 }
-module.exports={updateJournal,createUpdateInstaller};
+// Only called from the main-process installer after both signature checks.
+// NSIS receives its destination as the last unquoted /D argument.
+function launchWindowsUpdate(file,{platform=process.platform,exe=process.execPath,spawn=require('node:child_process').spawn}={}){
+ return new Promise((resolve,reject)=>{
+  const failed=()=>reject(Object.assign(Error('Windows ni zagnal posodobitve.'),{beforeSpawn:true}));
+  if(platform!=='win32'||!path.win32.isAbsolute(file)||path.win32.basename(file)!=='update.exe'||
+     !path.win32.isAbsolute(exe)||!exe.toLowerCase().endsWith('.exe'))return failed();
+  let child;
+  try{
+   child=spawn(file,['/S','/D='+path.win32.dirname(exe)],{
+    detached:true,stdio:'ignore',shell:false,windowsVerbatimArguments:true,
+   });
+  }catch{return failed();}
+  child.once('error',failed);
+  child.once('spawn',()=>{resolve();child.unref();});
+ });
+}
+module.exports={updateJournal,createUpdateInstaller,launchWindowsUpdate};

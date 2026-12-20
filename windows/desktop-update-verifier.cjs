@@ -151,7 +151,7 @@ function updateBuildConfig(raw,{isolated,version,arch}){
 // Serialize checks, avoid downloading an identical installer repeatedly,
 // and remove prepared files on shutdown or when a different release arrives.
 function createUpdateMonitor(policy,options={}){
- let pending=null,manifest=null,flight=null,closed=false;
+ let pending=null,manifest=null,flight=null,closed=false,applying=null;
  const cancel=new AbortController();
  const signal=options.signal?AbortSignal.any([options.signal,cancel.signal]):cancel.signal;
  async function discard(){
@@ -173,12 +173,30 @@ function createUpdateMonitor(policy,options={}){
   return {version:next.version,newlyPrepared:true};
  }
  return {
+  available(){
+   if(closed||flight||applying||!pending)return null;
+   return Object.freeze({version:manifest.version,sha256:manifest.sha256});
+  },
+  async install(selection,installer){
+   if(closed||flight||applying||!pending||!selection||selection.version!==manifest.version||
+      selection.sha256!==manifest.sha256)throw Error('Izbrana posodobitev ni več na voljo.');
+   const selected=pending;
+   applying=Promise.resolve().then(()=>installer.apply(selected));
+   try{
+    const status=await applying;
+    if(status!=='awaiting-restart')throw Error('Namestitev ni potrjena.');
+    // The running installer owns the file now. Do not remove it on app exit.
+    pending=null;manifest=null;closed=true;
+    return status;
+   }finally{applying=null;}
+  },
   poll(){
+   if(applying)return Promise.resolve(null);
    if(closed)return Promise.resolve(null);
    if(!flight)flight=run().finally(()=>{flight=null;});
    return flight;
   },
-  async close(){closed=true;cancel.abort();await flight?.catch(()=>{});await discard();},
+  async close(){closed=true;cancel.abort();await flight?.catch(()=>{});await applying?.catch(()=>{});await discard();},
  };
 }
 module.exports={updatePolicy,checkUpdate,stageInstaller,prepareAvailableUpdate,updateBuildConfig,createUpdateMonitor,isVerifiedStaged:value=>stagedFiles.has(value),isNewerVersion:newer};

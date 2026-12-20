@@ -557,3 +557,9 @@ Lokalno 14/14 testov obvestil uspešnih, vključno s simulacijo sistemskega klic
 ## 20. 12. 2026 – varnostni pregled odvisnosti Windows
 
 Pregled 50665794022 je pokazal pet povezanih opozoril zaradi semver 7.7.4 v app-builder-lib (GHSA-rfgr-cjwv-66j6). Za zahtevo ~7.7.3 je nastavljen semver 7.8.6. npm je odstranil ugnezdeno kopijo 7.7.4, različici 5 in 6 ostajata nespremenjeni. Po čisti namestitvi npm ci --ignore-scripts je app-builder-lib uporabil 7.8.6, npm audit je vrnil 0 opozoril. Lokalni npm test z Node 24 je zaključil 182 testov uspešno, 1 preskočen, brez napak. Namestitveni preizkus na Windows je ločen.
+
+## 20. 12. 2026 – namestitev preverjene posodobitve ob izhodu
+
+V povezanem izoliranem paketu Windows z nastavljenim virom in pripetimi javnimi ključi se ob izhodu za pripravljen paket ponudi »Namesti ob izhodu« ali »Pozneje«. Privzeto se posodobitev odloži. Po potrditvi se preverijo izbrana različica in kontrolna vsota, podpis Windows, trajno shranjevanje in veljavnost okna. Med predajo ni novega prenosa ali drugega zagona. NSIS se zažene s /S in ciljno mapo obstoječe namestitve. Po sprejetem zagonu EXE ostane v začasni mapi. Naslednji zagon po odklepu preveri različico in profil ob pregledu posodobitev. Če ostane stara različica, se pri ročnem preverjanju zahteva potrditev končanega namestitvenega procesa pred ponovitvijo. Samodejnega povratka na starejšo različico ni.
+
+Lokalno Node 24, npm test 187 uspešnih, 1 preskočen Windows preizkus, 0 neuspešnih. Pet dodatnih testov vključuje podpisan sintetični prenos do simuliranega zagona, pot s presledki, zavrnjen zagon, zamenjavo okna ter ponovitev pri stari različici. Pravi podpisani nadgradnji je treba še preveriti z dvema podpisanima različicama in namenskim distribucijskim virom. Produkcija in običajni nepodpisani paket ostajata brez distribucijske konfiguracije. Sledi preizkus na fizičnem Windows, čiščenje po uspešni namestitvi in preverjanje povrnitve.

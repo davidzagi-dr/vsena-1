@@ -78,11 +78,26 @@ app.whenReady().then(async()=>{
    return answer.response===1;
   }
  }
- let closing=false,allowClose=false;
+ let closing=false,allowClose=false,chooseUpdate=async()=>null;
+ async function finishClose(){
+  const install=await chooseUpdate();
+  if(!await scheduleExit())return;
+  if(install){
+   try{await install();}
+   catch(error){
+    if(win.isDestroyed())return;
+    if(canSchedule)await cancelScheduled().catch(()=>{});
+    win.setEnabled(true);win.show();
+    await dialog.showMessageBox(win,{type:'warning',message:'Posodobitev se ni začela.',detail:'Preveri prijavo in zaključi odprto urejanje. Za izhod brez posodobitve izberi »Pozneje«. '+error.message});
+    return;
+   }
+  }
+  allowClose=true;win.close();
+ }
  if(preview||cloudWrite||connected)win.on("close",event=>{
   if(allowClose)return;
   event.preventDefault();if(closing)return;closing=true;
-  win.webContents.executeJavaScript("typeof window.zagPreviewFlush === 'function' ? window.zagPreviewFlush().then(()=>true) : true").then(async ok=>{if(ok&&await scheduleExit()){allowClose=true;win.close();}}).catch(()=>{require("electron").dialog.showMessageBox(win,{type:"error",message:"Shranjevanje ni uspelo. Program ostaja odprt."});}).finally(()=>{closing=false;});
+  win.webContents.executeJavaScript("typeof window.zagPreviewFlush === 'function' ? window.zagPreviewFlush().then(()=>true) : true").then(async ok=>{if(ok)await finishClose();}).catch(()=>{require("electron").dialog.showMessageBox(win,{type:"error",message:"Shranjevanje ni uspelo. Program ostaja odprt."});}).finally(()=>{closing=false;});
  });
  if(connected){
  if(build.record.kind==='isolated'){
@@ -93,12 +108,49 @@ app.whenReady().then(async()=>{
  const {desktopNotificationWindow,backgroundNotificationWindow}=require('./desktop-notifications.cjs');
  const background=backgroundNotificationWindow(win);
  let tray=null,updateMonitor=null,updateTimer=null,updateStart=null;
+ let installer=null;
+ let recovery=null;
+ async function verifyUpdateProfile(){
+   const held=await win.kamenPrepareUpdateForIsolation();
+   try{return await held.flush();}finally{await held.release();}
+ }
+ function recoverUpdate(){
+  if(!recovery)recovery=installer.recover({verifyReady:verifyUpdateProfile}).finally(()=>{recovery=null;});
+  return recovery;
+ }
+ chooseUpdate=async()=>{
+  const selected=updateMonitor?.available();
+  if(!selected||!installer||oauth||win.webContents.mainFrame.url!==entry)return null;
+  const answer=await dialog.showMessageBox(win,{type:'question',buttons:['Namesti ob izhodu','Pozneje'],
+   defaultId:1,cancelId:1,message:'Namestim preverjeno različico '+selected.version+'?',
+   detail:'Program se bo zaprl. Po končani namestitvi znova odpri kamenZAGI in odkleni profil.'});
+  if(answer.response!==0)return null;
+  return async()=>{
+   const state=await recoverUpdate();
+   if(state==='old-version-retained'||state==='recovery-needed')throw Error('Prejšnja nadgradnja ni potrjena.');
+   await updateMonitor.install(selected,installer);
+  };
+ };
  const checkDesktopUpdate=async(manual=false)=>{
-  if(!updateMonitor||win.isDestroyed())return;
+  if(!updateMonitor||win.isDestroyed()||closing)return;
   try{
+   const state=await recoverUpdate();
+   if(state==='old-version-retained'&&manual){
+    const retry=await installer.acknowledgeRetained({verifyReady:verifyUpdateProfile,confirm:async version=>{
+     const answer=await dialog.showMessageBox(win,{type:'warning',message:'Še vedno je nameščena prejšnja različica.',
+      detail:'Če je namestitveni program že končal, lahko znova preveriš posodobitev '+version+'.',
+      buttons:['Prekliči','Namestitev je končana, preveri znova'],defaultId:0,cancelId:0});
+     return answer.response===1;
+    }});
+    if(!retry)return;
+   }else if(state==='old-version-retained'||state==='recovery-needed'){
+    if(manual)await dialog.showMessageBox(win,{type:'warning',message:'Prejšnja namestitev ni potrjena. Preveri nameščeno različico in odklep profila.'});
+    return;
+   }
+   if(closing||win.isDestroyed())return;
    const result=await updateMonitor.poll();
    if(win.isDestroyed())return;
-   if(manual)await dialog.showMessageBox(win,{type:'info',message:result?'Preverjena posodobitev '+result.version+' je pripravljena. Samodejna namestitev še ni omogočena.':'Nove posodobitve ni.'});
+   if(manual)await dialog.showMessageBox(win,{type:'info',message:result?'Preverjena posodobitev '+result.version+' je pripravljena. Ob zapiranju izberi »Namesti ob izhodu«.':'Nove posodobitve ni.'});
    else if(result?.newlyPrepared&&Notification.isSupported()){
     const n=new Notification({title:'kamenZAGI – posodobitev',body:'Preverjena različica '+result.version+' je pripravljena.'});
     n.show();
@@ -120,6 +172,9 @@ app.whenReady().then(async()=>{
      const raw=await fs.readFile(path.join(base,'desktop-update.json'),'utf8');
      const {updateBuildConfig,createUpdateMonitor}=require('./desktop-update-verifier.cjs');
      const config=updateBuildConfig(raw,{isolated:true,version:app.getVersion(),arch:process.arch});
+     const {createUpdateInstaller,updateJournal,launchWindowsUpdate}=require('./desktop-update-install.cjs');
+     installer=createUpdateInstaller({version:app.getVersion(),journal:updateJournal(app.getPath('userData')),
+      publisherPins:config.publisherPins,quiesce:win.kamenPrepareUpdateForIsolation,launchInstaller:launchWindowsUpdate});
      updateMonitor=createUpdateMonitor(config.policy,{publisherPins:config.publisherPins});
     }catch(error){if(error.code!=='ENOENT')console.warn('Posodobitve niso omogočene:',error.message);}
    }
