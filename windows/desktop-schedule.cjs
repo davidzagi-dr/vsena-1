@@ -11,6 +11,8 @@ function exec(exe,args,options){
 const kinds=['project','deadline','task','important','invoice'];
 const script=Buffer.from(String.raw`
 $ErrorActionPreference='Stop'
+Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1" -ErrorAction Stop
+$PSModuleAutoLoadingPreference='None'
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime] | Out-Null
 [Windows.UI.Notifications.ScheduledToastNotification, Windows.UI.Notifications, ContentType=WindowsRuntime] | Out-Null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType=WindowsRuntime] | Out-Null
@@ -27,7 +29,7 @@ try {
  foreach($item in (ConvertFrom-Json -InputObject $env:KZ_REMINDERS)){
   if([string]$n.Setting -ne 'Enabled'){throw 'Notifications disabled'}
   $at=[DateTimeOffset]::FromUnixTimeMilliseconds([long]$item.at)
-  $xml=New-Object Windows.Data.Xml.Dom.XmlDocument
+  $xml=[Windows.Data.Xml.Dom.XmlDocument]::new()
   $xml.LoadXml('<toast><visual><binding template="ToastGeneric"><text>kamenZAGI</text><text>' + $labels[[int]$item.kind] + ' – preveri v aplikaciji.</text></binding></visual></toast>')
   $toast=[Windows.UI.Notifications.ScheduledToastNotification]::new($xml,$at)
   $toast.Id="KZD$i"

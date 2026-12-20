@@ -86,7 +86,7 @@ test('Windows builds real scheduled toast objects without delivering them',{skip
  const run=async(exe,args,opts)=>{
   const raw=Buffer.from(args.at(-1),'base64').toString('utf16le');
   const fixture=raw.replace(/^\$n=\[Windows\.UI\.Notifications\.ToastNotificationManager\]::CreateToastNotifier.*$/m,`
-$n=[pscustomobject]@{Setting='Enabled';Items=(New-Object System.Collections.ArrayList)}
+$n=[pscustomobject]@{Setting='Enabled';Items=[System.Collections.ArrayList]::new()}
 $n | Add-Member ScriptMethod GetScheduledToastNotifications {return $this.Items.ToArray()}
 $n | Add-Member ScriptMethod RemoveFromSchedule {param($old) $this.Items.Remove($old)}
 $n | Add-Member ScriptMethod AddToSchedule {param($toast)
@@ -98,7 +98,7 @@ $n | Add-Member ScriptMethod AddToSchedule {param($toast)
   assert.doesNotMatch(fixture,/CreateToastNotifier/);
   // Only constant stage names are emitted, never reminder data.
   const traced=fixture.split('\n').map((line,i)=>{
-   const stage=['$ErrorActionPreference','[Windows.','$n=[pscustomobject]','Clear-KamenSchedule','foreach($item','$xml=','$toast=','$n.AddToSchedule','$actual=','Write-Output'].find(x=>line.trim().startsWith(x));
+   const stage=['$ErrorActionPreference','Import-Module','$PSModuleAutoLoadingPreference','$n | Add-Member','[Windows.','$n=[pscustomobject]','Clear-KamenSchedule','foreach($item','$xml=','$toast=','$n.AddToSchedule','$actual=','Write-Output'].find(x=>line.trim().startsWith(x));
    return stage ? `[Console]::Error.WriteLine('stage ${i} ${stage}')\n${line}` : line;
   }).join('\n');
   const encoded=Buffer.from(traced,'utf16le').toString('base64');
