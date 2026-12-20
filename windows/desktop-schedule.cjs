@@ -49,4 +49,29 @@ async function replaceSchedule(rows,{run=exec,platform=process.platform,root=pro
  if(result.stdout.trim()!=='OK:'+rows.length)throw Error('Windows ni potrdil urnika.');
  return true;
 }
-module.exports={replaceSchedule};
+// The marker contains no business data. A locked launch must not consume
+// reminders. The unlocked controller takes ownership via the cutoff IPC.
+function scheduleLifecycle(marker,{replace=replaceSchedule,now=Date.now}={}){
+ const fs=require('node:fs/promises');
+ let flight=null;
+ async function cancel(){
+  try{await fs.access(marker);}catch(e){if(e.code==='ENOENT')return now();throw e;}
+  const cutoff=now();
+  await replace([]);
+  await fs.rm(marker,{force:true});
+  return cutoff;
+ }
+ return {
+  takeover(){
+   if(!flight)flight=cancel().finally(()=>{flight=null;});
+   return flight;
+  },
+  async submit(rows){
+   if(flight)await flight;
+   if(!rows.length)return;
+   await fs.writeFile(marker,'1',{mode:0o600});
+   await replace(rows);
+  }
+ };
+}
+module.exports={replaceSchedule,scheduleLifecycle};

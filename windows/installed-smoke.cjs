@@ -70,6 +70,21 @@ async function run(executablePath) {
     }
 
     const { page, gate } = await openLocked();
+    if(process.platform==='win32'){
+      // The installed, locked test profile has no schedule. No OS calls or
+      // credentials are needed to verify the preload and main-process IPC.
+      const capabilities=await page.evaluate(async()=>({
+        supported:window.zagDesktopNotifications.closedSupported,
+        cutoff:await window.zagDesktopNotifications.cutoff(),
+        plan:typeof window.zagPlanExit,
+        confirm:typeof window.zagConfirmExit,
+      }));
+      assert.equal(capabilities.supported,true);
+      assert.ok(Number.isSafeInteger(capabilities.cutoff));
+      assert.equal(capabilities.plan,'undefined');
+      assert.equal(capabilities.confirm,'undefined');
+      console.log('PASS: installed reminder IPC and locked profile isolation');
+    }
     const csp=await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
     assert.match(csp,/connect-src 'self';/,'Default installer must deny all external network origins');
     await assert.rejects(page.evaluate(()=>window.zagGoogleServices.request('drive-backup',{action:'status'},'fixture-only')),/ločen razvojni paket/);

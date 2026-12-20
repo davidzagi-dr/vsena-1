@@ -51,3 +51,55 @@ test('a reminder cancelled at app startup is still due after a late unlock',asyn
   desktop:{closedSupported:true,cutoff:async()=>at-60000,show:async()=>{shown++;return true;},clear:async()=>{}}});
  await n.tick();assert.equal(shown,1);await n.close();
 });
+
+test('locked relaunch leaves the OS schedule intact until an unlocked controller takes over',async t=>{
+ const {scheduleLifecycle}=await import('./desktop-schedule.cjs');
+ const fs=await import('node:fs/promises'),path=await import('node:path');
+ const dir=await fs.mkdtemp(path.join((await import('node:os')).tmpdir(),'kz-notice-'));
+ t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'scheduled-notices.flag'),calls=[];
+ let fail=false;
+ const open=()=>scheduleLifecycle(file,{now:()=>now,replace:async rows=>{
+  calls.push(rows);if(fail)throw Error('OS denied');
+ }});
+ const first=open();
+ assert.equal(await first.takeover(),now);assert.deepEqual(calls,[]);
+ const rows=[{kind:'task',at}];
+ await first.submit(rows);
+ assert.equal(await fs.readFile(file,'utf8'),'1');
+ const locked=open();await locked.submit([]);
+ assert.deepEqual(calls,[rows]);
+ const next=open();fail=true;
+ await assert.rejects(next.takeover(),/OS denied/);
+ assert.equal(await fs.readFile(file,'utf8'),'1');
+ fail=false;
+ assert.deepEqual(await Promise.all([next.takeover(),next.takeover()]),[now,now]);
+ assert.deepEqual(calls,[rows,[],[]]);
+ await assert.rejects(fs.access(file),{code:'ENOENT'});
+});
+
+// Construct real WinRT XML and ScheduledToastNotification objects in Windows
+// PowerShell. Substitute an in-memory sink BEFORE execution, never submit to OS.
+test('Windows builds real scheduled toast objects without delivering them',{skip:process.platform!=='win32'},async()=>{
+ const {execFile}=await import('node:child_process');
+ const {promisify}=await import('node:util');
+ const run=async(exe,args,opts)=>{
+  const raw=Buffer.from(args.at(-1),'base64').toString('utf16le');
+  const fixture=raw.replace(/^\$n=\[Windows\.UI\.Notifications\.ToastNotificationManager\]::CreateToastNotifier.*$/m,`
+$n=[pscustomobject]@{Setting='Enabled';Items=(New-Object System.Collections.ArrayList)}
+$n | Add-Member ScriptMethod GetScheduledToastNotifications {return $this.Items.ToArray()}
+$n | Add-Member ScriptMethod RemoveFromSchedule {param($old) $this.Items.Remove($old)}
+$n | Add-Member ScriptMethod AddToSchedule {param($toast)
+ if($toast.DeliveryTime -le [DateTimeOffset]::Now){throw 'Past delivery time'}
+ if($toast.Content.GetXml() -notmatch 'kamenZAGI'){throw 'Invalid toast XML'}
+ [void]$this.Items.Add($toast)
+}
+`);
+  assert.doesNotMatch(fixture,/CreateToastNotifier/);
+  const encoded=Buffer.from(fixture,'utf16le').toString('base64');
+  return promisify(execFile)(exe,[...args.slice(0,-1),encoded],opts);
+ };
+ const start=Date.now()+3600000;
+ const plan=['task','project','important','invoice','deadline'].map((kind,i)=>({kind,at:start+i*60000}));
+ for(const rows of [plan,plan.slice(0,1),[]])assert.equal(await replaceSchedule(rows,{run}),true);
+});

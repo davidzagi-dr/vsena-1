@@ -41,10 +41,19 @@ app.whenReady().then(async()=>{
  let oauth=null;
  const canSchedule=connected&&app.isPackaged&&process.platform==='win32';
  const marker=path.join(app.getPath('userData'),'scheduled-notices.flag');
- const replace=rows=>require('./desktop-schedule.cjs').replaceSchedule(rows);
- async function cancelScheduled(){
-  try{await fs.access(marker);}catch(e){if(e.code==='ENOENT')return;throw e;}
-  await replace([]);await fs.rm(marker,{force:true});
+ const schedule=canSchedule?require('./desktop-schedule.cjs').scheduleLifecycle(marker):null;
+ let takeoverFailed=false;
+ async function takeOverReminders(){
+  if(!schedule)return Date.now();
+  try{
+   const cutoff=await schedule.takeover();
+   takeoverFailed=false;
+   return cutoff;
+  }catch{
+   takeoverFailed=true;
+   dialog.showErrorBox('kamenZAGI','Prejšnjih načrtovanih opomnikov ni bilo mogoče preklicati. Morda se še prikažejo.');
+   return Date.now();
+  }
  }
  const win=new BrowserWindow({width:1280,height:850,minWidth:800,minHeight:600,webPreferences:{additionalArguments:canSchedule?['--kz-scheduled-notices']:[],session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,...(connected?{preload:path.join(__dirname,"google-preload.cjs")}:{})}});
  win.webContents.setWindowOpenHandler(({url})=>((preview||connected)&&url==="about:blank")?{action:"allow",overrideBrowserWindowOptions:{parent:win,width:900,height:1000,webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}}}:{action:"deny"});
@@ -55,25 +64,22 @@ app.whenReady().then(async()=>{
  });
  const entry=connected?"kamenzagi-dev://local/connected-test.html":cloudWrite?"kamenzagi-dev://local/offline-cloud.html?workspace=windows-test":cloud?"kamenzagi-dev://local/offline-cloud.html":preview?"kamenzagi-dev://local/index.html"+(defaultPackaged?"?preview=offline":""):"kamenzagi-dev://local/offline-demo.html";
  win.webContents.on("will-navigate",(event,target)=>{if(target!==entry)event.preventDefault();});
- const scheduleCutoff=Date.now();
- const cleanup=canSchedule?cancelScheduled().then(()=>true,()=>false):Promise.resolve(true);
  async function scheduleExit(){
   if(!canSchedule)return true;
   const frame=win.webContents.mainFrame;
   if(frame.url!==entry)return true;
   try{
-   if(!await cleanup)await cancelScheduled();
+   if(takeoverFailed)await schedule.takeover();
    const rows=await frame.executeJavaScript("typeof window.zagPlanExit==='function'?window.zagPlanExit():[]");
    if(!rows?.length)return true;
    win.setEnabled(false);
-   await fs.writeFile(marker,'1',{mode:0o600});
-   await replace(rows);
+   await schedule.submit(rows);
    if(win.webContents.mainFrame!==frame||frame.url!==entry)throw Error('Seja se je spremenila.');
    await frame.executeJavaScript('window.zagConfirmExit()');
    return true;
   }catch{
    if(!win.isDestroyed()){win.setEnabled(true);win.show();}
-   await cancelScheduled().catch(()=>{});
+   await schedule.takeover().catch(()=>{});
    const answer=await dialog.showMessageBox(win,{type:'warning',message:'Windows ni potrdil opomnikov po zaprtju. Preveri dovoljenja za obvestila.',buttons:['Ostani v aplikaciji','Zapri brez potrditve'],defaultId:0,cancelId:0});
    return answer.response===1;
   }
@@ -86,7 +92,7 @@ app.whenReady().then(async()=>{
    try{await install();}
    catch(error){
     if(win.isDestroyed())return;
-    if(canSchedule)await cancelScheduled().catch(()=>{});
+    if(canSchedule)await schedule.takeover().catch(()=>{});
     win.setEnabled(true);win.show();
     await dialog.showMessageBox(win,{type:'warning',message:'Posodobitev se ni začela.',detail:'Preveri prijavo in zaključi odprto urejanje. Za izhod brez posodobitve izberi »Pozneje«. '+error.message});
     return;
@@ -202,7 +208,7 @@ app.whenReady().then(async()=>{
   }});
  win.webContents.on('did-start-navigation',()=>notices.clear());
  win.webContents.on('render-process-gone',()=>notices.clear());
- ipcMain.handle('zag-desktop-cutoff',event=>{verify(event);return scheduleCutoff;});
+ ipcMain.handle('zag-desktop-cutoff',event=>{verify(event);return takeOverReminders();});
  ipcMain.handle('zag-desktop-show',(event,scope,kind,id)=>{verify(event);return notices.show(scope,kind,id);});
  ipcMain.handle('zag-desktop-clear',(event,scope)=>{verify(event);if(typeof scope==='string')notices.clear(scope);});
  const {mailboxExternalUrl}=require('./mail-external-link.cjs');
@@ -266,11 +272,7 @@ app.whenReady().then(async()=>{
   for(const name of ['begin','complete','cancel','service','connect-gmail'])ipcMain.removeHandler('zag-google-'+name);
  });
  }
- void cleanup.then(ok=>{
-  if(win.isDestroyed())return;
-  if(!ok)dialog.showErrorBox('kamenZAGI','Prejšnjih načrtovanih opomnikov ni bilo mogoče preklicati. Morda se še prikažejo.');
-  return win.loadURL(entry);
- });
+ void win.loadURL(entry);
  }
 }).catch(error=>{
  console.error('kamenZAGI startup:',error.message);
