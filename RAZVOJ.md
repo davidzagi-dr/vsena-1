@@ -570,3 +570,5 @@ Načrtovanih opomnikov ob zagonu ne prekličemo več pred odklepom. Ob vzpostavi
 Lokalno npm test 188 uspešnih, 2 Windows testa preskočena. Windows CI mora potrditi izvedbo. Prikaza po dejanskem izhodu na fizičnem računalniku in klika na sistemski opomnik še nismo preverili.
 
 Windows CI je pri preizkusu WinRT dosegel časovno omejitev 20 sekund. Zaganjalnik zdaj zapre standardni vhod, izbere besedilni način ter posreduje omejen seznam sistemskih poti in poti profila. Časovna omejitev ostaja enaka.
+
+Končni rezultat za 0af54e9 po neposrednem nalaganju vgrajenega modula Microsoft.PowerShell.Utility in ustvarjanju XML prek WinRT je 190 uspešnih testov brez preskokov v obeh Windows gradnjah. Vsi štirje postopki so uspeli. [Preizkus namestitve in nadgradnje](https://github.com/davidzagi-dr/vsena-1/actions/runs/50667379915) je potrdil komunikacijo za opomnike v zaklenjenem testnem profilu, ponovni zagon ter ohranitev šifriranega projekta in priponke. Dejanska dostava in klik ostajata za ločen preizkus na napravi z dovoljenjem uporabnika.
