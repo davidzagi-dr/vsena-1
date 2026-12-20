@@ -568,3 +568,5 @@ Lokalno Node 24, npm test 187 uspešnih, 1 preskočen Windows preizkus, 0 neuspe
 
 Načrtovanih opomnikov ob zagonu ne prekličemo več pred odklepom. Ob vzpostavitvi namiznih obvestil se prenese odgovornost na odklenjeno sejo. Skupni preklic izvede eno operacijo tudi pri sočasnih zahtevah, ob napaki oznaka ostane za ponovitev. Dodani so preizkus zapiranja in ponovnega odprtja z začasnim profilom ter preverjanje IPC nameščenega paketa. Windows test sestavi predmete WinRT v PowerShellu in uporabi nadomestni zbiralnik brez dejanskega pošiljanja.
 Lokalno npm test 188 uspešnih, 2 Windows testa preskočena. Windows CI mora potrditi izvedbo. Prikaza po dejanskem izhodu na fizičnem računalniku in klika na sistemski opomnik še nismo preverili.
+
+Windows CI je pri preizkusu WinRT dosegel časovno omejitev 20 sekund. Zaganjalnik zdaj zapre standardni vhod, izbere besedilni način ter posreduje omejen seznam sistemskih poti in poti profila. Časovna omejitev ostaja enaka.

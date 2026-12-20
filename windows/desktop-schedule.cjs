@@ -1,7 +1,13 @@
 const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
 const path=require('node:path');
-const exec=promisify(execFile);
+const launch=promisify(execFile);
+function exec(exe,args,options){
+ // PowerShell must never wait for redirected input during shutdown.
+ const pending=launch(exe,args,options);
+ pending.child.stdin?.end();
+ return pending;
+}
 const kinds=['project','deadline','task','important','invoice'];
 const script=Buffer.from(String.raw`
 $ErrorActionPreference='Stop'
@@ -42,9 +48,10 @@ async function replaceSchedule(rows,{run=exec,platform=process.platform,root=pro
   return {kind,at};
  });
  const exe=path.win32.join(root,'System32','WindowsPowerShell','v1.0','powershell.exe');
- const result=await run(exe,['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',script],{
+ const result=await run(exe,['-NoLogo','-NoProfile','-NonInteractive','-InputFormat','Text','-OutputFormat','Text','-EncodedCommand',script],{
   shell:false,windowsHide:true,timeout:20000,maxBuffer:16384,
-  env:{SystemRoot:root,windir:root,PSModulePath:path.win32.join(path.win32.dirname(exe),'Modules'),KZ_REMINDERS:JSON.stringify(payload)}
+  env:{...Object.fromEntries(['TEMP','TMP','USERPROFILE','LOCALAPPDATA','APPDATA','ProgramData','ProgramFiles'].filter(k=>process.env[k]).map(k=>[k,process.env[k]])),
+   PATH:path.win32.join(root,'System32'),SystemRoot:root,windir:root,PSModulePath:path.win32.join(path.win32.dirname(exe),'Modules'),KZ_REMINDERS:JSON.stringify(payload)}
  });
  if(result.stdout.trim()!=='OK:'+rows.length)throw Error('Windows ni potrdil urnika.');
  return true;

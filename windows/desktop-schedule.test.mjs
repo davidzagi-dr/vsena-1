@@ -97,7 +97,9 @@ $n | Add-Member ScriptMethod AddToSchedule {param($toast)
 `);
   assert.doesNotMatch(fixture,/CreateToastNotifier/);
   const encoded=Buffer.from(fixture,'utf16le').toString('base64');
-  return promisify(execFile)(exe,[...args.slice(0,-1),encoded],opts);
+  const pending=promisify(execFile)(exe,[...args.slice(0,-1),encoded],opts);
+  pending.child.stdin?.end();
+  return pending;
  };
  const start=Date.now()+3600000;
  const plan=['task','project','important','invoice','deadline'].map((kind,i)=>({kind,at:start+i*60000}));
