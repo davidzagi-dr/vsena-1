@@ -80,7 +80,9 @@ async function loadHandlers(t,overrides={},options={}){
      delete(){action='delete';return this;},
      async insert(row){sideEffects.push([table,'insert',row]);return {error:null};},
      async upsert(row){sideEffects.push([table,'upsert',row]);return {error:null};},
+     async single(){return this.maybeSingle();},
      async maybeSingle(){
+      if(table==='zagorc_drive_connection')return {data:sideEffects.findLast(([name])=>name===table)?.[2]??null};
       if(table==='app_users')return {data:{user_id:owner}};
       if(table==='gmail_connections'){
        assert.ok(owner);
@@ -210,4 +212,105 @@ test('dve prijavi ohranita ločeni šifrirani povezavi in po 401 osvežita samo 
  options.account=second;
  assert.equal((await count()).count,7);
  assert.equal(renewals,3);
+});
+
+test('parallel Gmail and Drive checks share only their own renewal and recover after errors',async t=>{
+ const h=await loadHandlers(t);
+ const attempts={gmail:0,drive:0};
+ let mode='parallel';
+ t.mock.method(globalThis,'fetch',async(input,init)=>{
+  const url=new URL(input);
+  if(url.href==='https://oauth2.googleapis.com/token'){
+   const body=new URLSearchParams(init.body);
+   const name=body.get('client_id')===credentials.DRIVE_CLIENT_ID?'drive':'gmail';
+   if(body.get('grant_type')==='authorization_code')return Response.json({access_token:name,refresh_token:name+'-fixture'});
+   assert.equal(body.get('grant_type'),'refresh_token');
+   assert.equal(body.get('refresh_token'),name+'-fixture');
+   assert.equal(init.redirect,'error');
+   attempts[name]++;
+   if(mode==='revoked')return Response.json({error:'invalid_grant'},{status:400});
+   if(mode==='throttle')return Response.json({}, {status:429,headers:{'retry-after':'120'}});
+   if(mode==='retry'&&attempts[name]===2)return Response.json({}, {status:503,headers:{'retry-after':'0'}});
+   await new Promise(resolve=>setTimeout(resolve,25));
+   return Response.json({access_token:name,expires_in:30});
+  }
+  const header=new Headers(init.headers).get('authorization');
+  if(url.href==='https://gmail.googleapis.com/gmail/v1/users/me/profile'){
+   assert.equal(header,'Bearer gmail');
+   if(mode==='profile-down')return new Response('unavailable',{status:503});
+   return Response.json({emailAddress:inbox});
+  }
+  assert.equal(url.href,'https://openidconnect.googleapis.com/v1/userinfo');
+  assert.equal(header,'Bearer drive');
+  return Response.json({email:driveEmail,email_verified:true});
+ });
+ assert.match((await h.gmail(h.callback('gmail-api'))).headers.get('Location'),/gmail=connected$/);
+ assert.equal((await h.drive(h.callback('drive-backup'))).status,200);
+ const connections=structuredClone(h.sideEffects);
+ const check=async name=>{
+  const path=name==='gmail'?'gmail-api':'drive-backup';
+  const response=await h[name](h.post(path,{action:'status'}));
+  return {status:response.status,...await response.json()};
+ };
+ const pair=()=>Promise.all([check('gmail'),check('drive')]);
+ const all=await Promise.all([pair(),pair(),pair()]);
+ assert.ok(all.flat().every(item=>item.connected===true));
+ assert.deepEqual(attempts,{gmail:1,drive:1});
+ mode='retry';
+ assert.ok((await pair()).every(item=>item.connected===true&&!item.backupError));
+ assert.deepEqual(attempts,{gmail:3,drive:3});
+ mode='throttle';
+ const [mail,drive]=await pair();
+ assert.equal(mail.code,'refresh_unavailable');assert.equal(mail.status,503);
+ assert.equal(drive.needsReconnect,false);assert.match(drive.backupError,/trenutno/);
+ assert.deepEqual(attempts,{gmail:4,drive:4});
+ mode='profile-down';assert.equal((await check('gmail')).code,'refresh_unavailable');
+ mode='revoked';
+ const [revokedMail,revokedDrive]=await pair();
+ assert.equal(revokedMail.code,'reauthorization_required');assert.equal(revokedDrive.needsReconnect,true);
+ mode='healthy';
+ assert.ok((await pair()).every(item=>item.connected===true&&!item.backupError));
+ assert.deepEqual(h.sideEffects,connections);
+});
+
+test('a replaced credential never inherits a pending exchange, including after failure',async()=>{
+ const {refreshCoordinator}=await import('../functions/_shared/google-refresh.ts');
+ const run=refreshCoordinator();
+ let release;
+ const first=run('a','old',()=>new Promise(resolve=>{release=resolve;}));
+ assert.equal(run('a','old',()=>Promise.reject(Error('duplicate'))),first);
+ assert.equal(await run('b','old',async()=>'other'),'other');
+ assert.equal(await run('a','new',async()=>'new'),'new');
+ release('old');assert.equal(await first,'old');
+ await assert.rejects(run('a','new',async()=>{throw Error('offline');}),/offline/);
+ assert.equal(await run('a','new',async()=>'back'),'back');
+});
+
+test('simultaneous rejected Gmail reads share a replacement and a repeated 401 never loops',async t=>{
+ const h=await loadHandlers(t);
+ let renewals=0,reads=0,blocked=false;
+ t.mock.method(globalThis,'fetch',async(input,init)=>{
+  const url=new URL(input);
+  if(url.href==='https://oauth2.googleapis.com/token'){
+   const grant=new URLSearchParams(init.body).get('grant_type');
+   if(grant==='authorization_code')return Response.json({access_token:'callback',refresh_token:'fixture-refresh'});
+   renewals++;
+   return Response.json({access_token:'access-'+renewals,expires_in:3600});
+  }
+  assert.equal(url.origin,'https://gmail.googleapis.com');
+  if(url.pathname.endsWith('/profile'))return Response.json({emailAddress:inbox});
+  assert.equal(init.method,'GET');reads++;
+  const auth=new Headers(init.headers).get('authorization');
+  if(blocked||auth==='Bearer access-1')return Response.json({}, {status:401});
+  return Response.json({messagesUnread:4});
+ });
+ await h.gmail(h.callback('gmail-api'));
+ const read=async()=>await (await h.gmail(h.post('gmail-api',{action:'unreadCount'}))).json();
+ const results=await Promise.all([read(),read(),read()]);
+ assert.ok(results.every(item=>item.count===4));
+ assert.equal(renewals,2);
+ blocked=true;const before=reads;
+ assert.equal((await read()).code,'refresh_unavailable');
+ assert.equal(reads-before,2);assert.equal(renewals,3);
+ blocked=false;assert.equal((await read()).count,4);assert.equal(renewals,4);
 });

@@ -12,7 +12,12 @@ export async function openRememberedLogin(userId, password, openVault = createOf
   }
 
   let pending = Promise.resolve();
-  let subscription;
+  let subscription, generation=0;
+  function detach(){
+    generation++;
+    subscription?.unsubscribe();
+    subscription=undefined;
+  }
   function save(token) {
     current = token;
     pending = vault.persist({refreshToken: token}, {}, 0);
@@ -20,11 +25,29 @@ export async function openRememberedLogin(userId, password, openVault = createOf
     pending.catch(() => {});
     return pending;
   }
+  async function flush() {
+    // A previous write may finish after a rotation or logout. Never restore an
+    // older credential and never acknowledge a write while a newer one is queued.
+    let retried=false;
+    for(;;){
+      const writing=pending;
+      try{await writing;}
+      catch(error){
+        if(writing!==pending)continue;
+        if(retried)throw error;
+        retried=true;save(current);continue;
+      }
+      if(writing===pending)return;
+    }
+  }
   return {
     get refreshToken() { return current; },
     async follow(auth) {
+      detach();
+      const watching=generation;
       let events = 0;
       const watch = auth.onAuthStateChange((event, session) => {
+        if(watching!==generation)return;
         if (event === 'SIGNED_OUT' || (session && session.user?.id !== userId)) {
           events++;
           save(null);
@@ -35,20 +58,22 @@ export async function openRememberedLogin(userId, password, openVault = createOf
       });
       subscription = watch.data.subscription;
       const {data, error} = await auth.getSession();
-      if (error || data?.session?.user?.id !== userId || !data.session.refresh_token) {
+      if (watching!==generation || error || data?.session?.user?.id !== userId || !data.session.refresh_token) {
         throw Error('Seje ni mogoče shraniti.');
       }
-      if (!events) await save(data.session.refresh_token);
-      await pending;
+      if (!events) save(data.session.refresh_token);
+      await flush();
+      if(!current)throw Error('Prijava se je spremenila.');
     },
-    flush() { return pending; },
+    flush,
     async forget() {
-      subscription?.unsubscribe();
-      await save(null);
+      detach();
+      save(null);
+      await flush();
     },
     async close() {
-      subscription?.unsubscribe();
-      await vault.close();
+      detach();
+      try{await flush();}finally{await vault.close();}
     }
   };
 }

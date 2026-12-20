@@ -11,9 +11,23 @@ export function createDesktopAuth(createClient, config, trustedPolicy, mobileSta
  function verifyMobileUser(user){
   if(mobileStaging&&!mobileStaging.allowEmail(user?.email))throw Error('Ta račun ni na seznamu testnih računov.');
  }
+ const unavailable=()=>Error('Prijave trenutno ni mogoče preveriti. Preveri internetno povezavo in poskusi znova.');
+ const temporary=e=>e?.name==='AuthRetryableFetchError'||e?.name==='TimeoutError'||
+  e?.name==='TypeError'||[0,408,429,500,502,503,504].includes(e?.status);
+ // Only repeat identity and approval reads, never the rotating session exchange.
+ async function verifyRead(read){
+  for(let attempt=0;attempt<2;attempt++){
+   let response;
+   try{response=await read();}
+   catch(error){if(!temporary(error))throw error;response={error};}
+   if(!response?.error||!temporary(response.error)&&!temporary(response))return response;
+   if(attempt||response.status===429||response.error.status===429)throw unavailable();
+   await new Promise(resolve=>setTimeout(resolve,300));
+  }
+ }
  async function approved(userId){
   if(!userId)throw Error('Prijava ni uspela.');
-  const approval=await client.from('app_users').select('user_id').eq('user_id',userId).maybeSingle();
+  const approval=await verifyRead(()=>client.from('app_users').select('user_id').eq('user_id',userId).maybeSingle());
   if(approval.error||approval.data?.user_id!==userId)throw Error('Uporabnik ni odobren.');
   return {client,userId};
  }
@@ -46,7 +60,7 @@ export function createDesktopAuth(createClient, config, trustedPolicy, mobileSta
    if(typeof code!=='string'||!code.trim())throw Error('Manjka prijavna koda.');
    const {error}=await client.auth.exchangeCodeForSession(code);
    if(error)throw Error('Google prijava ni uspela.');
-   const result=await client.auth.getUser();
+   const result=await verifyRead(()=>client.auth.getUser());
    if(result.error)throw Error('Google prijava ni uspela.');
    verifyMobileUser(result.data?.user);
    return await approved(result.data?.user?.id);
@@ -60,7 +74,7 @@ export function createDesktopAuth(createClient, config, trustedPolicy, mobileSta
    if(!accessToken||!refreshToken)throw Error('Manjka seja Google prijave.');
    const {error}=await client.auth.setSession({access_token:accessToken,refresh_token:refreshToken});
    if(error)throw Error('Google prijava ni uspela.');
-   const result=await client.auth.getUser();
+   const result=await verifyRead(()=>client.auth.getUser());
    if(result.error)throw Error('Google prijava ni uspela.');
    verifyMobileUser(result.data?.user);
    return await approved(result.data?.user?.id);
@@ -72,9 +86,13 @@ export function createDesktopAuth(createClient, config, trustedPolicy, mobileSta
   active=true;
   try{
    if(!refreshToken||!expectedUserId)throw Error('Na tej napravi ni shranjene prijave.');
-   const {error}=await client.auth.refreshSession({refresh_token:refreshToken});
+   let response;
+   try{response=await client.auth.refreshSession({refresh_token:refreshToken});}
+   catch(error){if(temporary(error))throw unavailable();throw Error('Prijave ni mogoče obnoviti.');}
+   const {error}=response;
+   if(temporary(error))throw unavailable();
    if(error)throw Error('Shranjena prijava je potekla. Ponovno se prijavi.');
-   const result=await client.auth.getUser();
+   const result=await verifyRead(()=>client.auth.getUser());
    if(result.error||result.data?.user?.id!==expectedUserId)throw Error('Račun se je spremenil.');
    verifyMobileUser(result.data?.user);
    return await approved(expectedUserId);

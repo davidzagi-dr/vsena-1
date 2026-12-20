@@ -1,3 +1,4 @@
+import { exchangeRefresh, GoogleAccessRevoked, GoogleRefreshUnavailable, refreshCoordinator } from "../_shared/google-refresh.ts";
 import { canMutateGmail, canOpenGmail, gmailFinishUrl, gmailScope, googleEnvironment } from "../_shared/google-environment.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -13,6 +14,7 @@ const headers = {
 const reply = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers });
 
+const coordinateRefresh = refreshCoordinator();
 const accessTokenCache = new Map<string, { token: string; expiresAt: number; credential: string }>();
 class GmailReauthorizationRequired extends Error {}
 
@@ -309,11 +311,17 @@ Deno.serve(async (req) => {
           c => c.charCodeAt(0)
         );
 
-      const getAccessToken = async (force = false): Promise<string> => {
+      const getAccessToken = async (rejected?: string): Promise<string> => {
         const cached = accessTokenCache.get(user.id);
-        if (!force && cached && cached.credential === connection.encrypted_refresh_token && cached.expiresAt > Date.now() + 60_000) {
+        if (cached && cached.token !== rejected && cached.credential === connection.encrypted_refresh_token && cached.expiresAt > Date.now() + 60_000) {
           return cached.token;
         }
+        if (cached?.token === rejected && cached?.credential === connection.encrypted_refresh_token) {
+          accessTokenCache.delete(user.id);
+        }
+        return coordinateRefresh(user.id, connection.encrypted_refresh_token, renew);
+      };
+      const renew = async (): Promise<string> => {
         const [iv, encrypted] =
           connection.encrypted_refresh_token.split(".");
         const key = await crypto.subtle.importKey(
@@ -329,39 +337,24 @@ Deno.serve(async (req) => {
           decode(encrypted)
         );
         const refreshToken = new TextDecoder().decode(decrypted);
-        const tokenResponse = await fetch(
-          "https://oauth2.googleapis.com/token",
-          {
-            method: "POST",
-            body: new URLSearchParams({
-              client_id: clientId!,
-              client_secret: clientSecret!,
-              refresh_token: refreshToken,
-              grant_type: "refresh_token"
-            }),
-            signal: AbortSignal.timeout(10_000)
-          }
-        );
-        const tokens = await tokenResponse.json();
-        if (!tokenResponse.ok || !tokens.access_token) {
-          if (tokens.error === "invalid_grant") {
-            accessTokenCache.delete(user.id);
-            throw new GmailReauthorizationRequired();
-          }
-          throw new Error("Google access token refresh failed");
-        }
+        const tokens = await exchangeRefresh(new URLSearchParams({
+          client_id: clientId!, client_secret: clientSecret!,
+          refresh_token: refreshToken, grant_type: "refresh_token",
+        }));
         if (config.isolated) {
           const profileResponse = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", {
             headers: { Authorization: "Bearer " + tokens.access_token },
             signal: AbortSignal.timeout(10_000),
-          });
-          const profile = await profileResponse.json();
-          if (!profileResponse.ok || !canOpenGmail(config, profile.emailAddress) ||
+          }).catch(() => { throw new GoogleRefreshUnavailable(); });
+          if (!profileResponse.ok) throw new GoogleRefreshUnavailable();
+          const profile = await profileResponse.json().catch(() => null);
+          if (!profile?.emailAddress) throw new GoogleRefreshUnavailable();
+          if (!canOpenGmail(config, profile.emailAddress) ||
             String(profile.emailAddress).toLowerCase() !== connection.gmail_email.toLowerCase()) {
             throw new GmailReauthorizationRequired();
           }
         }
-        const expiresIn = Number(tokens.expires_in) || 3600;
+        const expiresIn = Math.min(3600, Math.max(0, Number(tokens.expires_in) || 0));
         accessTokenCache.set(user.id, {
           credential: connection.encrypted_refresh_token,
           token: tokens.access_token,
@@ -370,18 +363,7 @@ Deno.serve(async (req) => {
         return tokens.access_token;
       };
 
-      let accessToken: string;
-      try {
-        accessToken = await getAccessToken();
-      } catch (error) {
-        if (error instanceof GmailReauthorizationRequired) {
-          return reply({
-            code: "reauthorization_required",
-            error: "Google je preklical Gmail dovoljenje. V Nastavitvah klikni »Poveži Gmail račun« in znova izberi svoj račun."
-          }, 409);
-        }
-        throw error;
-      }
+      let accessToken = await getAccessToken();
 
       if (body.action === "status") {
         return reply({
@@ -401,13 +383,14 @@ Deno.serve(async (req) => {
           }
         );
         let response = await request();
-        if (response.status === 401) {
-          accessToken = await getAccessToken(true);
+        if (response.status === 401 && method === "GET") {
+          await response.body?.cancel().catch(() => {});
+          accessToken = await getAccessToken(accessToken);
           response = await request();
         }
         if (response.status === 401) {
-          accessTokenCache.delete(user.id);
-          throw new GmailReauthorizationRequired();
+          if (accessTokenCache.get(user.id)?.token === accessToken) accessTokenCache.delete(user.id);
+          throw new GoogleRefreshUnavailable();
         }
         if (!response.ok) throw new Error("Gmail API error");
         return await response.json();
@@ -517,7 +500,10 @@ Deno.serve(async (req) => {
     });
 
   } catch (error) {
-    if (error instanceof GmailReauthorizationRequired) {
+    if (error instanceof GoogleRefreshUnavailable) {
+      return reply({code:"refresh_unavailable",error:"Dostopa do Gmaila trenutno ni mogoče obnoviti. Poskusi pozneje."}, 503);
+    }
+    if (error instanceof GoogleAccessRevoked || error instanceof GmailReauthorizationRequired) {
       return reply({
         code: "reauthorization_required",
         error: "Google je preklical Gmail dovoljenje. V Nastavitvah klikni »Poveži Gmail račun« in znova izberi svoj račun."

@@ -61,12 +61,28 @@ export async function backup(
   db: SupabaseClient,
   accessToken: string,
   runId: string,
+  renew?: () => Promise<string>,
 ) {
   const signal = AbortSignal.timeout(115_000);
-  async function drive(url: string, init: RequestInit = {}) {
+  const initialToken = accessToken;
+  let renewal: Promise<string> | undefined;
+  async function authorized(url: string, init: RequestInit = {}) {
+    const used = accessToken;
     const headers = new Headers(init.headers);
+    headers.set("Authorization", "Bearer " + used);
+    const send = () => fetch(url, { ...init, headers, signal });
+    const first = await send();
+    // Never replay uploads, folder creation or metadata changes.
+    if (!renew || first.status !== 401 || (init.method ?? "GET") !== "GET" || init.body) return first;
+    if (used !== initialToken) return first;
+    await first.body?.cancel().catch(() => {});
+    renewal ??= renew();
+    accessToken = await renewal;
     headers.set("Authorization", "Bearer " + accessToken);
-    const response = await fetch(url, { ...init, headers, signal });
+    return send();
+  }
+  async function drive(url: string, init: RequestInit = {}) {
+    const response = await authorized(url, init);
     if (!response.ok) {
       console.error("Drive backup HTTP status:", response.status);
       throw new BackupError(
@@ -85,9 +101,8 @@ export async function backup(
   }
 
   async function driveFileExists(id: string) {
-    const response = await fetch(
+    const response = await authorized(
       `${api}/files/${encodeURIComponent(id)}?fields=id,trashed`,
-      { headers: { Authorization: "Bearer " + accessToken }, signal },
     );
     if (response.status === 404) return false;
     if (!response.ok) {

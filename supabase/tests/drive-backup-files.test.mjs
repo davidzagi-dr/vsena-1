@@ -310,3 +310,30 @@ test('čiščenje zavrne še uporabljeni PDF tudi ob napačnem odgovoru zbirke',
  await assert.rejects(backup(h.db,syntheticToken,runId),/še uporablja/);
  assert.ok(h.retired.has(key));
 });
+
+test('expired Drive read renews once, finishes the same backup and keeps storage isolated',async t=>{
+ const h=harness();let renewals=0,rejected=0;
+ t.mock.method(globalThis,'fetch',async(input,init={})=>{
+  if(new Headers(init.headers).get('authorization')==='Bearer expired'){
+   assert.equal(init.method??'GET','GET');
+   rejected++;return json({},401);
+  }
+  return h.simulatedFetch(input,init);
+ });
+ await backup(h.db,'expired',runId,async()=>{renewals++;return syntheticToken;});
+ assert.equal(renewals,1);assert.equal(rejected,1);assert.equal(h.checkpoints.length,1);
+ assert.equal(h.mutations.filter(m=>m.kind==='upload').length,5);
+});
+
+test('a rejected write or second 401 stops without replaying uploads or completing a checkpoint',async t=>{
+ for(const rejectRead of [true,false]){
+  const h=harness();let renewals=0,denied=0;
+  const mock=t.mock.method(globalThis,'fetch',async(input,init={})=>{
+   if(rejectRead||(init.method??'GET')!=='GET'){denied++;return json({},401);}
+   return h.simulatedFetch(input,init);
+  });
+  await assert.rejects(backup(h.db,syntheticToken,runId,async()=>{renewals++;return 'replacement';}),/Google Drive/);
+  assert.equal(renewals,rejectRead?1:0);assert.equal(denied,rejectRead?2:1);
+  assert.equal(h.checkpoints.length,0);mock.mock.restore();
+ }
+});

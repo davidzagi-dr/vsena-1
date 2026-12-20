@@ -1,3 +1,4 @@
+import { exchangeRefresh, GoogleAccessRevoked, refreshCoordinator } from "../_shared/google-refresh.ts";
 import { googleEnvironment } from "../_shared/google-environment.ts";
 import { backup, BackupError } from "./backup.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
@@ -45,14 +46,24 @@ async function encrypt(s: string) {
 }
 declare const EdgeRuntime: { waitUntil(task: Promise<unknown>): void };
 
-async function refreshAccess() {
+const coordinateRefresh = refreshCoordinator();
+async function refreshAccess(expected?: string) {
   const { data, error } = await db.from("zagorc_drive_connection")
     .select("encrypted_token").eq("id", "zagorc").single();
   if (error || !data?.encrypted_token) {
     throw new BackupError("Najprej poveži Google Drive.");
   }
+  const credential = data.encrypted_token as string;
+  if (expected !== undefined && expected !== credential) {
+    throw new BackupError("Povezava z Google Drive se je spremenila. Ponovi kopiranje.");
+  }
+  const access = await coordinateRefresh("zagorc", credential, () => renewDrive(credential));
+  return { access, credential };
+}
+
+async function renewDrive(credential: string) {
   const encrypted = Uint8Array.from(
-    atob(data.encrypted_token),
+    atob(credential),
     (c) => c.charCodeAt(0),
   );
   const key = await crypto.subtle.importKey(
@@ -67,24 +78,15 @@ async function refreshAccess() {
     key,
     encrypted.slice(12),
   );
-  const result = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    body: new URLSearchParams({
-      grant_type: "refresh_token",
-      refresh_token: new TextDecoder().decode(clear),
-      client_id: env("DRIVE_CLIENT_ID"),
-      client_secret: env("DRIVE_CLIENT_SECRET"),
-    }),
-    signal: AbortSignal.timeout(10_000),
+  const token = await exchangeRefresh(new URLSearchParams({
+    grant_type: "refresh_token",
+    refresh_token: new TextDecoder().decode(clear),
+    client_id: env("DRIVE_CLIENT_ID"),
+    client_secret: env("DRIVE_CLIENT_SECRET"),
+  })).catch(error => {
+    if (error instanceof GoogleAccessRevoked) throw error;
+    throw new BackupError("Google ni obnovil dostopa do varnostnih kopij.");
   });
-  const token = await result.json();
-  if (!result.ok || !token.access_token) {
-    throw new BackupError(
-      token.error === "invalid_grant"
-        ? "Googlovo dovoljenje je poteklo. Znova poveži Google Drive."
-        : "Google ni obnovil dostopa do varnostnih kopij.",
-    );
-  }
   if (config?.isolated && !await verifiedDriveAccount(token.access_token)) {
     throw new BackupError("Testni račun Google Drive se ne ujema z nastavitvijo.");
   }
@@ -104,13 +106,14 @@ async function verifiedDriveAccount(accessToken: string) {
 async function runBackup(runId: string) {
   let backupError = null;
   try {
-    await backup(db, await refreshAccess(), runId);
+    const { access, credential } = await refreshAccess();
+    await backup(db, access, runId, async () => (await refreshAccess(credential)).access);
   } catch (error) {
     console.error(
       "Drive backup failed:",
       error instanceof Error ? `${error.name}: ${error.message}` : "unknown",
     );
-    backupError = error instanceof BackupError
+    backupError = error instanceof GoogleAccessRevoked ? "Googlovo dovoljenje je poteklo. Znova poveži Google Drive." : error instanceof BackupError
       ? error.message
       : "Varnostno kopiranje se ni dokončalo. Poskusi znova.";
   } finally {
@@ -250,8 +253,7 @@ Deno.serve(async (req) => {
         try {
           await refreshAccess();
         } catch (error) {
-          const message = error instanceof Error ? error.message : "";
-          needsReconnect = message.includes("Googlovo dovoljenje je poteklo");
+          needsReconnect = error instanceof GoogleAccessRevoked;
           statusError = needsReconnect
             ? "Google je preklical Google Drive dovoljenje. Znova poveži Google Drive."
             : "Povezave Google Drive trenutno ni mogoče preveriti.";
