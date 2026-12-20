@@ -572,3 +572,9 @@ Lokalno npm test 188 uspešnih, 2 Windows testa preskočena. Windows CI mora pot
 Windows CI je pri preizkusu WinRT dosegel časovno omejitev 20 sekund. Zaganjalnik zdaj zapre standardni vhod, izbere besedilni način ter posreduje omejen seznam sistemskih poti in poti profila. Časovna omejitev ostaja enaka.
 
 Končni rezultat za 0af54e9 po neposrednem nalaganju vgrajenega modula Microsoft.PowerShell.Utility in ustvarjanju XML prek WinRT je 190 uspešnih testov brez preskokov v obeh Windows gradnjah. Vsi štirje postopki so uspeli. [Preizkus namestitve in nadgradnje](https://github.com/davidzagi-dr/vsena-1/actions/runs/50667379915) je potrdil komunikacijo za opomnike v zaklenjenem testnem profilu, ponovni zagon ter ohranitev šifriranega projekta in priponke. Dejanska dostava in klik ostajata za ločen preizkus na napravi z dovoljenjem uporabnika.
+
+## 20. 12. 2026 – mobilni opomniki na začetnem zaslonu
+
+Na iPhone in Android je po odklepu na voljo pregled zamud, današnjih obveznosti in naslednjih sedmih dni po času v Ljubljani. Seznam uporablja lokalne podatke, izloči zaključene projekte, osnutke, plačane in razveljavljene račune. Preteklih koledarskih dogodkov ne obravnava kot zamude. Z dotikom se odpre izbran zapis. Prikaz se osveži ob vrnitvi v aplikacijo, po izrisu in vsako minuto. Brez dodatnega shranjevanja podatkov ali pošiljanja sporočil. Sistemska dostava ob zaprti mobilni aplikaciji še ni vključena.
+
+Lokalno preverjena sestava paketa z nadomestno uvodno sliko ter pravila razvrščanja in meje poletnega časa. Test v brskalniku je vključen v mobilni CI, lokalnemu Chromium manjka izvedljiva datoteka.

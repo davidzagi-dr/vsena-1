@@ -37,6 +37,7 @@ async function listen(){
 }
 test('emulated mobile screen stays usable and saves through the real encrypted browser store after offline reload',async t=>{
  await build();
+ await t.test('mobilni opomniki',require('./mobile-agenda.test.cjs'));
  for(const [name,type,options] of [
   ['Pixel 7',chromium,process.env.KAMENZAGI_CHROMIUM_PATH?{executablePath:process.env.KAMENZAGI_CHROMIUM_PATH}:{}],
   ['iPhone 13',process.env.KAMENZAGI_WEBKIT==='1'?webkit:chromium,process.env.KAMENZAGI_WEBKIT==='1'?{}:process.env.KAMENZAGI_CHROMIUM_PATH?{executablePath:process.env.KAMENZAGI_CHROMIUM_PATH}:{}],
@@ -77,6 +78,7 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
    const unlock=async()=>{
     const gate=page.locator('dialog[open]');
+    assert.equal(await page.locator('#mobile-agenda').count(),0);
     await gate.locator('input[type=password]').fill('synthetic-mobile-vault');
     await gate.getByRole('button',{name:'Odkleni',exact:true}).click();
     await gate.waitFor({state:'hidden'});
@@ -88,6 +90,24 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    await assert.rejects(fetch(origin+'/'));
    page=await open();
    await unlock();
+   const agenda=page.locator('#mobile-agenda');
+   await agenda.waitFor();
+   await page.evaluate(async()=>{
+    const {localClock}=await import('./offline-notification-rules.mjs');
+    const date=localClock(new Date()).date;
+    db.calendarTasks.push({id:'agenda_task',date,title:'Preveri izmere',important:true,time:'09:45'});
+    render();
+   });
+   await agenda.getByRole('button',{name:/Danes/}).click();
+   await agenda.getByRole('button',{name:/Preveri izmere/}).click();
+   assert.equal(await page.locator('input[name=title]').inputValue(),'Preveri izmere');
+   await page.evaluate(()=>{
+    closeModal();
+    db.calendarTasks=db.calendarTasks.filter(t=>t.id!=='agenda_task');
+    go('home');
+   });
+   await agenda.waitFor();
+   assert.equal(await agenda.getByText('Preveri izmere').count(),0);
    const title='Mobilni testni projekt';
    await page.getByRole('button',{name:'Nov projekt',exact:false}).first().click();
    await page.locator('#editor [name=name]').fill(title);

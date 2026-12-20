@@ -41,3 +41,13 @@
  .mobile-project-links > * { flex:1 1 120px; text-align:center }
  .mobile-project-links [aria-pressed=true] { background:var(--navy); color:white }
 }
+#mobile-agenda { background:white; padding:10px; border:1px solid #d6e0e9; border-radius:16px; margin-bottom:16px }
+#mobile-agenda div { display:grid; grid-template-columns:1fr 1fr 1.4fr; gap:5px }
+#mobile-agenda button { font:inherit; font-weight:600; color:#203346; background:#edf2f7; border:0; border-radius:10px; padding:8px; min-height:46px; overflow-wrap:anywhere }
+#mobile-agenda div button { font-size:13px }
+#mobile-agenda [aria-pressed=true] { background:#203346; color:white }
+#mobile-agenda > button { display:block; width:100%; text-align:left; margin-top:6px; background:#f7f9fc }
+#mobile-agenda small { display:block; color:#496077; font-weight:500; margin-bottom:3px }
+#mobile-agenda [data-kind=important] small, #mobile-agenda:has(div button:first-child[aria-pressed=true]) small { color:#a13020 }
+#mobile-agenda p { margin:12px 6px 4px; color:#496077 }
+@media print { #mobile-agenda { display:none } }

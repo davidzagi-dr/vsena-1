@@ -88,7 +88,7 @@ async function build({integration=false,nativeGoogle=false,env=process.env}={}){
    .replace('const mobileNativeGoogle=false;', 'const mobileNativeGoogle='+nativeGoogle+';')
    .replace('TEST – samo izmišljeni podatki','MOBILNI TEST – samo izmišljeni podatki')
    .replace('<title>TEST – ','<title>MOBILNI TEST – ')
-   .replace('</head>','<link rel="stylesheet" href="./mobile.css"><script defer src="./mobile-preview.js"></script><script defer src="./mobile-pdf.js"></script></head>'));
+   .replace('</head>','<link rel="stylesheet" href="./mobile.css"><script defer src="./mobile-preview.js"></script><script type="module" src="./mobile-agenda.mjs"></script><script defer src="./mobile-pdf.js"></script></head>'));
   for(const name of ['vendor','iskanje.js','obvestila.js','uporabniki.js','mail-links.js','logo kam.jpg','offline-notification-rules.mjs']){
    await fs.cp(path.join(rendered,name),path.join(out,name),{recursive:true});
   }
@@ -103,7 +103,7 @@ async function build({integration=false,nativeGoogle=false,env=process.env}={}){
    if(!/^offline-[a-z-]+\.mjs$/.test(name))continue;
    await fs.writeFile(path.join(out,name),noBackend(await fs.readFile(path.join(root,'windows',name),'utf8')));
   }
-  for(const name of ['mobile.css','mobile-preview.js','mobile-pdf.js'])await fs.copyFile(path.join(__dirname,name),path.join(out,name));
+  for(const name of ['mobile.css','mobile-agenda.mjs','mobile-preview.js','mobile-pdf.js'])await fs.copyFile(path.join(__dirname,name),path.join(out,name));
   if(nativeStage){
    for(const name of ['mobile-oauth-handoff.mjs','native-google-flow.mjs']){
     await fs.copyFile(path.join(__dirname,name),path.join(out,name));
