@@ -90,3 +90,24 @@ select public.fixture_assert((select count(*)=1 and min(drive_id)='fixture-legac
  from public.zagorc_drive_versions),'legacy real ID stays unchanged and the local marker never enters the remote cleanup queue');
 select 'PASS: first copy on empty history, idempotent checkpoint and legacy transition.';
 select 'PASS: historical editable snapshots, excluded data, revision checks, non-destructive reads, and isolated 30-day attachment retention.';
+
+select public.fixture_assert(
+ not has_function_privilege('authenticated','public.zagorc_drive_restore_trial()','EXECUTE')
+ and not has_function_privilege('anon','public.zagorc_drive_restore_trial()','EXECUTE'),
+ 'only the service can read the trial');
+set role service_role;
+select public.fixture_assert(public.zagorc_drive_restore_trial() is null,'active backup cannot be verified');
+reset role;
+update public.zagorc_drive_connection set run_until=null,run_id=null where id='zagorc';
+update public.zagorc_drive_objects set drive_id='uncommitted-change' where object_key='print-pdf-project-p';
+update public.business_data set revision=3, data='{}'::jsonb where id='zagorc';
+set role service_role;
+select public.fixture_assert(public.zagorc_drive_restore_trial() #>> '{files,0,id}'='fixture-pdf',
+ 'unfinished run cannot replace the file in the frozen index');
+select public.fixture_assert((select item #>> '{payload,measurements,TEST,qty}'='3'
+ from jsonb_array_elements(public.zagorc_drive_restore_trial()->'records') item
+ where item->>'kind'='projects'),'editable project comes from the recovery records');
+reset role;
+select public.fixture_assert((select revision=3 and data='{}'::jsonb from public.business_data where id='zagorc'),
+ 'trial never overwrites live records');
+select 'PASS: private read-only restore trial uses the last committed files and records.';

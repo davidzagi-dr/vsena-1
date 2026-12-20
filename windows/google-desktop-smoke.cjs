@@ -31,6 +31,11 @@ async function installFixtures(app, page, isolatedOrigin) {
       const url = new URL(target);
       if (url.origin !== isolatedOrigin || init.headers.Authorization !== 'Bearer fixture-access') throw Error('Unexpected request');
       const body = JSON.parse(init.body);
+      if(url.pathname==='/functions/v1/drive-backup'&&body.action==='restore-trial'){
+        if(![0,5].includes(body.start)||(body.start===5&&body.stamp!=='fixture'))throw Error('Unexpected restore cursor');
+        return Response.json({ok:true,stamp:'fixture',total:6,checked:body.start===0?5:6,
+          counts:{clients:1,projects:1,offers:2,invoices:1,trash:0}});
+      }
       if (url.pathname === '/functions/v1/drive-backup' && body.action === 'status') {
         return Response.json({connected:true,lastSuccessAt:'2026-12-01T01:00:00Z'});
       }
@@ -204,6 +209,8 @@ async function run() {
     await page.locator('#nav button[onclick*="settings"]').click();
     await page.getByRole('button',{name:'Preveri zadnjo kopijo'}).click();
     await page.getByText(/Zadnja uspešna kopija:.*2026/).waitFor();
+    await page.getByRole('button',{name:'Poskusna obnovitev'}).click();
+    await page.getByText(/Poskusna obnovitev uspela.*datoteke: 6/).waitFor();
     await page.evaluate(()=>window.zagPreviewFlush());
     assert.equal(await page.evaluate(()=>localStorage.getItem('windows-test-user:fixture@example.invalid')),'fixture-google');
     await app.close(); app=null;

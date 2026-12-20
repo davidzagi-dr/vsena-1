@@ -158,6 +158,7 @@ test('callback rejects even a verified unfamiliar Google account and accepts onl
 test('staging Drive still requires its separate approved administrator',async t=>{
  const h=await loadHandlers(t,{}, {account:'22222222-0000-4000-8000-000000000001'});
  t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected network');});
+ assert.equal((await h.drive(h.post('drive-backup',{action:'restore-trial'}))).status,403);
  assert.equal((await h.drive(h.post('drive-backup',{action:'backup'}))).status,403);
  assert.deepEqual(h.sideEffects,[]);
 });

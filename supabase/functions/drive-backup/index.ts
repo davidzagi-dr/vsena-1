@@ -1,5 +1,6 @@
 import { exchangeRefresh, GoogleAccessRevoked, refreshCoordinator } from "../_shared/google-refresh.ts";
 import { googleEnvironment } from "../_shared/google-environment.ts";
+import { trial } from "./restore-trial.ts";
 import { backup, BackupError } from "./backup.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 const env = (k: string) => Deno.env.get(k) || "";
@@ -207,7 +208,7 @@ Deno.serve(async (req) => {
       );
     }
     if (req.method !== "POST") return json({ error: "Method" }, 405);
-    const { action } = await req.json();
+    const { action, start = 0, stamp } = await req.json();
     if (action === "scheduled") {
       if (config.isolated) return json({ error: "Urnik v ločenem okolju ni omogočen." }, 403);
       const secret = req.headers.get("X-Zagorc-Scheduler");
@@ -228,6 +229,25 @@ Deno.serve(async (req) => {
     ).maybeSingle();
     if (membership.error || !membership.data) {
       return json({ error: "Dostop zavrnjen." }, 403);
+    }
+    if (action === "restore-trial") {
+      const readPlan = async () => {
+        const { data, error } = await db.rpc("zagorc_drive_restore_trial");
+        if (error || !data) throw new BackupError("Počakaj na zaključek nove varnostne kopije in ponovi preizkus.");
+        return data;
+      };
+      try {
+        const source = await readPlan();
+        const { access } = await refreshAccess();
+        const report = await trial(source, access, start, stamp);
+        if ((await readPlan()).stamp !== source.stamp) {
+          throw new BackupError("Kopija se je med preverjanjem spremenila. Ponovi preizkus.");
+        }
+        return json(report);
+      } catch (error) {
+        return json({error: error instanceof BackupError ? error.message :
+          "Poskusne obnovitve ni bilo mogoče dokončati. Preveri povezavo z Drivom."}, 409);
+      }
     }
     if (action === "backup") {
       const r = await db.from("zagorc_drive_connection").select("id").eq(

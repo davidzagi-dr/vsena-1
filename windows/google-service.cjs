@@ -2,7 +2,7 @@
 const defaultOrigin = 'https://hxvwahlwcyztwzomfupy.supabase.co';
 const actions = {
   'gmail-api': new Set(['status','list','read','signature','unreadCount','attachment','send','modify','connect']),
-  'drive-backup': new Set(['status'])
+  'drive-backup': new Set(['status','restore-trial'])
 };
 
 async function callGoogleService(service, body, accessToken, fetcher = fetch, origin = defaultOrigin) {

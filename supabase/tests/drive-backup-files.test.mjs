@@ -355,3 +355,39 @@ test('incomplete retention results stop cleanup before the first trash request',
   mock.mock.restore();
  }
 });
+
+import {trial,reconstruct} from '../functions/drive-backup/restore-trial.ts';
+
+test('restore trial rebuilds editable records and checks every batch without writing',async t=>{
+ const h=harness();t.mock.method(globalThis,'fetch',h.simulatedFetch);
+ const extra='p/photo_1_'+Buffer.from('Druga.png').toString('hex');
+ h.storage.set(extra,{...h.storage.get(imagePath),path:extra});
+ await backup(h.db,syntheticToken,runId);
+ const {data:snapshot}=await h.db.rpc('zagorc_drive_snapshot');
+ const source={stamp:'2026-12-20T01:00Z',expected:{clients:1,projects:1,offers:1,invoices:1,trash:0,attachments:snapshot.attachments.map(a=>"attachment-"+a.path)},
+  records:Object.entries(snapshot.data).flatMap(([kind,rows])=>rows.map(payload=>({kind,id:payload.id,payload}))),
+  files:h.checkpoints[0].p_keys.map(key=>{
+   const row=h.index.get(key);return {key,id:row.drive_id,hash:row.content_hash};
+  })};
+ const before=structuredClone(h.mutations);
+ assert.deepEqual(reconstruct(source),snapshot.data);
+ const first=await trial(source,syntheticToken,0);
+ assert.equal(first.checked,5);assert.equal(first.total,6);
+ assert.doesNotMatch(JSON.stringify(first),/Fixture|001-26|attachment|Bearer/);
+ const last=await trial(source,syntheticToken,first.checked,first.stamp);
+ assert.equal(last.checked,6);
+ await assert.rejects(trial(source,syntheticToken,5,'old'));
+ assert.throws(()=>reconstruct({...source,records:source.records.slice(1)}));
+ assert.throws(()=>reconstruct({...source,files:source.files.slice(1)}));
+ assert.throws(()=>reconstruct({...source,files:[...source.files,source.files[0]]}));
+ assert.throws(()=>reconstruct({...source,expected:{...source.expected,attachments:['attachment-p/wrong','attachment-'+extra]}}));
+ const file=h.files.get(source.files[5].id);
+ file.revisions.get(file.headRevisionId).bytes[0]^=1;
+ await assert.rejects(trial(source,syntheticToken,5,first.stamp),/ni popolna/);
+ const print=h.files.get(source.files[0].id);
+ const broken=Buffer.from('%PDF-1.4 truncated');
+ print.revisions.get(print.headRevisionId).bytes=broken;
+ source.files[0].hash=Buffer.from(await crypto.subtle.digest('SHA-256',broken)).toString('hex');
+ await assert.rejects(trial(source,syntheticToken,0),/ni popolna/);
+ assert.deepEqual(h.mutations,before);
+});
