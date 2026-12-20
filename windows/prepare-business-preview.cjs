@@ -41,6 +41,7 @@ html=html.replace(/<\/body><\/html>\s*$/, `<script type="module">
 import {createOfflineSession} from "./offline-session.mjs";
 import {openBusinessAdapter} from "./offline-business-adapter.mjs";
 import {openBusinessPhotos} from "./offline-business-photos.mjs";
+import {protectSaves} from "./offline-save-recovery.mjs";
 import {openPreviewSyncBridge} from "./offline-preview-sync-bridge.mjs";
 import {openAuthenticatedBusinessBridge} from "./offline-authenticated-business-bridge.mjs";
 import {createDesktopAuth} from "./offline-cloud-auth.mjs";
@@ -193,10 +194,23 @@ gate.querySelector('form').onsubmit=async e=>{
   window.zagPreviewPhotoRemove=id=>photoTask(async()=>{if(catalog.get(id)&&confirm('Odstranim testno fotografijo?')){await catalog.markDeleted(id);await refreshProjectAttachments();}});
   notifications=await connectDesktopNotifications(userId,input.value);
   window.zagPreviewFlush=async()=>{await notifications?.flush();await tail;await editor.flush();await photoTail;if(photoFailure)throw photoFailure;await catalog.flush();};
+  protectSaves({conflict:()=>!!editor.conflictDraft});
   window.zagIssueInvoice=async()=>{throw Error('Za izdajo računa je potrebna povezava.');};
   const reconnect=document.createElement('button');reconnect.textContent='Brez povezave – ponovno se prijavi za sinhronizacijo';reconnect.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';
   reconnect.disabled=!navigator.onLine;
-  mountSyncControls(reconnect);
+  const review=document.createElement('button');review.textContent='Preglej konfliktne spremembe';
+  review.style.cssText='position:fixed;bottom:96px;right:12px;z-index:2147483646';
+  const reviewState=()=>{
+   const blocked=!!editor.conflictDraft;
+   review.hidden=!blocked;
+   document.getElementById('app').inert=blocked;
+   document.getElementById('nav').inert=blocked;
+  };
+  review.onclick=()=>reviewConflict(editor,async(expected,resolved)=>{
+   await tail;await editor.resolveConflict(expected,resolved);
+   db=editor.data;base=structuredClone(db);reviewState();
+  });
+  mountSyncControls(reconnect,review);reviewState();
   const updateConnection=()=>{reconnect.disabled=!navigator.onLine;reconnect.textContent=navigator.onLine?'Povezava obnovljena – prijavi se za sinhronizacijo':'Brez internetne povezave';};
   window.addEventListener('online',updateConnection);window.addEventListener('offline',updateConnection);updateConnection();
   reconnect.onclick=async()=>{
@@ -243,11 +257,11 @@ gate.querySelector('form').onsubmit=async e=>{
  if(!remembered)remembered=await openRememberedLogin(identity.userId,input.value);
  if(remember)await remembered.follow(identity.client.auth);
  else if(remembered.refreshToken)await remembered.forget();
- let incoming=null,ready=false,localVersion=0,incomingVersion=0;
+ let incoming=null,ready=false,localVersion=0,incomingVersion=0,saveBlocked=null;
  const notice=document.createElement('button');notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;notice.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';
  const syncBadge=document.createElement('span');syncBadge.style.cssText='position:fixed;bottom:8px;left:12px;z-index:2147483646;background:var(--card,#fff);color:var(--text,#222);padding:6px 10px;border-radius:6px';syncBadge.setAttribute('role','status');mountSyncControls(syncBadge,notice);
  const labels={offline:'Brez povezave',syncing:'Sinhronizacija …',synced:'Sinhronizirano',pending:'Čaka na sinhronizacijo',retry:'Napaka prenosa – ponovni poskus',conflict:'Potreben pregled sprememb','auth-required':'Potrebna ponovna prijava',initialized:'Podatki naloženi'};
- const bridge=await openAuthenticatedBusinessBridge({...identity,session:syncSession,online:()=>navigator.onLine,events:window,onStatus:s=>{gate.querySelector('[role=status]').textContent=s;syncBadge.textContent=labels[s]||s;},onData:snapshot=>{if(!ready)return;incoming=snapshot;incomingVersion=localVersion;notice.hidden=false;}});
+ const bridge=await openAuthenticatedBusinessBridge({...identity,session:syncSession,online:()=>navigator.onLine,events:window,onStatus:s=>{gate.querySelector('[role=status]').textContent=s;syncBadge.textContent=saveBlocked&&s!=='conflict'?'Ni shranjeno na napravi':labels[s]||s;},onData:snapshot=>{if(!ready)return;incoming=snapshot;incomingVersion=localVersion;notice.hidden=false;}});
  localStorage.setItem('windows-test-user:'+email,identity.userId);
  db=bridge.data;
  window.zagIssueInvoice=async id=>{
@@ -260,15 +274,18 @@ gate.querySelector('form').onsubmit=async e=>{
   if(version!==localVersion){incoming=bridge.data;incomingVersion=localVersion;notice.hidden=false;return;}
   db=bridge.data;displayedBase=structuredClone(db);incoming=null;notice.hidden=true;dirty=false;render();
  };
- let displayedBase=structuredClone(db),saveTail=Promise.resolve(),saveBlocked=null;
+ let displayedBase=structuredClone(db),saveTail=Promise.resolve();
  window.zagPreviewSave=next=>{
   localVersion++;const version=localVersion,snapshot=structuredClone(next);
   const task=saveTail.then(async()=>{
-   if(saveBlocked||bridge.conflictDraft)throw saveBlocked||Error('SYNC_CONFLICT: potreben pregled');
+   if(bridge.conflictDraft)throw saveBlocked||Error('SYNC_CONFLICT: potreben pregled');
    try{await bridge.save(snapshot,displayedBase);displayedBase=snapshot;
+    if(saveBlocked)syncBadge.textContent=navigator.onLine?labels.pending:labels.offline;
+    saveBlocked=null;
+    notice.textContent='Na voljo so novi podatki – osveži';
     incoming=bridge.data;incomingVersion=localVersion;notice.hidden=false;
     if(version===localVersion)dirty=false;
-   }catch(error){saveBlocked=error;notice.textContent='Shranjevanje ustavljeno – potreben pregled sprememb';notice.hidden=false;throw error;}
+   }catch(error){saveBlocked=error;notice.textContent='Preglej konfliktne spremembe';notice.hidden=!bridge.conflictDraft;throw error;}
   });
   saveTail=task.catch(()=>{});return task;
  };
@@ -277,7 +294,8 @@ gate.querySelector('form').onsubmit=async e=>{
  document.addEventListener('change',()=>{if(ready)dirty=true;},true);
  const idle=()=>!dirty&&!document.querySelector('form:not([hidden]):not(dialog form),dialog[open],[contenteditable=true],input:focus,textarea:focus,select:focus');
  const applyIncoming=async manual=>{if(saveBlocked||!incoming||incomingVersion!==localVersion)return;if(manual){if(!confirm('Osvežim podatke? Nedokončani vnosi v odprtem obrazcu se lahko izgubijo.'))return;}else if(!idle())return;try{await saveTail;await bridge.flush();if(saveBlocked||!incoming||incomingVersion!==localVersion||(!manual&&!idle()))return;db=bridge.data;displayedBase=structuredClone(db);incoming=null;notice.hidden=true;dirty=false;render();}catch{notice.hidden=false;}};
- const reviewConflict=()=>{
+ // Function declaration also serves the local-only branch before online login.
+ function reviewConflict(bridge,commitReview){
   const draft=bridge.conflictDraft;if(!draft)return;
   const dialog=document.createElement('dialog');
   const heading=document.createElement('h2');heading.textContent='Pregled konfliktnih sprememb';dialog.append(heading);
@@ -291,7 +309,7 @@ gate.querySelector('form').onsubmit=async e=>{
   keep.onclick=async()=>{
    if(!confirm('Ali res želiš zavreči neshranjene spremembe iz konfliktnega osnutka?'))return;
    keep.disabled=true;
-   try{await saveTail;await bridge.resolveConflict(expected,expected);saveBlocked=null;db=bridge.data;displayedBase=structuredClone(db);incoming=null;notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;dirty=false;dialog.close();render();toast('Konflikt razrešen.');}
+   try{await commitReview(expected,expected);dialog.close();render();toast('Konflikt razrešen.');}
    catch(error){keep.disabled=false;reason.textContent='Razrešitev ni uspela: '+error.message;}
   };dialog.append(keep);
   const mine=document.createElement('button');mine.textContent='Predogled mojih sprememb';
@@ -330,7 +348,7 @@ gate.querySelector('form').onsubmit=async e=>{
     accept.onclick=async()=>{
      if(!confirm('Potrdi prikazane podatke? Uporabljene bodo prikazane vrednosti. Pri ostalih spornih zapisih ima prednost tvoja različica. Konfliktnih ponudb in računov ni mogoče samodejno prepisati.'))return;
      accept.disabled=true;keep.disabled=true;controls.disabled=true;
-     try{await saveTail;await bridge.resolveConflict(expected,resolved);saveBlocked=null;db=bridge.data;displayedBase=structuredClone(db);incoming=null;notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;dirty=false;dialog.close();render();toast('Konflikt razrešen.');}
+     try{await commitReview(expected,resolved);dialog.close();render();toast('Konflikt razrešen.');}
      catch(error){accept.disabled=false;keep.disabled=false;controls.disabled=false;reason.textContent='Razrešitev ni uspela: '+error.message;}
     };
    }catch(error){reason.textContent=error.message;}
@@ -338,7 +356,12 @@ gate.querySelector('form').onsubmit=async e=>{
   const close=document.createElement('button');close.textContent='Zapri pregled';close.onclick=()=>dialog.close();dialog.append(close);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
  };
- notice.onclick=()=>{if(bridge.conflictDraft)reviewConflict();else void applyIncoming(true);};
+ const commitOnlineReview=async(expected,resolved)=>{
+  await saveTail;await bridge.resolveConflict(expected,resolved);saveBlocked=null;
+  db=bridge.data;displayedBase=structuredClone(db);incoming=null;
+  notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;dirty=false;
+ };
+ notice.onclick=()=>{if(bridge.conflictDraft)reviewConflict(bridge,commitOnlineReview);else void applyIncoming(true);};
  if(bridge.conflictDraft){saveBlocked=Error('SYNC_CONFLICT: potreben pregled');notice.textContent='Preglej konfliktne spremembe';notice.hidden=false;}
  setInterval(()=>{if(!ready)return;if(bridge.conflictDraft){saveBlocked=Error('SYNC_CONFLICT: potreben pregled');notice.textContent='Preglej konfliktne spremembe';notice.hidden=false;return;}if(incoming)void applyIncoming(false);},1000);
  photoSession=await createOfflineSession('business-cloud-photos:'+identity.userId,input.value);
@@ -386,6 +409,7 @@ gate.querySelector('form').onsubmit=async e=>{
  };
  notifications=await connectDesktopNotifications(identity.userId,input.value,identity);
  window.zagPreviewFlush=async()=>{await notifications?.flush();await saveTail;if(saveBlocked)throw saveBlocked;await photoTail;await pullTail;if(photoError)throw photoError;await catalog.flush();await bridge.flush();await remembered.flush();};
+ protectSaves({conflict:()=>!!bridge.conflictDraft,onFailure:()=>{syncBadge.textContent='Ni shranjeno na napravi';notice.hidden=true;}});
  if(googleBuild?.kind==='isolated'){
   const updateGuard=createUpdateGuard({
    canFreeze:()=>ready&&!gate.open&&!dirty&&!saveBlocked&&!bridge.conflictDraft&&page!=='project-measurements'&&
@@ -440,7 +464,14 @@ gate.querySelector('form').onsubmit=async e=>{
  }
  await adapter.save(db);
  });
- window.zagPreviewFlush=async()=>{await previewPhotoMove;await photos.flush();await adapter.flush();await sync?.flush();};mountDesktopGoogle(null);gate.close();}
+ window.zagPreviewFlush=async()=>{await previewPhotoMove;await photos.flush();await adapter.flush();await sync?.flush();};
+ protectSaves({prepareRetry:snapshot=>{
+  for(const key of ['previewPhotos','previewPhotoDeletes']){
+   if(Object.hasOwn(db,key))snapshot[key]=structuredClone(db[key]);else delete snapshot[key];
+  }
+  return snapshot;
+ }});
+ mountDesktopGoogle(null);gate.close();}
  catch(error){console.error('Preview unlock failed:',error);if(notifications)await notifications.close().catch(()=>{});if(session)await session.close().catch(()=>{});if(photoSession)await photoSession.close().catch(()=>{});if(catalogSession)await catalogSession.close().catch(()=>{});if(syncSession)await syncSession.close().catch(()=>{});if(remembered)await remembered.close().catch(()=>{});if(auth)await auth.logout().catch(()=>{});
  gate.querySelector('[role=status]').textContent=error?.name==='OperationError'?'Napačno lokalno geslo ali poškodovana shramba.':error.message||'Odklepanje ni uspelo.';}
  finally{input.value='';if(connected)gate.querySelector('[name=loginPassword]').value='';button.disabled=false;}

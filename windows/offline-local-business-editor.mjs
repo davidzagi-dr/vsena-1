@@ -14,7 +14,7 @@ export async function openLocalBusinessEditor(session){
   get data(){return state.state.local;},
   get conflictDraft(){return state.state.conflictDraft??null;},
   save(data,base){const snapshot=businessSnapshot(data),original=businessSnapshot(base);return enqueue(()=>state.editFrom(original,snapshot,mergeRecords));},
-  previewKeepMine(expected){const draft=state.state.conflictDraft;if(!draft)throw Error('Ni konfliktnega osnutka.');return mergeRecords(draft.base,draft.data,expected,true);},
+  previewKeepMine(expected,resolveField){const draft=state.state.conflictDraft;if(!draft)throw Error('Ni konfliktnega osnutka.');return mergeRecords(draft.base,draft.data,expected,true,resolveField);},
   resolveConflict(expected,resolved){return enqueue(()=>state.resolveConflict(expected,resolved,equal));},
   async flush(){await tail;if(failure)throw failure;},
   async close(){closed=true;await tail;if(failure){closed=false;throw failure;}await session.close();}

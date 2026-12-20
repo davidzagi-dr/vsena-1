@@ -23,3 +23,36 @@ test('local unlock rejects uninitialized storage and closes session',async()=>{
  await assert.rejects(unlockLocalBusiness('test-user','test-password',async()=>({restore:async()=>null,close:async()=>{closed=true;}})));
  assert.equal(closed,true);
 });
+test('offline review survives a failed write and restart without replacing the remote baseline',async()=>{
+ let stored,full=false;
+ const session={
+  restore:async()=>structuredClone(stored),
+  persist:async(data,baseline,revision)=>{
+   if(full)throw Error('Storage full');
+   stored=structuredClone({data,baseline,revision});
+  },close:async()=>{}
+ };
+ const base={projects:[{id:'p',notes:'Original',objectLocation:'Old'}]};
+ const remote={projects:[{id:'p',notes:'Other',objectLocation:'B'}]};
+ const local={projects:[{id:'p',notes:'Mine',objectLocation:'A'}]};
+ const state=await openSyncState(session);
+ await state.initialize(base,1);
+ await state.edit(local);
+ const {mergeRecords}=await import('./offline-record-merge.mjs');
+ await assert.rejects(state.mergeRemote(remote,2,mergeRecords),/SYNC_CONFLICT/);
+ const editor=await openLocalBusinessEditor(session);
+ const choice=editor.previewKeepMine(editor.data,f=>f.key==='notes'?'theirs':'mine');
+ full=true;
+ await assert.rejects(editor.resolveConflict(editor.data,choice),/Storage full/);
+ await assert.rejects(editor.flush(),/Storage full/);
+ assert.deepEqual(editor.conflictDraft.data,local);
+ full=false;
+ const next=await openLocalBusinessEditor(session);
+ assert.deepEqual(next.conflictDraft.data,local);
+ await next.resolveConflict(next.data,choice);
+ await next.close();
+ const restored=await openLocalBusinessEditor(session);
+ assert.equal(restored.conflictDraft,null);
+ assert.deepEqual(restored.data.projects,[{id:'p',notes:'Other',objectLocation:'A'}]);
+ assert.deepEqual(stored.data.remote,{revision:2,data:remote});
+});

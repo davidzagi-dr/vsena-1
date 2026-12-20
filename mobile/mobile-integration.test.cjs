@@ -180,8 +180,33 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  const a=await profile('Pixel 7'),b=await profile('iPhone 13');
  await signIn(a.page,'a');
  await signIn(b.page,'b');
+ async function testStorageFailure(page,value){
+  await page.evaluate(async note=>{
+   const original=IDBObjectStore.prototype.put;
+   IDBObjectStore.prototype.put=function(data,key){
+    if(String(key).includes('business-cloud-test')){
+     IDBObjectStore.prototype.put=original;
+     throw new DOMException('Synthetic quota failure','QuotaExceededError');
+    }
+    return original.apply(this,arguments);
+   };
+   db.projects[0].notes=note;
+   try{await window.zagPreviewSave(db);throw Error('Expected write failure');}
+   catch(e){if(e.name!=='QuotaExceededError')throw e;}
+   finally{IDBObjectStore.prototype.put=original;}
+  },value);
+  const warning=page.locator('#kz-save-warning');
+  await warning.getByText(/ni dovolj prostora/).waitFor();
+  await assert.rejects(page.evaluate(()=>window.zagPreviewFlush()),/Synthetic quota failure/);
+  assert.equal(await page.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}))),false);
+  await warning.getByRole('button',{name:'Ponovi shranjevanje'}).click();
+  await warning.waitFor({state:'hidden'});
+  await page.evaluate(()=>window.zagPreviewFlush());
+  assert.equal(await page.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}))),true);
+ }
  await a.context.setOffline(true);
  await addProject(a.page,'Mobile offline record A');
+ await testStorageFailure(a.page,'Recovered after quota');
  await a.page.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
  await a.page.getByLabel('Fotografiraj',{exact:true}).setInputFiles({name:'mobile-offline.png',mimeType:'image/png',buffer:png});
  await a.page.locator('img[alt="mobile-offline.png"]').waitFor();
@@ -193,6 +218,8 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  local.setDefaultTimeout(15000);
  await local.goto(frontend+'/');
  await signIn(local,'a',{offline:true});
+ assert.equal(await local.evaluate(()=>db.projects[0].notes),'Recovered after quota');
+ await testStorageFailure(local,'Local retry survived restart');
  await local.evaluate(()=>go('projects'));
  await local.getByText('Mobile offline record A',{exact:true}).click();
  await local.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
@@ -208,6 +235,7 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  await waitFor(()=>state.data.projects.some(x=>x.name==='Mobile offline record A'));
  await waitFor(()=>objects.size===1);
  assert.equal(lostUploadResponse,true);
+ assert.equal(state.data.projects.find(p=>p.name==='Mobile offline record A').notes,'Local retry survived restart');
  // Reopen the profile to exercise recovery from a lost upload acknowledgement.
  await reconnected.close();
  const recovered=await a.context.newPage();
@@ -289,7 +317,16 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  await waitFor(()=>state.data.projects.find(p=>p.id===projectId)?.objectLocation==='Online mobile field');
  await a.context.setOffline(false);
  await recovered.getByRole('button',{name:'Preglej konfliktne spremembe',exact:true}).tap();
- const conflict=recovered.locator('dialog[open]').filter({has:recovered.getByRole('heading',{name:'Pregled konfliktnih sprememb'})});
+ await recovered.getByRole('heading',{name:'Pregled konfliktnih sprememb'}).waitFor();
+ await recovered.close();
+ await a.context.setOffline(true);
+ const isolated=await a.context.newPage();
+ isolated.setDefaultTimeout(15000);
+ await isolated.goto(frontend+'/');
+ await signIn(isolated,'a',{offline:true});
+ assert.equal(await isolated.locator('#app').evaluate(el=>el.inert),true);
+ await isolated.getByRole('button',{name:'Preglej konfliktne spremembe',exact:true}).tap();
+ const conflict=isolated.locator('dialog[open]').filter({has:isolated.getByRole('heading',{name:'Pregled konfliktnih sprememb'})});
  await conflict.waitFor();
  assert.equal((await conflict.locator('pre').allTextContents()).some(v=>v.includes('Offline mobile field')),true);
  assert.equal(state.data.projects.find(p=>p.id===projectId).objectLocation,'Online mobile field');
@@ -302,7 +339,7 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  assert.equal(combined.objectLocation,'Offline mobile field');
  assert.equal(combined.deadline,'2027-01-18');
  assert.equal(state.data.projects.find(p=>p.id===projectId).objectLocation,'Online mobile field');
- const confirmation=recovered.waitForEvent('dialog').then(async prompt=>{
+ const confirmation=isolated.waitForEvent('dialog').then(async prompt=>{
   const result={type:prompt.type(),message:prompt.message()};
   await prompt.accept();
   return result;
@@ -311,6 +348,14 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  assert.match((await confirmation).message,/^Potrdi prikazane podatke\?/);
  assert.equal((await confirmation).type,'confirm');
  await conflict.waitFor({state:'hidden'});
+ await isolated.evaluate(()=>window.zagPreviewFlush());
+ assert.equal(await isolated.locator('#app').evaluate(el=>el.inert),false);
+ assert.equal(state.data.projects.find(p=>p.id===projectId).objectLocation,'Online mobile field');
+ await isolated.close();
+ await a.context.setOffline(false);
+ const resumed=await a.context.newPage();
+ await resumed.goto(frontend+'/');
+ await signIn(resumed,'a');
  await waitFor(()=>state.data.projects.find(p=>p.id===projectId)?.objectLocation==='Offline mobile field');
  assert.equal(state.data.projects.find(p=>p.id===projectId).notes,'Online mobile field notes');
  assert.equal(state.data.projects.find(p=>p.id===projectId).deadline,'2027-01-18');
