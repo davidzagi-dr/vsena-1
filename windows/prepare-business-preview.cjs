@@ -114,6 +114,8 @@ async function connectDesktopNotifications(userId,password,identity=null){
    }
    return desktopEvents(db,backup,clock);
   }});
+  window.zagPlanExit=()=>notifier.planExit(desktopEvents(db,null,notificationRules.localClock(new Date())));
+  window.zagConfirmExit=()=>notifier.confirmExit();
   const mount=()=>{void window.kamenPush.mount(document.getElementById('kamen-push-panel'),notifier.call,userId,{desktop:true});};
   const observer=new MutationObserver(mount);observer.observe(document.getElementById('app'),{childList:true});
   const unlisten=notifier.listen((kind,id)=>{
@@ -123,7 +125,7 @@ async function connectDesktopNotifications(userId,password,identity=null){
   const tick=()=>{void notifier.tick().catch(error=>console.warn('Namizna obvestila:',error.message));};
   const timer=setInterval(tick,60000);
   window.addEventListener('online',tick);
-  return {start(){mount();tick();},flush:()=>notifier.flush(),async close(){clearInterval(timer);observer.disconnect();window.removeEventListener('online',tick);unlisten();await notifier.close();}};
+  return {start(){mount();tick();},flush:()=>notifier.flush(),async close(){delete window.zagPlanExit;delete window.zagConfirmExit;clearInterval(timer);observer.disconnect();window.removeEventListener('online',tick);unlisten();await notifier.close();}};
  }catch(error){await session?.close().catch(()=>{});console.warn('Namizna obvestila:',error.message);return null;}
 }
 gate.addEventListener('cancel',e=>e.preventDefault());

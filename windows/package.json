@@ -35,6 +35,7 @@
       "main.cjs",
       "google-preload.cjs",
       "desktop-notifications.cjs",
+      "desktop-schedule.cjs",
       "desktop-update-window.cjs",
       "desktop-update-verifier.cjs",
       "desktop-authenticode.cjs",

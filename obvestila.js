@@ -55,7 +55,21 @@ window.kamenPush = (() => {
         const toggle=Object.assign(document.createElement("button"),{type:"button",className:"btn primary"});
         const test=Object.assign(document.createElement("button"),{type:"button",className:"btn",textContent:"Prikaži testno obvestilo"});
         let active=config.active===true;
-        const update=()=>{toggle.textContent=active?"Izključi namizna obvestila":"Vključi namizna obvestila";test.hidden=!active;};
+        let exitBox;
+        if(typeof config.afterExit==='boolean'){
+          const label=document.createElement('label');
+          exitBox=document.createElement('input');exitBox.type='checkbox';exitBox.checked=config.afterExit;
+          label.append(exitBox,' Opomniki tudi po zaprtju programa');
+          note.textContent='Windows lahko ob izhodu prevzame do 64 terminov za naslednjih 30 dni. Uporabi zadnje znane podatke. Spremembe na drugih napravah in napake varnostnih kopij preveri po ponovnem odprtju.';
+          panel.insertBefore(label,form);
+          exitBox.onchange=async()=>{
+            exitBox.disabled=true;toggle.disabled=true;
+            try{await call({action:'after-exit',value:exitBox.checked});message.textContent='Izbira je shranjena.';}
+            catch(error){exitBox.checked=!exitBox.checked;message.textContent=error.message;}
+            finally{exitBox.disabled=!active;toggle.disabled=false;}
+          };
+        }
+        const update=()=>{if(exitBox){exitBox.disabled=!active;if(!active)exitBox.checked=false;}toggle.textContent=active?"Izključi namizna obvestila":"Vključi namizna obvestila";test.hidden=!active;};
         toggle.onclick=async()=>{
           if(!stillActive())return;
           toggle.disabled=true;

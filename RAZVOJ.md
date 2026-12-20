@@ -545,3 +545,10 @@ Na 93822d0 je mobilni CI 50316985048 neuspešen, iOS simulator 50316985151 in Go
 ## 19. 12. 2026 – prekinitev namiznih obvestil
 
 Če se med dostavo prekine IPC ali se seja zapira, se že potrjena obvestila shranijo pred zaklepom. Nepotrjena obvestila ostanejo za ponovitev. Dva nova simulirana testa preverjata ponovni zagon in zapiranje med potrditvijo. Lokalni npm test v windows je zaključil 177 testov uspešno, enega preskočil, brez napak. Fizični Windows ni preizkušen.
+
+
+## 20. 12. 2026 – opomniki po zaprtju razvojnega programa Windows
+
+V nameščenem povezanem Windows paketu je pod Nastavitve → Obvestila po vklopu namiznih obvestil na voljo ločena izbira »Opomniki tudi po zaprtju programa«. Privzeto je izključena. Ob običajnem izhodu po shranjevanju Windows prejme do 64 skupin terminov za 30 dni iz lokalnih podatkov. Uporabljeni so čas Europe/Ljubljana, vrsta dogodka, nastavitve za posamezni račun in že dostavljeni dogodki. Windows ne prejme imen, zneskov, identifikatorjev zapisov ali ključa profila. Ob ponovnem zagonu se preostali termini prekličejo. Če sistem ne potrdi razporeda, aplikacija ponudi vrnitev ali zaprtje brez potrditve. Potrditev urnika ne dokazuje prikaza na zaslonu. Zaklep in odjava ne ustvarita urnika.
+
+Lokalno 14/14 testov obvestil uspešnih, vključno s simulacijo sistemskega klica, premikom ure in poznim odklepom. Celotni npm test 180 uspešnih, 1 preskočen, 1 neuspešen zaradi manjkajočega @supabase/supabase-js v lokalnem okolju. Windows PowerShell, registracija AppUserModelID, dejanska dostava po izhodu in aktivacija ob kliku še zahtevajo preizkus nameščenega paketa. Brez dejanske dostave, sprememb produkcije ali nastavitev uporabnikov. Novi oddaljeni dogodki, spremembe po zaprtju in napake varnostne kopije zahtevajo spletno dostavo. Ta sprememba ne vključuje nativnih telefonov.

@@ -20,23 +20,34 @@ export async function desktopNotifier({session,events,desktop,engine,now=()=>new
  const saved=(await session.restore())?.data;
  let rules=validRules(saved?.rules)?saved.rules:structuredClone(defaults);
  let enabled=saved?.enabled===true, delivered=new Map(Array.isArray(saved?.delivered)?saved.delivered:[]);
+ let afterExit=saved?.afterExit===true;
+ let pending=[];
+ const openedAt=desktop.closedSupported&&desktop.cutoff?await desktop.cutoff():now().getTime();
+ for(const [key,at] of saved?.scheduled??[])if(at<=openedAt)delivered.set(key,at);
+ // Consume once so a cancelled future reminder cannot be mistaken for a
+ // delivered one on a subsequent unlock.
+ if(saved?.scheduled?.length)await session.persist({enabled,rules,afterExit,delivered:[...delivered]}, {},0);
  let closed=false,tail=Promise.resolve();
  const serial=fn=>{const task=tail.then(async()=>{if(!closed)return fn();});tail=task.catch(()=>{});return task;};
  const store=async(next={})=>{
-  const state={enabled,rules,delivered:[...delivered],...next};
+  const state={enabled,rules,afterExit,delivered:[...delivered],...next};
   await session.persist(state,{},0);
-  ({enabled,rules}=state);
+  ({enabled,rules,afterExit}=state);
   delivered=new Map(state.delivered);
  };
  const clear=()=>Promise.resolve(desktop.clear(scope));
  return {
   async call(body){
    switch(body.action){
-    case 'settings':return {rules:structuredClone(rules),active:enabled};
+    case 'settings':return {rules:structuredClone(rules),active:enabled,...(desktop.closedSupported?{afterExit}: {})};
+    case 'after-exit':return serial(async()=>{
+     if(!desktop.closedSupported||!enabled||typeof body.value!=='boolean')throw Error('Najprej vključi namizna obvestila.');
+     await store({afterExit:body.value});
+    });
     case 'preferences':
      if(!validRules(body.rules))throw Error('Preveri nastavitve obvestil.');
      return serial(()=>store({rules:structuredClone(body.rules)}));
-    case 'desktop-toggle':return serial(async()=>{await store({enabled:!enabled});if(!enabled)await clear();return {active:enabled};});
+    case 'desktop-toggle':return serial(async()=>{await store({enabled:!enabled,afterExit:false});if(!enabled)await clear();return {active:enabled};});
     case 'test':return serial(async()=>{
      if(!enabled)throw Error('Najprej vključi obvestila na tej napravi.');
      if(!await desktop.show(scope,'test',''))throw Error('Windows trenutno ne more prikazati obvestila.');
@@ -70,7 +81,42 @@ export async function desktopNotifier({session,events,desktop,engine,now=()=>new
    }
   }),
   listen(fn){return desktop.listen((token,kind,id)=>{if(!closed&&enabled&&token===scope)fn(kind,id);});},
+  planExit:items=>serial(async()=>{
+   pending=enabled&&afterExit&&desktop.closedSupported?closedPlan(items,rules,delivered,engine,now().getTime()):[];
+   return pending.map(({kind,at})=>({kind,at}));
+  }),
+  confirmExit:()=>serial(()=>store({scheduled:pending.flatMap(r=>r.keys.map(key=>[key,r.at]))})),
   async flush(){await tail;},
   async close(){closed=true;await clear().catch(()=>{});await tail;await session.close();}
  };
+}
+
+// Resolve civil time in Ljubljana even if the device uses a different zone.
+// In a spring gap use the first valid minute. In autumn use the first occurrence.
+function reminderTime(date,time,localClock){
+ const wall=Date.parse(date+'T'+time+':00Z');
+ for(const offset of [120,60]){
+  const at=wall-offset*60000,c=localClock(new Date(at));
+  if(c.date===date&&c.time===time)return at;
+ }
+ return Date.parse(date+'T01:00:00Z');
+}
+export function closedPlan(events,rules,delivered,engine,now){
+ const groups=new Map(),cache=new Map();
+ for(const event of events){
+  const {kind,event_date}=event,rule=rules[kind];
+  if(!rule?.enabled||kind==='backup'||!Number.isFinite(Date.parse(event_date)))continue;
+  const delta=kind==='invoice'?rule.days+1:-rule.days;
+  const date=new Date(Date.parse(event_date)+delta*86400000).toISOString().slice(0,10);
+  const slot=date+' '+rule.time;
+  if(!cache.has(slot))cache.set(slot,reminderTime(date,rule.time,engine.localClock));
+  const at=cache.get(slot);
+  if(at<=now+30000||at>now+30*86400000)continue;
+  const key=engine.due(event,rules,engine.localClock(new Date(at)));
+  if(!key||delivered.has(key))continue;
+  const tag=kind+'/'+at;
+  if(!groups.has(tag))groups.set(tag,{kind,at,keys:[]});
+  groups.get(tag).keys.push(key);
+ }
+ return [...groups.values()].sort((a,b)=>a.at-b.at).slice(0,64);
 }

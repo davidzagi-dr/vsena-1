@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('zagGoogleServices',{
 });
 
 contextBridge.exposeInMainWorld('zagDesktopNotifications',{
+ cutoff:()=>ipcRenderer.invoke('zag-desktop-cutoff'),
+ closedSupported:process.platform==='win32'&&process.argv.includes('--kz-scheduled-notices'),
  show:(scope,kind,id)=>ipcRenderer.invoke('zag-desktop-show',scope,kind,id),
  clear:scope=>ipcRenderer.invoke('zag-desktop-clear',scope),
  listen:listener=>{
