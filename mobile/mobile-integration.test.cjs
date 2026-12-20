@@ -275,6 +275,8 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
   await page.getByRole('button',{name:'Uredi projekt',exact:true}).click();
   const location=page.locator('#editor [name=objectLocation]');
   await location.fill(value);
+  await page.locator('#editor [name=notes]').fill(value+' notes');
+  if(value.startsWith('Online'))await page.locator('#editor [name=deadline]').fill('2027-01-18');
   await page.getByRole('button',{name:'Shrani',exact:true}).tap();
   await page.locator('#overlay').waitFor({state:'detached'});
   await page.evaluate(()=>window.zagPreviewFlush());
@@ -292,6 +294,14 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  assert.equal((await conflict.locator('pre').allTextContents()).some(v=>v.includes('Offline mobile field')),true);
  assert.equal(state.data.projects.find(p=>p.id===projectId).objectLocation,'Online mobile field');
  await conflict.getByRole('button',{name:'Predogled mojih sprememb'}).tap();
+ const notesChoice=conflict.getByRole('combobox',{name:/Opombe/});
+ await notesChoice.selectOption('theirs');
+ const preview=JSON.parse(await conflict.locator('pre').last().textContent());
+ const combined=preview.projects.find(p=>p.id===projectId);
+ assert.equal(combined.notes,'Online mobile field notes');
+ assert.equal(combined.objectLocation,'Offline mobile field');
+ assert.equal(combined.deadline,'2027-01-18');
+ assert.equal(state.data.projects.find(p=>p.id===projectId).objectLocation,'Online mobile field');
  const confirmation=recovered.waitForEvent('dialog').then(async prompt=>{
   const result={type:prompt.type(),message:prompt.message()};
   await prompt.accept();
@@ -302,8 +312,18 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  assert.equal((await confirmation).type,'confirm');
  await conflict.waitFor({state:'hidden'});
  await waitFor(()=>state.data.projects.find(p=>p.id===projectId)?.objectLocation==='Offline mobile field');
+ assert.equal(state.data.projects.find(p=>p.id===projectId).notes,'Online mobile field notes');
+ assert.equal(state.data.projects.find(p=>p.id===projectId).deadline,'2027-01-18');
  assert.equal(state.data.projects.length,2);
  assert.equal(objects.size,1);
+ const fresh=await profile('iPhone 13');
+ await signIn(fresh.page,'b');
+ const matching=await fresh.page.evaluate(id=>db.projects.filter(p=>p.id===id),projectId);
+ assert.equal(matching.length,1);
+ assert.equal(matching[0].objectLocation,'Offline mobile field');
+ assert.equal(matching[0].notes,'Online mobile field notes');
+ assert.equal(matching[0].deadline,'2027-01-18');
+ await fresh.context.close();
  assert.deepEqual(errors,[]);
  assert.deepEqual(external,[]);
 });

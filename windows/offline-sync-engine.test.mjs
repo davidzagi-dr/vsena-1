@@ -32,3 +32,32 @@ test('offline changes survive restart and reconnect syncs all edited collections
  await controller.tick();assert.equal(c.writes,1);
  }finally{await controller.stop();}
 });
+
+test('four devices converge on one project after offline edits, lost confirmation and restart',async()=>{
+ const server=cloud();
+ const changes=[{objectLocation:'Ljubljana'},{notes:'Izmera'},{deadline:'2027-01-18'},{name:'Police'}];
+ const devices=[];
+ for(const change of changes){
+  const store=disk(),state=await openSyncState(store);
+  await createSyncEngine(state,server).sync();
+  const data=state.state.local;
+  Object.assign(data.projects[0],change);
+  await state.edit(data);
+  devices.push(store);
+ }
+ for(const [index,store] of devices.entries()){
+  const sync=createSyncEngine(await openSyncState(store),server);
+  if(index===1){
+   server.lost=true;
+   await assert.rejects(sync.sync(),/network/);
+  }else assert.equal(await sync.sync(),'synced');
+ }
+ for(const store of devices){
+  const state=await openSyncState(store);
+  assert.equal(await createSyncEngine(state,server).sync(),'synced');
+  assert.deepEqual(state.state.local.projects,[Object.assign({id:'a',n:0},...changes),{id:'b',n:0}]);
+  assert.equal(state.state.pending,null);
+  assert.equal(state.state.conflictDraft,undefined);
+ }
+ assert.equal(server.writes,4);
+});

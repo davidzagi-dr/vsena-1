@@ -598,3 +598,9 @@ Ob dotiku lokalnega obvestila aplikacija po uspešnem odklepu prikaže seznam po
 Lokalno 37 uspešnih testov v Chromium z nadomestno uvodno sliko. Testni vmesnik je simuliral dotik po popolnem zaprtju, ponovni odklep, odpiranje opravila ter ohranitev neshranjenega obrazca. Brez dejanske dostave. Na telefonu je treba preveriti, ali operacijski sistem ob hladnem zagonu posreduje dotik.
 
 GitHub za a0442d2 je potrdil vse štiri postopke. [Mobilni sklop](https://github.com/davidzagi-dr/vsena-1/actions/runs/50672074431) je zaključil 38 testov brez preskokov, vključno s simuliranim dotikom v Chromium in WebKit. Android WebView in [simulator iPhona](https://github.com/davidzagi-dr/vsena-1/actions/runs/50672074445) sta uspešno preverila zagon in obnovitev podatkov. Podpisovanje nadgradnje telefona je bilo preskočeno.
+
+## 20. 12. 2026 – sočasne spremembe istega projekta na več napravah
+
+Pri obstoječih projektih se lahko neodvisno združijo naziv, lokacija objekta, opombe in rok. Pri strankah so podprti telefon, e-pošta in naslov. Če je spremenjeno isto polje na obeh napravah, se prenos ustavi. V pregledu izberi »Predogled mojih sprememb«, preveri prvotno in obe novi vrednosti ter izberi različico za vsako sporno polje. Izbira se prenese po potrditvi. Spremembe mer, statusa, povezav s strankami in finančnih dokumentov ostajajo zunaj samodejnega združevanja po poljih.
+
+Preizkus štirih navideznih naprav je po izgubljeni potrditvi in ponovnem zagonu ohranil vse štiri spremembe brez dodatnega prenosa. Mobilni preizkus na lokalnem strežniku je preveril izbiro lokacije z ene in opombe z druge naprave, ohranitev roka in ponovno branje enega združenega projekta v svežem profilu. Lokalno 192 uspešnih namiznih testov, dva zahtevata Windows. Mobilni sklop v Chromium z nadomestno uvodno sliko je opravil 37 testov. Brez produkcijskih podatkov in fizičnih naprav.

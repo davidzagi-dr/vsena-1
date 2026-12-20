@@ -17,7 +17,7 @@ export async function openAuthenticatedBusinessBridge(options){
  return {
  get data(){return structuredClone(editor.data);},
  get conflictDraft(){return structuredClone(editor.conflictDraft);},
- previewKeepMine(expected){const draft=editor.conflictDraft;if(!draft)throw Error('Ni konfliktnega osnutka.');return mergeRecords(draft.base,draft.data,businessSnapshot(expected),true);},
+ previewKeepMine(expected,resolveField){const draft=editor.conflictDraft;if(!draft)throw Error('Ni konfliktnega osnutka.');return mergeRecords(draft.base,draft.data,businessSnapshot(expected),true,resolveField);},
  resolveConflict(expected,resolved){return editor.resolveConflict(businessSnapshot(expected),businessSnapshot(resolved));},
  save(data,base){return editor.save(businessSnapshot(data),base===undefined?undefined:businessSnapshot(base));},
  issueTestInvoice(id,year){return editor.issueTestInvoice(id,year);},
