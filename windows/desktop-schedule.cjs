@@ -48,7 +48,7 @@ async function replaceSchedule(rows,{run=exec,platform=process.platform,root=pro
   return {kind,at};
  });
  const exe=path.win32.join(root,'System32','WindowsPowerShell','v1.0','powershell.exe');
- const result=await run(exe,['-NoLogo','-NoProfile','-NonInteractive','-InputFormat','Text','-OutputFormat','Text','-EncodedCommand',script],{
+ const result=await run(exe,['-NoLogo','-Mta','-NoProfile','-NonInteractive','-InputFormat','Text','-OutputFormat','Text','-EncodedCommand',script],{
   shell:false,windowsHide:true,timeout:20000,maxBuffer:16384,
   env:{...Object.fromEntries(['TEMP','TMP','USERPROFILE','LOCALAPPDATA','APPDATA','ProgramData','ProgramFiles'].filter(k=>process.env[k]).map(k=>[k,process.env[k]])),
    PATH:path.win32.join(root,'System32'),SystemRoot:root,windir:root,PSModulePath:path.win32.join(path.win32.dirname(exe),'Modules'),KZ_REMINDERS:JSON.stringify(payload)}

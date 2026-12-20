@@ -96,7 +96,12 @@ $n | Add-Member ScriptMethod AddToSchedule {param($toast)
 }
 `);
   assert.doesNotMatch(fixture,/CreateToastNotifier/);
-  const encoded=Buffer.from(fixture,'utf16le').toString('base64');
+  // Only constant stage names are emitted, never reminder data.
+  const traced=fixture.split('\n').map((line,i)=>{
+   const stage=['$ErrorActionPreference','[Windows.','$n=[pscustomobject]','Clear-KamenSchedule','foreach($item','$xml=','$toast=','$n.AddToSchedule','$actual=','Write-Output'].find(x=>line.trim().startsWith(x));
+   return stage ? `[Console]::Error.WriteLine('stage ${i} ${stage}')\n${line}` : line;
+  }).join('\n');
+  const encoded=Buffer.from(traced,'utf16le').toString('base64');
   const pending=promisify(execFile)(exe,[...args.slice(0,-1),encoded],opts);
   pending.child.stdin?.end();
   return pending;
