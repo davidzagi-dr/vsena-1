@@ -377,6 +377,45 @@ window.zagGmailConnect=async(button)=>{
  location.assign(target.href);
  }catch(e){out.textContent=e.message||'Povezava ni uspela.';}finally{button.disabled=false;}
 };
+// OAuth can return to the site root or to a separate Safari window.
+// A callback is only a navigation hint. Always verify the current user's mailbox.
+const mailIntentKey='kz-mail-open-until';
+const mailUrl=new URL(location.href);
+const mailResult=mailUrl.searchParams.get('gmail');
+const mailErrors=new Map([
+ ['cancelled','Povezovanje z Googlom je bilo preklicano.'],
+ ['invalid_state','Povezava je potekla. Začni povezovanje znova.'],
+ ['denied','Ta račun nima odobrenega dostopa.'],
+ ['token_error','Google ni potrdil dostopa. Znova izberi svoj Gmail in potrdi dovoljenja.'],
+ ['profile_error','Gmailovega naslova ni bilo mogoče potrditi.'],
+ ['save_error','Povezave ni bilo mogoče shraniti. Poskusi znova.'],
+ ['server_error','Napaka strežnika pri povezovanju z Googlom.']
+]);
+let openMailOnLogin=mailUrl.searchParams.get('open')==='gmail'||mailResult==='connected'||mailErrors.has(mailResult);
+try{
+ if(openMailOnLogin)sessionStorage.setItem(mailIntentKey,String(Date.now()+600000));
+ else if(!mailUrl.searchParams.has('obvestilo'))openMailOnLogin=Number(sessionStorage.getItem(mailIntentKey))>Date.now();
+}catch{}
+if(openMailOnLogin)form.querySelector('h2').textContent='kamenZAGI · Gmail';
+function openRequestedMailbox(){
+ if(!openMailOnLogin||!authorized||!pushOwner||recovering)return false;
+ openMailOnLogin=false;
+ try{
+  sessionStorage.removeItem(mailIntentKey);
+  const url=new URL(location.href);
+  url.searchParams.delete('gmail');
+  if(url.searchParams.get('open')==='gmail')url.searchParams.delete('open');
+  history.replaceState(history.state,'',url);
+ }catch{}
+ go('gmail');
+ return true;
+}
+function mailConnectButton(parent,label){
+ const button=zgNode('button',label);
+ button.className='btn';button.type='button';
+ button.onclick=()=>window.zagGmailConnect(button);
+ parent.append(button);
+}
 let zgLabel='INBOX',zgPage=null,zgSeq=0,zgQuery="";
 const zgCall=async(body)=>{
  if(!navigator.onLine)throw Error('Gmail potrebuje internet. Počakaj na povezavo.');
@@ -386,7 +425,11 @@ const zgCall=async(body)=>{
  const result=await response.json();
  const current=await client.auth.getSession();
  if(!authorized||pushOwner!==session.user.id||current.data.session?.user.id!==session.user.id)throw Error('Prijava se je spremenila.');
- if(!response.ok||!result.ok)throw Error(result.error||'Napaka Gmail (HTTP '+response.status+')');
+ if(!response.ok||!result.ok){
+  const fault=Error(result.error||'Napaka Gmail (HTTP '+response.status+')');
+  fault.reconnect=result.code==='reauthorization_required'||response.status===409;
+  fault.status=response.status;throw fault;
+ }
  return result;
 };
 window.zagNewMail=()=>{Object.assign(mailState,{client:'',section:'',files:[],docs:[],recipient:'',subject:'',message:'',threadId:undefined,replyId:'',references:'',quote:''});zgFiles=[];render();zagMailCompose();};
@@ -447,15 +490,18 @@ let zgUnreadTimer,zgUnreadCount=null,zgUnreadBusy=false;window.zagUnreadNav=()=>
  const seq=++zgSeq;zgLabel=label;const token=next?zgPage:null;zgPage=null;
  document.querySelectorAll('[data-zg-label]').forEach(b=>{b.style.background=b.dataset.zgLabel===label?'#d3e3fd':'transparent';});
  box.dataset.mailView=next?'next':'list';
- box.dataset.inboxReady='0';box.textContent='Nalaganje pošte ...';out.textContent='';
+ box.dataset.inboxReady='0';box.textContent='Nalaganje pošte ...';out.textContent=mailErrors.get(mailResult)||'';
+ const address=document.getElementById('zg-email');address.textContent='';
  try{
  const status=await zgCall({action:'status'});if(seq!==zgSeq||!box.isConnected)return;
  if(!status.connected){
-  box.textContent='Gmail račun še ni povezan. ';
-  const connect=zgNode('button','Poveži Gmail');connect.className='btn';connect.type='button';
-  connect.onclick=()=>window.zagGmailConnect(connect);box.append(connect);return;
+  box.dataset.mailView='unlinked';
+  box.textContent='Ta uporabnik še nima povezanega Gmaila. ';
+  mailConnectButton(box,'Poveži Gmail');return;
  }
- document.getElementById('zg-email').textContent=status.email||'';
+ address.textContent='Povezan Gmail · '+(status.email||'');
+ out.textContent=mailErrors.get(mailResult)||'';
+ box.textContent='Nalaganje sporočil …';
  const data=await zgCall({action:'list',label,pageToken:token,q:zgQuery});if(seq!==zgSeq||!box.isConnected)return;
  if(!Array.isArray(data.messages))throw Error('Strežniški seznam pošte ni na voljo.');
  box.replaceChildren();zgPage=data.nextPageToken;zagUnreadRefresh();
@@ -466,7 +512,18 @@ let zgUnreadTimer,zgUnreadCount=null,zgUnreadBusy=false;window.zagUnreadNav=()=>
  if(!visibleMessages.length)box.textContent='V tej mapi ni sporočil.';box.dataset.inboxReady=label==='INBOX'&&!next?'1':'0';
  if(zgPage){const b=zgNode('button','Naslednja stran ›');b.className='btn';b.onclick=()=>zagMailList(label,true);box.append(b);}
  }catch(e){if(seq===zgSeq&&box.isConnected){
-  box.dataset.mailView='retry';box.textContent=navigator.onLine?'Pošte ni mogoče naložiti. Preveri povezavo z Gmailom v nastavitvah.':'Brez povezave. Pošta se bo osvežila ob vrnitvi interneta.';
+  box.dataset.mailView=e.reconnect?'unlinked':'retry';
+  if(e.reconnect){
+   document.getElementById('zg-email').textContent='';
+   box.textContent='Gmail potrebuje novo dovoljenje. ';
+   mailConnectButton(box,'Ponovno poveži Gmail');return;
+  }
+  box.textContent=!navigator.onLine?'Brez povezave. Pošta se bo osvežila ob vrnitvi interneta.':
+    e.status===401?'Prijava je potekla. Znova se prijavi v kamenZAGI.':
+    e.status===403?'Ta uporabnik nima dostopa do pošte.':
+    'Pošte ni mogoče naložiti.'+(e.status?' (HTTP '+e.status+')':'');
+  const retry=zgNode('button','Poskusi znova');retry.className='btn';retry.type='button';
+  retry.onclick=()=>window.zagMailList(zgLabel);box.append(retry);
  }}
 };
 window.zagMailRead=async(id)=>{
@@ -598,7 +655,7 @@ function reconnect(){
    void tick();
    void window.zagUnreadRefresh();
    const box=document.getElementById('zg-messages'),compose=document.getElementById('zg-compose');
-   if(page==='gmail'&&compose?.hidden&&['list','retry'].includes(box?.dataset.mailView)&&
+   if(page==='gmail'&&compose?.hidden&&['list','retry','unlinked'].includes(box?.dataset.mailView)&&
       document.activeElement?.id!=='zg-search')void window.zagMailList(zgLabel);
    if(page==='settings')void window.zagSettingsMailStatus();
    window.zagQueuePrintPdfs?.();
@@ -621,7 +678,7 @@ async function verify(session){if(recovering)return;
   if(n!==generation||!authorized)return;
   if(freshDevice||rev===null){authorized=false;status.textContent='Prvi prenos ni uspel. Preveri internet in poskusi znova.';return;}
  }
- document.documentElement.classList.add('zag-auth-ok');status.textContent='';mountPush();zagAdmin=session.user.id==='b1b7d463-f619-4358-8a31-9c87d1ad38cd';mountPasswordButton();window.zagUnreadNav?.();if(page==='gmail'&&document.getElementById('zg-compose')?.hidden&&document.getElementById('zg-messages')?.dataset.mailView!=='message')void window.zagMailList(zgLabel);void inspectCloud().then(()=>{if(authorized&&generation===n&&rev!==null)window.kamenPush?.openTarget(session.user.id);void retryAllAttachments();window.zagQueuePrintPdfs?.();});}catch(e){status.textContent='Preverjanje dostopa ni uspelo.';}finally{btn.disabled=false;}}
+ document.documentElement.classList.add('zag-auth-ok');status.textContent='';mountPush();zagAdmin=session.user.id==='b1b7d463-f619-4358-8a31-9c87d1ad38cd';mountPasswordButton();window.zagUnreadNav?.();if(!openRequestedMailbox()&&page==='gmail'&&document.getElementById('zg-compose')?.hidden&&document.getElementById('zg-messages')?.dataset.mailView!=='message')void window.zagMailList(zgLabel);void inspectCloud().then(()=>{if(authorized&&generation===n&&rev!==null)window.kamenPush?.openTarget(session.user.id);void retryAllAttachments();window.zagQueuePrintPdfs?.();});}catch(e){status.textContent='Preverjanje dostopa ni uspelo.';}finally{btn.disabled=false;}}
 client.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){recovery();return;}if(recovering)return;if(event==='SIGNED_OUT'){authorized=false;lock();document.getElementById('mobile-more')?.close();if(pushOwner){++zgSeq;++zgSignatureSeq;zgUnreadCount=null;document.getElementById('zg-messages')?.replaceChildren();document.getElementById('zg-compose')?.remove();document.getElementById('zg-email')?.replaceChildren();zgSignatureHtml='';zgSignatureReady=false;zgFiles=[];Object.assign(mailState,{client:'',section:'',files:[],docs:[],recipient:'',subject:'',message:'',threadId:undefined,replyId:'',references:'',quote:''});if(page==='gmail')go('home');}pushOwner=null;window.clearKamenSearch?.();++generation;authorized=false;lock();btn.disabled=false;}else if(event==='INITIAL_SESSION'||event==='SIGNED_IN'||event==='TOKEN_REFRESHED'||event==='USER_UPDATED'){setTimeout(()=>verify(session),0);}});
 document.getElementById('zag-google-login').onclick=async()=>{const b=document.getElementById('zag-google-login');b.disabled=true;try{const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,queryParams:{prompt:'select_account'}}});if(error)throw error;}catch(e){status.textContent='Google prijava ni uspela: '+e.message;b.disabled=false;}};const switchAccount=document.getElementById('zag-switch-account');switchAccount.style.setProperty('display','none','important');switchAccount.onclick=async()=>{await client.auth.signOut({scope:'local'});location.reload();};
 form.addEventListener('submit',async e=>{e.preventDefault();if(recovering){const p=document.getElementById('zag-new').value,r=document.getElementById('zag-repeat').value,m=document.getElementById('zag-recovery-status'),button=form.querySelector('button');if(p!==r){m.textContent='Gesli se ne ujemata.';return;}button.disabled=true;try{const {error}=await client.auth.updateUser({password:p});if(error){m.textContent='Gesla ni bilo mogoče shraniti. Zahtevajte novo povezavo ali izberite močnejše geslo.';return;}await client.auth.signOut({scope:'local'});location.replace(location.pathname+'?v=142');}catch(e){m.textContent='Povezava ni uspela.';}finally{button.disabled=false;}return;}btn.disabled=true;status.textContent='Prijava …';try{const {error}=await client.auth.signInWithPassword({email:document.getElementById('zag-email').value.trim(),password:document.getElementById('zag-password').value});if(error){status.textContent='Prijava ni uspela. Preverite e-pošto in geslo.';btn.disabled=false;}else document.getElementById('zag-password').value='';}catch(e){status.textContent='Povezava ni uspela.';btn.disabled=false;}});
