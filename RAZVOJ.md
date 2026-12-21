@@ -649,3 +649,12 @@ Za 83824da je uspelo vseh osem postopkov na GitHubu, tudi [202 testa Windows in 
 - Lokalno je uspelo 204 testov Windows z dvema preskočenima in vseh 38 mobilnih testov. V brskalniku brez omrežja smo preverili 125 + 3 × 25 EUR, 10 % popusta, osnovo 180 EUR in 197,10 EUR z 9,5 % DDV. Uporabili smo le izmišljene podatke.
 
 - Po preizkusu Windows je zgornji gumb Naredi račun spet na prvotnem mestu. Preveri in shrani odprti obrazec pred prenosom. Mobilni test odpre shranjeno ponudbo, dopiše montažo in preveri tako zgornjo bližnjico kot izrecni prenos vseh postavk.
+
+## 21. 12. 2026 – Točka 11 – Končni preizkus poslovnega poteka
+
+Bančna povezava je na željo uporabnika izpuščena. Spremembe so samo na windows-development.
+
+- Poslovni datum, menjava leta in prikaz današnjega dne v koledarju upoštevajo slovenski čas. Številčenje novih ponudb uporablja štiri mesta, upošteva starejše številke in koš. Urejanje in obnova zaznata podvojene številke z različnim številom začetnih ničel.
+- Obrazec ponudbe ob prehodu v plačano stanje shrani datum, ob ponovnem shranjevanju ohrani že vpisani datum in ob umiku plačila počisti datum. Odpiranje potrjene ponudbe ohrani njeno stanje. Samodejni zamudniki izključujejo zapise brez številke.
+- Razširjen preizkus Windows s simulirano povezavo preverja projekt, stranko, izmere, koledar, ponudbo, popust, izdajo in plačilo testnega računa, enkratno štetje prihodkov, koš in vnovični zagon brez povezave. Preizkus uporablja samo izmišljene podatke.
+- Lokalno je uspelo 207 testov Windows z dvema preskočenima in vseh 38 mobilnih testov. Dodana sta preverjanje poletnega časa in prehod s 31. decembra na 1. januar v Sloveniji.

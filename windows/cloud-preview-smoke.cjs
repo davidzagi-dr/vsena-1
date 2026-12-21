@@ -77,21 +77,26 @@ async function isolateNetwork(page){
   await business.getByRole('button',{name:'Nov projekt',exact:false}).first().click();
   await business.locator('#editor [name=name]').fill('Synthetic preserved project');
   await business.locator('#editor [name=clientName]').fill('Synthetic project client');
+  await business.locator('#editor [name=deadline]').fill(await business.evaluate(()=>today()));
+  await business.locator('#editor [name=status]').selectOption('V izdelavi');
+  await business.locator('.measurement-choice').getByText('PRAZEN LIST',{exact:true}).click();
+  await business.locator('.measurement-editor textarea').fill('Synthetic paid work');
+  await business.locator('.measurement-editor input').fill('100');
   await business.getByRole('button',{name:'Shrani projekt',exact:true}).click();
   await business.waitForFunction(()=>window.testRemote().data.projects.some(p=>p.name==='Synthetic preserved project'));
   const projectId=await business.evaluate(()=>window.testRemote().data.projects.find(p=>p.name==='Synthetic preserved project').id);
   // Real controls backed by the local mock transport. Nothing reaches the production project.
-  await business.locator('#nav button[onclick="go(\'home\')"]').click();
-  await business.getByRole('button',{name:'Nova ponudba',exact:false}).first().click();
+  assert.equal(await business.evaluate(id=>calendarEntries().some(x=>x.project&&x.id===id),projectId),true);
+  await business.getByRole('button',{name:'Naredi ponudbo',exact:false}).click();
   const doc=business.locator('#docForm');
-  await doc.locator('[name=offerClientName]').fill('Synthetic payment client');
-  await doc.getByRole('textbox',{name:'Opis',exact:true}).fill('Synthetic paid work');
-  await doc.getByRole('textbox',{name:'Cena',exact:true}).fill('100');
+  assert.equal(await doc.locator('[name=offerClientName]').inputValue(),'Synthetic project client');
+  assert.equal(Number((await doc.getByRole('textbox',{name:'Cena',exact:true}).inputValue()).replace(',','.')),100);
+  assert.match(await doc.locator('[name=number]').inputValue(),/^0001-[0-9]{2}$/);
   await doc.locator('[name=discount]').fill('10');
   await doc.locator('[name=vat]').selectOption('22');
   await doc.locator('[name=status]').selectOption('Plačano');
   await doc.getByRole('button',{name:'Shrani ponudbo',exact:true}).click();
-  const offerRow=business.locator('tr.project-row').filter({hasText:'Synthetic payment client'});
+  const offerRow=business.locator('tr.project-row').filter({hasText:'Synthetic project client'});
   await offerRow.getByRole('button',{name:'Naredi račun',exact:true}).click();
   assert.equal(await doc.locator('[name=number]').inputValue(),'');
   assert.match(await doc.getByRole('textbox',{name:'Opis',exact:true}).first().inputValue(),/Narejeno po ponudbi št/);
@@ -105,11 +110,16 @@ async function isolateNetwork(page){
   const invoice=(await business.evaluate(()=>window.testRemote().data.invoices))[0];
   const year=new Intl.DateTimeFormat('sl-SI',{year:'2-digit',timeZone:'Europe/Ljubljana'}).format(new Date());
   assert.equal(invoice.number,'001-'+year);
+  assert.equal(invoice.sourceProjectId,projectId);
+  assert.ok(!invoice.paidAt);
+  assert.ok(await business.evaluate(()=>window.testRemote().data.offers[0].paidAt));
   assert.equal(invoice.status,'Poslano');assert.ok(invoice.issuedAt);
   const invoiceRow=business.locator('tr.project-row').filter({hasText:invoice.number});
   await invoiceRow.getByLabel('Spremeni status',{exact:true}).selectOption('Plačano');
   await business.waitForFunction(id=>window.testRemote().data.invoices.some(x=>x.id===id&&x.status==='Plačano'&&x.paidAt),invoice.id);
   assert.equal(await business.evaluate(()=>window.testRemote().data.offers[0].status),'Potrjeno');
+  assert.equal(await business.evaluate(id=>calendarEntries().some(x=>x.project&&x.id===id),projectId),false);
+  assert.equal(await business.evaluate(id=>window.testRemote().data.projects.find(x=>x.id===id).status,projectId),'Zaključeno');
   // Simulate a user later marking the same linked offer as paid again.
   await business.locator('#nav button[onclick="go(\'offers\')"]').click();
   await offerRow.getByLabel('Spremeni status',{exact:true}).selectOption('Plačano');
@@ -168,7 +178,13 @@ async function isolateNetwork(page){
   await offline.locator('dialog input[name=vault]').fill('mock-vault-password-123');
   await offline.getByRole('button',{name:'Odpri brez interneta'}).click();
   await offline.waitForFunction(()=>typeof window.zagPreviewPhotoList==='function'&&!document.querySelector('dialog').open);
-  assert.equal(await offline.evaluate(id=>db.projects.some(p=>p.id===id),projectId),true);
+  const restored=await offline.evaluate(id=>{
+   const p=db.projects.find(x=>x.id===id),i=db.invoices.find(x=>x.sourceProjectId===id);
+   return [p.status,p.measurements['PRAZEN LIST'].description,i.number,i.status,!!i.paidAt,
+    i.client===p.client,projectFinancials(p).revenue,calendarEntries().some(x=>x.project&&x.id===id)];
+  },projectId);
+  assert.deepEqual(restored,['Zaključeno','Synthetic paid work',invoice.number,'Plačano',true,true,90,false]);
+  console.log('PASS: paid project, measurements, invoice, calendar and single revenue survive offline restart');
   await offline.evaluate(async()=>{const next=structuredClone(db);next.projects.push({id:'offline-project',name:'Offline'});await window.zagPreviewSave(next);await window.zagPreviewFlush();});
   console.log('Cold offline unlock restored encrypted project data and saved local edits');
   const remoteBefore=await offline.evaluate(()=>structuredClone(db));
