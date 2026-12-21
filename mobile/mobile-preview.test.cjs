@@ -179,6 +179,21 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    assert.equal(exported.subarray(0,5).toString(),'%PDF-');
    assert.ok(exported.length>500);
    await exportDialog.getByRole('button',{name:'Zapri'}).click();
+   await offer.getByRole('button',{name:/Dodaj postavko/}).click();
+   await offer.locator('[aria-label="Opis"]').last().fill('Montaža');
+   await offer.locator('[aria-label="Cena"]').last().fill('25');
+   await offer.locator('[aria-label="Količina"]').last().fill('3');
+   await offer.locator('[name=discount]').fill('10');
+   await offer.locator('[name=vat]').selectOption('9.5');
+   await offer.getByRole('button',{name:'Shrani in pripravi račun s postavkami'}).click();
+   await page.getByRole('button',{name:'Izdaj račun',exact:true}).waitFor();
+   assert.equal(await offer.locator('[name=number]').inputValue(),'');
+   assert.equal(await offer.locator('[name=discount]').inputValue(),'10');
+   assert.equal(await offer.locator('[name=vat]').inputValue(),'9.5');
+   assert.match(await offer.locator('[aria-label="Opis"]').first().inputValue(),/Narejeno po ponudbi št.*Testna izdelava/);
+   assert.equal(await offer.locator('[aria-label="Opis"]').last().inputValue(),'Montaža');
+   assert.equal(await page.evaluate(()=>db.invoices.find(x=>x.offerClientName==='Synthetic PDF client').amount),180);
+   assert.match(await offer.locator('#offerGross').innerText(),/197,10/);
    await page.evaluate(()=>{
     const c=db.clients.find(c=>c.name==='Testna mobilna stranka');
     db.invoices.push({id:'synthetic-qr',number:'004-26',date:'2026-12-01',dueDate:'2026-12-15',client:c.id,items:[{desc:'Testna polica',unit:'kos',qty:2,price:50}],discount:10,vat:22,status:'Poslano',amount:90});

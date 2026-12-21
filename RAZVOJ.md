@@ -640,3 +640,10 @@ Za 83824da je uspelo vseh osem postopkov na GitHubu, tudi [202 testa Windows in 
 - Preizkus v mobile/recovery-profile.test.mjs uporablja funkcijo reconstruct, izmišljene podatke in nov trajni profil Chromium brez omrežja. Po ponovnem zagonu primerja vse zapise in bajte, dekodira PNG in prebere štiri PDF-je. Po spremembi količine z 2 na 7 preveri zapis še po drugem zagonu. Preveri tudi napačno geslo, drugega uporabnika, poškodovano in manjkajočo datoteko ter zavrnitev ponovnega uvoza.
 - Lokalno je uspelo 38 mobilnih testov, 21 testov za Drive in Google ter 200 testov Windows z dvema preskočenima.
 - To je razvojni preizkus na simulirani napravi. Ne omogoča prenosa poslovnih podatkov iz uporabniškega vmesnika. Pred uporabo na fizični napravi je treba posebej preizkusiti odobren prenos iz ločenega strežniškega okolja. Običajna sinhronizacija ostane ločena.
+
+## 21. 12. 2026 – Točka 9 – Projekt, ponudba in osnutek računa
+
+- Ob ponovnem shranjevanju mer se popust upošteva tudi pri dodatnih postavkah. Spremembe mer ne spreminjajo plačane ali potrjene ponudbe in ponudbe z izdanim računom. Odpiranje ponudbe ohrani shranjeno prvo vrstico.
+- Obrazec ponudbe omogoča shranjevanje s pripravo računa s postavkami ali zbirnega računa. Pri prenosu vseh postavk se ohranijo količine, enote, cene, popust in DDV. Prva vrstica vsebuje tudi sklic na ponudbo. Zbirna postavka že vključuje popust.
+- Hitri prenos s seznama ali iz projekta pri več postavkah prenese vse, pri eni ohrani zbirno obliko. Ponoven prenos odpre obstoječi račun brez prepisovanja. Novi osnutek nima številke ali datuma plačila. Izdaja še vedno zahteva ločeno potrditev.
+- Lokalno je uspelo 204 testov Windows z dvema preskočenima in vseh 38 mobilnih testov. V brskalniku brez omrežja smo preverili 125 + 3 × 25 EUR, 10 % popusta, osnovo 180 EUR in 197,10 EUR z 9,5 % DDV. Uporabili smo le izmišljene podatke.
