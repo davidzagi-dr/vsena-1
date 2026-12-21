@@ -10,22 +10,22 @@ function slotsFor(data,rules,now,pending){
   const stamp=Date.parse(e.event_date);
   return Number.isFinite(stamp)&&new Date(stamp).toISOString().slice(0,10)===e.event_date;
  });
- return closedPlan(events,rules,new Map(),engine,now-30000)
+ return closedPlan(events,rules,new Map(),engine,now-30000,Infinity)
   .filter(s=>s.at>now+30000||pending.has(base+Math.floor(s.at/60000)));
 }
 function schedule(data,rules,now,pending){
  const slots=slotsFor(data,rules,now,pending);
- const links=new Map();
+ const links=new Map(),deferred=new Set();
  for(const {at,keys} of slots){
   const id=base+Math.floor(at/60000);
-  if(!links.has(id)&&links.size>=48)break;
+  if(!links.has(id)&&links.size>=48){deferred.add(id);continue;}
   links.set(id,[...(links.get(id)||[]),...keys]);
  }
  const rows=[...links.keys()].map(id=>({
   id,title:'kamenZAGI',body:'Preveri opomnike v aplikaciji.',
   schedule:{at:new Date((id-base)*60000)},isExactNotification:false
  }));
- return {rows,links};
+ return {rows,links,deferred:deferred.size};
 }
 export function plan(data,rules,now,pending=new Set()){
  return schedule(data,rules,now,pending).rows;
@@ -37,18 +37,26 @@ function recent(id,now){
  return ours(id)&&at<=now&&at>=now-week;
 }
 
-function targets(data,keys){
- const wanted=new Set(keys),seen=new Set(),result=[];
- const index=rows=>new Map((rows||[]).map(r=>[r.id,r]));
+function indexTargets(data,rules){
+ const rows=new Map();
+ const index=items=>new Map((items||[]).map(r=>[r.id,r]));
  const projects=index(data.projects),tasks=index(data.calendarTasks),invoices=index(data.invoices);
  for(const {kind,id,event_date:date} of desktopEvents(data,null)){
-  if(!wanted.delete([kind,id,date].join('/')))continue;
+  if(!rules[kind]?.enabled)continue;
   const item=(kind==='invoice'?invoices:kind==='project'||kind==='deadline'?projects:tasks).get(id);
   const title=kind==='invoice'?'Račun '+item.number:item.title||item.name||engine.labels[kind];
-  if(!seen.has(item))result.push({kind,id,date,title});
-  seen.add(item);
+  rows.set([kind,id,date].join('/'),{item,record:{kind,id,date,title}});
  }
- return result;
+ return keys=>{
+  const seen=new Set(),result=[];
+  for(const key of keys){
+   const match=rows.get(key);
+   if(!match||seen.has(match.item))continue;
+   seen.add(match.item);
+   result.push(match.record);
+  }
+  return result;
+ };
 }
 
 export async function reconcile(plugin,rows,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
@@ -76,13 +84,14 @@ export async function controller(plugin,session,read,clock=Date.now){
  let enabled=saved?.enabled===true&&engine.validRules(saved.rules);
  let links=new Map(enabled&&Array.isArray(saved.links)?saved.links:[]);
  const persist=(active,next,map)=>session.persist({enabled:active,rules:next,links:[...map]},{},0);
- let tail=Promise.resolve();
+ let tail=Promise.resolve(),verified=false,overflow=0;
  function queue(fn){
   const task=tail.then(fn);
   tail=task.catch(()=>{});
   return task;
  }
  async function refresh(){
+  verified=false;overflow=0;
   if(!enabled)return 'Opomniki so izklopljeni.';
   if((await plugin.checkPermissions()).display!=='granted'){
    await reconcile(plugin,[]);
@@ -93,20 +102,34 @@ export async function controller(plugin,session,read,clock=Date.now){
    const now=clock(),batch=schedule(read(),rules,now,have);
    next=new Map([...links].filter(([id])=>recent(id,now)));
    for(const [id,keys] of batch.links)next.set(id,keys);
-   rows=batch.rows;
+   rows=batch.rows;overflow=batch.deferred;
    return rows;
   });
   if(JSON.stringify([...links])!==JSON.stringify([...next])){
    await persist(enabled,rules,next);
    links=next;
   }
-  return rows.length?'Načrtovanih terminov na telefonu: '+rows.length+'.':'V naslednjih 30 dneh ni novih terminov.';
+  verified=true;
+  const summary=rows.length?'Načrtovanih terminov na telefonu: '+rows.length+'.':'V naslednjih 30 dneh ni novih terminov.';
+  return summary+(overflow?' Dodatni termini brez potrditve: '+overflow+'. Ko minejo prvi termini, znova odpri aplikacijo.':'');
  }
  return {
+  agenda:()=>{
+   if(!enabled)return [];
+   const now=clock(),lookup=indexTargets(read(),rules),result=[];
+   for(const [id,keys] of links){
+    if(!ours(id)||!Array.isArray(keys))continue;
+    const at=(id-base)*60000;
+    if(at<=now?!recent(id,now):!verified)continue;
+    const records=lookup(keys);
+    if(records.length)result.push({at,records});
+   }
+   return result.sort((a,b)=>a.at-b.at);
+  },
   tapped:event=>{
    const id=event?.notification?.id;
    if(!enabled||event?.actionId!=='tap'||!recent(id,clock()))return null;
-   return targets(read(),links.get(id)||[]);
+   return indexTargets(read(),rules)(links.get(id)||[]);
   },
   settings:()=>({enabled,rules:structuredClone(rules)}),
   refresh:()=>queue(refresh),
@@ -114,6 +137,7 @@ export async function controller(plugin,session,read,clock=Date.now){
    if(typeof active!=='boolean'||!engine.validRules(next))throw Error('Preveri nastavitve.');
    if(active&&(await plugin.checkPermissions()).display!=='granted'&&
       (await plugin.requestPermissions()).display!=='granted')return 'Dovoljenje ni bilo odobreno.';
+   verified=false;
    if(!active)await reconcile(plugin,[]);
    const retained=active?links:new Map();
    await persist(active,next,retained);

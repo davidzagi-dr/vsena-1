@@ -733,3 +733,10 @@ Bančna povezava je na željo uporabnika izpuščena. Spremembe so samo na windo
 ### Uskladitev preizkusa Windows
 
 - Simulirani strežnik pri poskusni obnovitvi vrne čas kopije v obliki ISO kot dejanski vmesnik. Dodan je preizkus zavrnitve neveljavnega datuma. Vseh pet lokalnih preizkusov preverjanja kopij je uspelo.
+
+## 21. 12. 2026 – Opomniki po zaprtju aplikacije
+
+- Telefon združi vse vrste opomnikov za isto minuto, preden izbere prvih 48 terminov v naslednjih 30 dneh. Windows obdrži omejitev 64 skupin. Oba načrtovalnika zavrneta neveljavne koledarske datume.
+- Na strani Domov je v razdelku »Opomniki po zaprtju aplikacije« gumb »Preveri urnik telefona«. Prikaže potrjene prihodnje termine, število odloženih terminov in pretekle termine zadnjih sedmih dni. Prikaz je vezan na odklenjeni profil in aktualne zapise. Pretekli termin sam ne dokazuje, da je sistem prikazal obvestilo. Po odprtju aplikacije se urnik osveži.
+- Ob počasnem zagonu simulatorja iOS se zagon po preverjanju pripravljenosti ponovi največ enkrat, če še ni poročila. Uspeh še vedno zahteva oba rezultata aplikacije po zagonu in ponovnem odprtju.
+- Lokalno je uspelo 42 mobilnih testov in 243 testov za Windows z dvema preskočenima. Uporabljen je simuliran sistem obvestil. Dejanski prikaz na fizičnih napravah po zaprtju ostaja nepreverjen. Brez posega v produkcijo ali pošiljanja dejanskih obvestil.

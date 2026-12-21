@@ -16,11 +16,13 @@ export async function connectReminders(open,adapter,profile=false){
  const box=document.createElement('details');
  box.id='mobile-reminders';
  box.innerHTML=`<summary>Opomniki po zaprtju aplikacije</summary>
- <p>Telefon hrani urnik za naslednjih 30 dni. Na zaklenjenem zaslonu ni poslovnih podatkov. Ure veljajo za Slovenijo. Sistem lahko prikaz zamakne.</p>
+ <p>Telefon hrani do 48 terminov za naslednjih 30 dni. Pretekli termini ne potrjujejo prikaza obvestila. Na zaklenjenem zaslonu ni poslovnih podatkov. Ure veljajo za Slovenijo. Sistem lahko prikaz zamakne.</p>
  <form><fieldset><legend>Izberi obvestila in uro</legend></fieldset>
  <button type="submit">Vključi opomnike</button>
  <button type="button">Izključi opomnike</button></form>
- <p role="status"></p>`;
+ <p role="status"></p>
+ <button type="button" data-refresh>Preveri urnik telefona</button>
+ <div data-schedule></div>`;
  const form=box.querySelector('form'),fields=form.querySelector('fieldset');
  const status=box.querySelector('[role=status]'),apply=form.querySelector('[type=submit]'),off=form.querySelector('[type=button]');
  const initial=control.settings().rules;
@@ -35,10 +37,43 @@ export async function connectReminders(open,adapter,profile=false){
   form.elements[kind+'Time'].value=rule.time;
   form.elements[kind+'Days'].value=rule.days;
  }
+ const schedule=box.querySelector('[data-schedule]'),check=box.querySelector('[data-refresh]');
+ function renderSchedule(){
+  schedule.replaceChildren();
+  if(!box.open||!control.settings().enabled)return;
+  const format=new Intl.DateTimeFormat('sl-SI',{timeZone:'Europe/Ljubljana',dateStyle:'short',timeStyle:'short'});
+  const slots=control.agenda(),now=Date.now();
+  for(const past of [false,true]){
+   const rows=slots.filter(s=>(s.at<=now)===past);
+   if(!rows.length)continue;
+   if(past)rows.reverse();
+   const section=document.createElement('details'),heading=document.createElement('summary');
+   heading.textContent=(past?'Pretekli termini zadnjih 7 dni':'Potrjeni prihodnji termini')+' ('+rows.length+')';
+   section.append(heading);
+   for(const {at,records} of rows){
+    const time=document.createElement('p');time.textContent=format.format(at);section.append(time);
+    for(const record of records){
+     const button=document.createElement('button');button.type='button';
+     button.style.cssText='display:block;width:100%;text-align:left;overflow-wrap:anywhere;white-space:normal';
+     button.textContent=labels[record.kind]+' · '+record.title;
+     button.onclick=()=>{
+      if(!control.agenda().some(slot=>slot.at===at&&slot.records.some(r=>r.id===record.id&&r.kind===record.kind&&r.date===record.date))){
+       renderSchedule();toast('Zapis se je spremenil.');return;
+      }
+      if(record.kind==='invoice')openDoc('invoices',record.id);
+      else window.kamenPush.openRecord(record.kind,record.id);
+     };
+     section.append(button);
+    }
+   }
+   schedule.append(section);
+  }
+ }
+ box.addEventListener('toggle',event=>{if(event.target===box)renderSchedule();});
  function state(){
   const {enabled}=control.settings();
   apply.textContent=enabled?'Shrani nastavitve':'Vključi opomnike';
-  off.hidden=!enabled;
+  off.hidden=check.hidden=!enabled;renderSchedule();
  }
  async function run(task){
   try{status.textContent=await task;}
@@ -59,6 +94,10 @@ export async function connectReminders(open,adapter,profile=false){
  off.onclick=()=>void change(false);
  let closed=false;
  const refresh=()=>closed?Promise.resolve():run(control.refresh());
+ check.onclick=async()=>{
+  check.disabled=true;
+  try{await refresh();}finally{check.disabled=false;}
+ };
  const mount=()=>{
   const agenda=document.getElementById('mobile-agenda');
   if(agenda&&agenda.nextElementSibling!==box)agenda.after(box);

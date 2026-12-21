@@ -52,6 +52,20 @@ function chooseDevice(data){
  });
  return candidates[0]?.device;
 }
+// A slow simulator can time out in simctl even after starting the WebView.
+// Never replay a completed phase or retry a failure reported by the app.
+async function launchPhase(udid,phase,target,run=sim,stat=fs.stat){
+ console.log('Launching simulator phase '+phase);
+ try{await run('launch',udid,packageId);}
+ catch(error){
+  if(!error.killed&&!/timed? out|timeout|service unavailable/i.test(error.stderr||error.message))throw error;
+  const reported=async()=>stat(target).then(()=>true,e=>{if(e.code==='ENOENT')return false;throw e;});
+  if(await reported())return;
+  console.warn('Simulator not ready for '+phase+'. Waiting for boot before one retry.');
+  await run('bootstatus',udid,'-b');
+  if(!await reported())await run('launch',udid,packageId);
+ }
+}
 async function verify(app){
  const file=resolve(app);
  const resources=join(file,'public');
@@ -80,11 +94,11 @@ async function verify(app){
    }
    throw Error('Timed out waiting for '+phase+' report in the iOS app cache');
   }
-  await sim('launch',udid,packageId);
+  await launchPhase(udid,'saved',target);
   assert.deepEqual(await waitForReport('saved'),{phase:'saved',native:true,network:'local-only',plaintextEntries:0});
   await sim('terminate',udid,packageId);
   await fs.unlink(target);
-  await sim('launch',udid,packageId);
+  await launchPhase(udid,'restored',target);
   const restored=await waitForReport('restored');
   assert.deepEqual(restored,{phase:'restored',native:true,network:'local-only',plaintextEntries:0,photoBytes:68,pdfReady:true});
   console.log('PASS: iPhone simulator installed the native app, unlocked locally, restored the project and exact photo after terminate/relaunch, and prepared an offline PDF.');
@@ -97,4 +111,4 @@ async function main(){
  throw Error('Pass --instrument or the simulator App.app path.');
 }
 if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});
-module.exports={chooseDevice,instrumentHtml};
+module.exports={chooseDevice,instrumentHtml,launchPhase};

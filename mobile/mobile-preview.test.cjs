@@ -255,6 +255,10 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    await panel.getByText(/Načrtovanih terminov/).waitFor();
    assert.equal(await page.evaluate(()=>window.noticeTest.requests),1);
    assert.ok(await page.evaluate(()=>window.noticeTest.pending.size>0));
+   await panel.getByRole('button',{name:'Preveri urnik telefona'}).click();
+   await panel.getByText(/Potrjeni prihodnji termini/).click();
+   await panel.getByRole('button',{name:/Zaseben vnos/}).waitFor();
+   assert.equal(await page.evaluate(()=>window.noticeTest.requests),1);
    const appointment=await page.evaluate(async()=>{
     const {plan}=await import('./mobile-reminders.mjs');
     const {defaults}=await import('./offline-notification-rules.mjs');
@@ -285,6 +289,8 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    await viewer.getByRole('button',{name:'Zapri'}).click();
    const reopened=page.locator('#mobile-reminders');
    await reopened.locator('summary').click();
+   await reopened.getByText(/Pretekli termini zadnjih 7 dni/).click();
+   await reopened.getByRole('button',{name:/Zaseben vnos/}).waitFor();
    await reopened.getByRole('button',{name:'Izključi opomnike'}).click();
    await reopened.getByText(/Opomniki so izklopljeni/).waitFor();
    assert.equal(await page.evaluate(()=>window.noticeTest.pending.size),0);

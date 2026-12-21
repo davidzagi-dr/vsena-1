@@ -110,3 +110,10 @@ $n | Add-Member ScriptMethod AddToSchedule {param($toast)
  const plan=['task','project','important','invoice','deadline'].map((kind,i)=>({kind,at:start+i*60000}));
  for(const rows of [plan,plan.slice(0,1),[]])assert.equal(await replaceSchedule(rows,{run}),true);
 });
+test('Windows keeps 64 scheduled groups and rejects impossible dates before applying offsets',()=>{
+ const rows=Array.from({length:25},(_,i)=>new Date(now+(i+1)*86400000).toISOString().slice(0,10))
+  .flatMap(event_date=>['deadline','task','important'].map(kind=>({id:'subject',kind,event_date})));
+ assert.equal(closedPlan(rows,engine.defaults,new Map(),engine,now).length,64);
+ const invalid={kind:'project',id:'invalid',event_date:'2027-02-31'};
+ assert.deepEqual(closedPlan([invalid],engine.defaults,new Map(),engine,Date.parse('2027-02-15')),[]);
+});

@@ -34,3 +34,18 @@ test('simulator probe is attached just once after all embedded print templates',
  assert.throws(()=>instrumentHtml(original.replace('const mobileOfflinePreview=true;','const mobileOfflinePreview=false;')),/local-only/);
  assert.throws(()=>instrumentHtml(original.replace('<script>','<script>const mobileIntegrationPreview=true;')));
 });
+test('a timed-out simulator launch retries once only when the app has not reported',async()=>{
+ const {launchPhase}=require('./ios-simulator-smoke.cjs');
+ const missing=async()=>{throw Object.assign(Error('no report'),{code:'ENOENT'});};
+ const calls=[];
+ const run=async op=>{
+  calls.push(op);
+  if(calls.length===1)throw Object.assign(Error('timeout'),{killed:true});
+ };
+ await launchPhase('test','saved','report',run,missing);
+ assert.deepEqual(calls,['launch','bootstatus','launch']);
+ calls.length=0;
+ await launchPhase('test','restored','report',run,async()=>({}));
+ assert.deepEqual(calls,['launch']);
+ await assert.rejects(launchPhase('test','saved','report',async()=>{throw Error('invalid app');},missing),/invalid app/);
+});

@@ -101,11 +101,12 @@ function reminderTime(date,time,localClock){
  }
  return Date.parse(date+'T01:00:00Z');
 }
-export function closedPlan(events,rules,delivered,engine,now){
+export function closedPlan(events,rules,delivered,engine,now,limit=64){
  const groups=new Map(),cache=new Map();
  for(const event of events){
   const {kind,event_date}=event,rule=rules[kind];
-  if(!rule?.enabled||kind==='backup'||!Number.isFinite(Date.parse(event_date)))continue;
+  if(!rule?.enabled||kind==='backup'||!/^\d{4}-\d{2}-\d{2}$/.test(event_date)||
+     !Number.isFinite(Date.parse(event_date))||new Date(event_date).toISOString().slice(0,10)!==event_date)continue;
   const delta=kind==='invoice'?rule.days+1:-rule.days;
   const date=new Date(Date.parse(event_date)+delta*86400000).toISOString().slice(0,10);
   const slot=date+' '+rule.time;
@@ -118,5 +119,5 @@ export function closedPlan(events,rules,delivered,engine,now){
   if(!groups.has(tag))groups.set(tag,{kind,at,keys:[]});
   groups.get(tag).keys.push(key);
  }
- return [...groups.values()].sort((a,b)=>a.at-b.at).slice(0,64);
+ return [...groups.values()].sort((a,b)=>a.at-b.at).slice(0,limit);
 }

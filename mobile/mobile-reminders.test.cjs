@@ -86,4 +86,36 @@ module.exports=async t=>{
   time+=8*86400000;
   assert.equal(next.tapped(tap),null);
  });
+ await t.test('combine all kinds before limiting phone slots, preserve late records and report overflow',async()=>{
+  const data={calendarTasks:[],projects:[],invoices:[]},rules=structuredClone(defaults);
+  rules.project.days=0;
+  rules.important.days=0;rules.important.time='09:00';
+  for(let n=1;n<=29;n++){
+   const date=new Date(now+n*86400000).toISOString().slice(0,10);
+   data.calendarTasks.push({id:'t'+n,date},{id:'i'+n,date,important:true});
+   data.projects.push({id:'p'+n,deadline:date});
+  }
+  const f=fake();f.permit('granted');
+  const c=await f.open(()=>data);
+  assert.match(await c.apply(true,rules),/brez potrditve: 10/);
+  const agenda=c.agenda();
+  assert.equal(agenda.length,48);
+  assert.deepEqual(agenda[46].records.map(r=>r.id).sort(),['p24','t24']);
+  assert.equal(agenda[47].records[0].id,'i24');
+  data.projects[23].status='Zaključeno';
+  assert.deepEqual(c.agenda()[46].records.map(r=>r.id),['t24']);
+  f.permit('denied');await c.refresh();
+  assert.deepEqual(c.agenda(),[]);
+ });
+ await t.test('only confirmed recent records remain visible after restart and expire after a week',async()=>{
+  const f=fake();f.permit('granted');
+  const c=await f.open(fixture);
+  await c.apply(true,defaults);
+  let time=c.agenda()[0].at+1000;
+  const restarted=await f.open(fixture,()=>time);
+  await restarted.refresh();
+  assert.equal(restarted.agenda()[0].records.length,2);
+  time+=7*86400000;
+  assert.deepEqual(restarted.agenda(),[]);
+ });
 };
