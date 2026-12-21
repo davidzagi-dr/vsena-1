@@ -130,7 +130,11 @@ async function run(){
     const gate=dialog(page);
     await gate.locator('[name=vault]').fill(vault);
     if(remember)await gate.locator('[name=remember]').check();
-    if(resume)await gate.locator('[name=email]').fill(users[id].email);
+    if(resume){
+      await gate.getByLabel('Profil na napravi').selectOption(users[id].email);
+      assert.equal(await gate.locator('[name=vault]').inputValue(),'');
+      await gate.locator('[name=vault]').fill(vault);
+    }
     await gate.getByRole('button',{name:resume?'Nadaljuj shranjeno prijavo':'Prijava z Google',exact:true}).click();
     try{await gate.waitFor({state:'hidden',timeout:8500});await page.getByText(users[id].email,{exact:true}).waitFor();}
     catch(error){throw new Error('Fixture login: '+await gate.textContent()+'; requests: '+unexpected.join(', '),{cause:error});}
@@ -242,6 +246,12 @@ async function run(){
     generate({...env,KAMENZAGI_INTEGRATION_BUILD:'1',KAMENZAGI_ISOLATED_ORIGIN:allowedOrigin,KAMENZAGI_ISOLATED_PUBLIC_KEY:KEY});
     const a=await launchProfile(profile,'a');app=a.instance;
     const b=await launchProfile(profileB,'b');appB=b.instance;
+    await dialog(a.page).locator('[name=email]').fill(users.b.email);
+    await dialog(a.page).locator('[name=vault]').fill(vault);
+    await dialog(a.page).getByRole('button',{name:'Prijava z Google',exact:true}).click();
+    await dialog(a.page).getByRole('status').filter({hasText:'drug Google račun'}).waitFor();
+    assert.equal(await a.page.evaluate(()=>typeof window.zagPreviewSave),'undefined');
+    await dialog(a.page).locator('[name=email]').fill('');
     await login(a.page,'a',{remember:true});
     await dialog(b.page).locator('[name=vault]').fill(vault);
     await dialog(b.page).getByRole('button',{name:'Prijava z Google',exact:true}).click();

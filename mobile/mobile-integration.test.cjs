@@ -492,6 +492,18 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  await reminders.getByRole('button',{name:'Vključi opomnike'}).waitFor();
  assert.deepEqual(await mobile.evaluate(()=>[probe.requests,...probe.pending.keys()]),[0,17]);
  assert.equal(await reminders.locator('[name=project]').isChecked(),true);
+ await mobile.getByRole('button',{name:'Več',exact:true}).click();
+ await mobile.locator('#mobile-more').getByRole('button',{name:'Zamenjaj račun'}).click();
+ const picker=mobile.getByLabel('Profil na napravi');
+ await picker.waitFor();
+ assert.deepEqual(await picker.locator('option').evaluateAll(nodes=>nodes.map(node=>node.value)),['',users.b.email]);
+ await signIn(mobile,'a');
+ await mobile.getByRole('button',{name:'Več',exact:true}).click();
+ await mobile.locator('#mobile-more').getByRole('button',{name:'Zamenjaj račun'}).click();
+ await picker.waitFor();
+ assert.deepEqual(await picker.locator('option').evaluateAll(nodes=>nodes.map(node=>node.value)),['',users.a.email,users.b.email].sort());
+ await picker.selectOption(users.b.email);
+ assert.equal(await mobile.locator('dialog[open] [name=email]').inputValue(),users.b.email);
  await phone.context.close();
  assert.deepEqual(errors,[]);
  assert.deepEqual(external,[]);

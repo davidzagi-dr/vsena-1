@@ -65,7 +65,7 @@ export function createDesktopAuth(createClient, config, trustedPolicy, mobileSta
    const result=await verifyRead(()=>client.auth.getUser());
    if(result.error)throw Error('Google prijava ni uspela.');
    verifyMobileUser(result.data?.user);
-   return await approved(result.data?.user?.id);
+   return {...await approved(result.data?.user?.id),verifiedEmail:result.data.user.email};
   }catch(error){try{await client.auth.signOut({scope:'local'});}catch{}throw error;}
   finally{active=false;}
  },
@@ -97,7 +97,7 @@ export function createDesktopAuth(createClient, config, trustedPolicy, mobileSta
    const result=await verifyRead(()=>client.auth.getUser());
    if(result.error||result.data?.user?.id!==expectedUserId)throw Error('Račun se je spremenil.');
    verifyMobileUser(result.data?.user);
-   return await approved(expectedUserId);
+   return {...await approved(expectedUserId),verifiedEmail:result.data.user.email};
   }catch(error){try{await client.auth.signOut({scope:'local'});}catch{}throw error;}
   finally{active=false;}
  },

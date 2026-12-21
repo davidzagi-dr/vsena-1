@@ -42,6 +42,7 @@ import {createOfflineSession} from "./offline-session.mjs";
 import {openBusinessAdapter} from "./offline-business-adapter.mjs";
 import {openBusinessPhotos} from "./offline-business-photos.mjs";
 import {createAccessGuard,lockWorkspace,forgetOfflineAccess} from "./offline-access-guard.mjs";
+import {mountAccountPicker,profileEmail} from "./offline-account-picker.mjs";
 import {mountConnectionCheck} from "./offline-connection-check.mjs";
 import {protectSaves} from "./offline-save-recovery.mjs";
 import {openPreviewSyncBridge} from "./offline-preview-sync-bridge.mjs";
@@ -140,6 +141,7 @@ async function connectProfileNotifications(userId,password,records,identity=null
  }catch(error){await session?.close().catch(()=>{});console.warn('Namizna obvestila:',error.message);return null;}
 }
 gate.addEventListener('cancel',e=>e.preventDefault());
+if(connected&&(!mobileNativeGoogle||supportsMobileGoogle))mountAccountPicker(gate,localStorage);
 gate.showModal();
 // Uvod je samo vizualna plast nad že aktivnim obrazcem.
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -179,6 +181,8 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
 }
 gate.querySelector('form').onsubmit=async e=>{
  e.preventDefault();const input=gate.querySelector(connected?'[name=vault]':'input'),button=gate.querySelector('button');if(button.disabled)return;button.disabled=true;
+ const busyFields=connected?[...gate.querySelectorAll('input:enabled,select:enabled,button[type=submit]:enabled')]:[];
+ for(const field of busyFields)field.disabled=true;
  let session,auth,syncSession,photoSession,catalogSession,remembered,notifications;
  try{if(connected){
  if(mobileNativeGoogle&&(!supportsMobileGoogle||!['google','resume','offline'].includes(e.submitter?.value)))
@@ -246,10 +250,12 @@ gate.querySelector('form').onsubmit=async e=>{
  const resume=e.submitter?.value==='resume';
  const remember=resume||gate.querySelector('[name=remember]').checked;
  if(resume){
+  if(input.value.length<12)throw Error('Vnesi lokalno geslo z najmanj 12 znaki.');
   const userId=localStorage.getItem('windows-test-user:'+email);
   if(!userId)throw Error('Na tej napravi ni shranjene prijave.');
   remembered=await openRememberedLogin(userId,input.value);
   identity=await auth.resume(remembered.refreshToken,userId);
+  email=profileEmail(identity,email,localStorage);
  }else if(e.submitter?.value==='google'){
   if(mobileIntegrationPreview&&!mobileNativeGoogle)throw Error('Mobilna Google prijava še ni na voljo.');
   if(input.value.length<12)throw Error('Vnesi lokalno geslo z najmanj 12 znaki.');
@@ -261,7 +267,7 @@ gate.querySelector('form').onsubmit=async e=>{
    try{const redirect=await window.zagGoogleDesktop.begin();const url=await auth.beginGoogleLogin(redirect);const code=await window.zagGoogleDesktop.complete(url);identity=await auth.finishGoogleLogin(code);}
    finally{await window.zagGoogleDesktop.cancel();}
   }
-  const result=await identity.client.auth.getUser();email=String(result.data?.user?.email||'').trim().toLowerCase();if(!email)throw Error('Manjka e-pošta uporabnika.');
+  email=profileEmail(identity,email,localStorage);
  }else identity=await auth.login(gate.querySelector('[name=email]').value,gate.querySelector('[name=loginPassword]').value);
  syncSession=await createOfflineSession('business-cloud-test:'+identity.userId,input.value);
  if(!remembered)remembered=await openRememberedLogin(identity.userId,input.value);
@@ -463,23 +469,32 @@ gate.querySelector('form').onsubmit=async e=>{
  const foot=document.querySelector('.sidefoot');
  const account=document.createElement('p');account.textContent=email;
  const logout=document.createElement('button');logout.className='btn';logout.textContent='Odjavi se';
- logout.onclick=async()=>{
+ const change=document.createElement('button');change.className='btn';change.textContent='Zamenjaj račun';
+ change.dataset.sessionAction='switch';
+ change.onclick=()=>leave(true);
+ logout.onclick=()=>leave(false);
+ async function leave(switching){
   if(logout.disabled)return;
-  logout.disabled=true;
+  if(switching&&(dirty||document.querySelector('#editor,#docForm,#expenseForm,#zg-compose:not([hidden])'))&&
+     !confirm('Zamenjam račun? Nedokončani vnosi v odprtem obrazcu se lahko izgubijo.'))return;
+  change.disabled=logout.disabled=true;
   const blocker=document.createElement('dialog');blocker.textContent='Shranjujem in zaključujem sejo …';blocker.oncancel=e=>e.preventDefault();document.body.append(blocker);blocker.showModal();
   let reminderWarning=false;
   try{
    await window.zagPreviewFlush();
    try{await notifications?.disableForLogout?.();}catch{reminderWarning=true;}
-   await remembered.forget();localStorage.removeItem('windows-test-user:'+email);
+   if(!switching){
+    await remembered.forget();
+    forgetOfflineAccess(localStorage,identity.userId);
+   }
   }
-  catch{blocker.remove();logout.disabled=false;toast('Shranjevanje ni uspelo. Seja ostaja odprta.');return;}
+  catch{blocker.remove();change.disabled=logout.disabled=false;toast('Shranjevanje ni uspelo. Seja ostaja odprta.');return;}
   try{await notifications?.close();}catch{reminderWarning=true;}
-  try{await auth.logout();}catch{alert('Lokalna prijava je odstranjena. Strežnik spletne odjave ni potrdil.');}
+  if(!switching||!remember)try{await auth.logout();}catch{alert('Lokalna prijava je odstranjena. Strežnik spletne odjave ni potrdil.');}
   if(reminderWarning)alert('Preklica opomnikov ni bilo mogoče potrditi. Preveri sistemska obvestila.');
   location.reload();
  };
- logout.dataset.sessionAction='logout';foot.replaceChildren(account,logout);
+ logout.dataset.sessionAction='logout';foot.replaceChildren(account,change,logout);
  render();ready=true;gate.close();notifications?.start();return;
  }session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();const syncStatus=document.createElement('p');syncStatus.setAttribute('role','status');syncStatus.textContent='TEST – simulirana sinhronizacija';document.body.append(syncStatus);
  let syncStored;
@@ -515,7 +530,7 @@ gate.querySelector('form').onsubmit=async e=>{
  if(error?.deniedUserId)try{forgetOfflineAccess(localStorage,error.deniedUserId);}catch{}
  console.error('Preview unlock failed:',error);if(notifications)await notifications.close().catch(()=>{});if(session)await session.close().catch(()=>{});if(photoSession)await photoSession.close().catch(()=>{});if(catalogSession)await catalogSession.close().catch(()=>{});if(syncSession)await syncSession.close().catch(()=>{});if(remembered)await remembered.close().catch(()=>{});if(auth)await auth.logout().catch(()=>{});
  gate.querySelector('[role=status]').textContent=error?.name==='OperationError'?'Napačno lokalno geslo ali poškodovana shramba.':error.message||'Odklepanje ni uspelo.';}
- finally{input.value='';if(connected)gate.querySelector('[name=loginPassword]').value='';button.disabled=false;}
+ finally{for(const field of busyFields)field.disabled=false;input.value='';if(connected)gate.querySelector('[name=loginPassword]').value='';button.disabled=false;}
 };
 </script></body></html>`);
 // Snapshot attachment FileLists before the shared input clears its value.

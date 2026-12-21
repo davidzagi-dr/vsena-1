@@ -31,15 +31,17 @@
  const trigger = document.createElement('button');
  trigger.innerHTML = '<span class="emoji" aria-hidden="true">•••</span>Več';
  trigger.setAttribute('aria-haspopup', 'dialog');
- const sessionAction=document.createElement('button');
- sessionAction.hidden=true;
- more.append(sessionAction);
+ const actions=document.createElement('div');
+ more.append(actions);
  trigger.onclick = () => {
-  const action=document.querySelector('.sidefoot button[data-session-action]');
-  sessionAction.hidden=!action;
-  sessionAction.textContent=action?.textContent||'';
-  sessionAction.disabled=!!action?.disabled;
-  sessionAction.onclick=()=>{more.close();if(action?.isConnected)action.click();};
+  actions.replaceChildren();
+  for(const action of document.querySelectorAll('.sidefoot button[data-session-action]')){
+   const copy=document.createElement('button');
+   copy.textContent=action.textContent;
+   copy.disabled=action.disabled;
+   copy.onclick=()=>{more.close();if(action.isConnected)action.click();};
+   actions.append(copy);
+  }
   more.showModal();
  };
  nav.setAttribute('role','navigation');

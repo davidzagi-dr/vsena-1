@@ -698,3 +698,9 @@ Bančna povezava je na željo uporabnika izpuščena. Spremembe so samo na windo
 - V povezani testni različici za Windows in telefone preverjanje poslovnih podatkov in priponk uporablja isti zaklep seje. Ko preverjanje zazna drug račun ali potrjeno odsotnost odobritve, aplikacija skrije vsebino, odstrani bližnjice za lokalni vstop tega uporabnika in zahteva spletno prijavo. Šifrirane zbirke ostanejo na napravi.
 - Po prenosu datoteke in seznamov se odobritev preveri znova. Zapoznel uspešen odgovor ne odklene seje. Ob začasni napaki preverjanja se zahteva zavrne brez odstranitve lokalnega dostopa. Povsem nepovezana naprava ne more sama zaznati preklica.
 - V simulaciji dveh računov je drugi po zaklepu prvega ohranil dostop. Lokalno je uspelo 229 testov za Windows (2 preskočena) in 38 mobilnih. Ločenega projekta ali razvojne veje Supabase še ni. Preizkus na fizičnih napravah ostaja odprt. Produkcijskih podatkov in nastavitev nismo spreminjali.
+
+## 21. 12. 2026 – Izbira računa na skupni napravi
+
+- Povezani testni paketi za Windows in telefone imajo gumb »Zamenjaj račun«. Pred preklopom se preveri shranjevanje in sproži preklic opomnikov. Lokalni profil ostane na napravi. Nadaljevanje shranjene prijave zahteva predhodno izbrano ohranitev prijave, lokalno geslo in spletno odobritev. Odjava odstrani bližnjice za lokalni vstop tega uporabnika.
+- Izbirnik prikaže delno zakrite naslove obstoječih lokalnih profilov. Izbira počisti gesli in potrditveno polje. Med prijavo je izbira zaklenjena. Pri novi in obnovljeni Googlovi prijavi e-pošta izvira iz istega preverjenega računa kot ID za preverjanje odobritve. Ob neujemanju se shramba ne odpre.
+- Lokalno je uspelo 232 preizkusov za Windows z dvema preskočenima in 38 mobilnih. Uporabili smo simulirana računa. Preizkus dejanskih Google računov na fizičnih napravah v ločenem okolju ostaja odprt. Produkcija je nespremenjena.
