@@ -376,15 +376,15 @@ gate.querySelector('form').onsubmit=async e=>{
  catalogSession=await createOfflineSession('business-cloud-catalog:'+identity.userId,input.value);
  const catalog=await openAttachmentCatalog(catalogSession);
  const photos=openAuthenticatedAttachments({...identity,workspaceId:'windows-test',session:photoSession,online:()=>navigator.onLine,events:window});
- let photoTail=Promise.resolve(),photoError=null;
+ let photoTail=Promise.resolve(),photoError=null,attachmentVersion=0;
  window.zagPreviewPhotoSave=(projectId,files)=>{
  const task=photoTail.then(async()=>{for(const file of Array.from(files||[])){const metadata=await photos.save(projectId,file);await catalog.add(metadata);}await refreshProjectAttachments();toast('Fotografije shranjene lokalno.');});
- photoTail=task.then(()=>{photoError=null;},error=>{photoError=error;toast('Shranjevanje fotografij ni uspelo.');});return task;
+ attachmentVersion++;photoTail=task.then(()=>{photoError=null;},error=>{photoError=error;toast('Shranjevanje fotografij ni uspelo.');});return task;
  };
  let viewedProject=null,pullTail=Promise.resolve();
  const pullPhotos=projectId=>{
   const task=pullTail.then(async()=>{if(navigator.onLine)await photos.pull(projectId,catalog);});
-  pullTail=task.catch(()=>{});return task;
+  attachmentVersion++;pullTail=task.catch(()=>{});return task;
  };
  window.zagPreviewPhotoList=async projectId=>{
   viewedProject=projectId;
@@ -408,12 +408,12 @@ gate.querySelector('form').onsubmit=async e=>{
  window.zagPreviewPhotoLoad=async id=>{const f=catalog.get(id);return f?{...f,blob:(await photos.load(id)).blob}:null;};
  window.zagPreviewPhotoTransfer=(from,to)=>{
  const task=photoTail.then(()=>moveDraftAttachments(catalog,photos.load,(metadata,blob)=>photos.save(to,new File([blob],metadata.name,{type:metadata.type}),metadata.id),from,to));
- photoTail=task.then(()=>{photoError=null;},error=>{photoError=error;});return task;
+ attachmentVersion++;photoTail=task.then(()=>{photoError=null;},error=>{photoError=error;});return task;
  };
  window.zagPreviewPhotoRemove=async id=>{
  const entry=catalog.get(id);if(!entry||!confirm('Odstranim testno fotografijo iz projekta?'))return;
  const task=photoTail.then(async()=>{await catalog.markDeleted(id);try{if(navigator.onLine)await photos.markDeleted(entry.projectId,id,catalog);}catch{toast('Izbris shranjen lokalno; sinhronizacija čaka.');}await refreshProjectAttachments();});
- photoTail=task.then(()=>{photoError=null;},error=>{photoError=error;toast('Izbris ni dokončan.');});return task;
+ attachmentVersion++;photoTail=task.then(()=>{photoError=null;},error=>{photoError=error;toast('Izbris ni dokončan.');});return task;
  };
  notifications=await connectProfileNotifications(identity.userId,input.value,bridge,identity);
  window.zagPreviewFlush=async()=>{await saveTail;if(saveBlocked)throw saveBlocked;await photoTail;await pullTail;if(photoError)throw photoError;await catalog.flush();await bridge.flush();await notifications?.flush();await remembered.flush();};
@@ -421,7 +421,8 @@ gate.querySelector('form').onsubmit=async e=>{
  if(googleBuild?.kind==='isolated'){
   const updateGuard=createUpdateGuard({
    canFreeze:()=>ready&&!gate.open&&!dirty&&!saveBlocked&&!bridge.conflictDraft&&page!=='project-measurements'&&
-    !document.querySelector('#overlay, dialog[open], #editor, #docForm, #expenseForm, #project-photo-viewer, #zg-compose:not([hidden])'),
+    !document.querySelector('#overlay, dialog[open]:not([data-update-overlay]), #editor, #docForm, #expenseForm, #project-photo-viewer, #zg-compose:not([hidden])'),
+   version:()=>localVersion+'/'+attachmentVersion,
    cover:()=>desktopUpdateOverlay(document),flush:()=>window.zagPreviewFlush(),
   });
   window.zagPrepareDesktopUpdate=()=>updateGuard.prepare();

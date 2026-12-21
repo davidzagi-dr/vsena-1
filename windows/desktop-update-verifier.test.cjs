@@ -170,3 +170,76 @@ test('signed download to simulated NSIS, locked profile, retry, single handoff a
  assert.equal(await next.recover({verifyReady:async()=>false}),'recovery-needed');
  assert.equal(await next.recover({verifyReady:async()=>true}),'updated');
 });
+
+test('interrupted installer is removed before automatic retry with a fresh manifest',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'fixture-retry-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const policy=updatePolicy(cfg),waits=[];
+ let checks=0,downloads=0;
+ const monitor=createUpdateMonitor(policy,{now:cfg.now,tempRoot:root,checkWindows:async()=>{},
+  retryWait:async ms=>{waits.push(ms);assert.deepEqual(await readdir(root),[]);},
+  fetch:async url=>{
+   if(url===policy.manifestUrl){checks++;return new Response(envelope());}
+   if(++downloads===1)return new Response(new ReadableStream({
+    start(c){c.enqueue(bytes.subarray(0,4));},
+    pull(c){c.error(Object.assign(Error('reset'),{code:'ECONNRESET'}));}
+   }));
+   return new Response(bytes);
+  }});
+ const [first,second]=await Promise.all([monitor.poll(),monitor.poll()]);
+ assert.equal(first.newlyPrepared,true);assert.deepEqual(first,second);
+ assert.deepEqual([checks,downloads,waits],[2,2,[5000]]);
+ await monitor.close();assert.deepEqual(await readdir(root),[]);
+});
+
+test('retry budget is bounded and server backoff or invalid content stops retries',async()=>{
+ for(const [response,count] of [
+  [()=>new Response(null,{status:503}),3],
+  [()=>new Response(null,{status:503,headers:{'retry-after':'90'}}),1],
+  [()=>new Response(null,{status:403}),1],
+  [()=>new Response('invalid'),1]
+ ]){
+  let requests=0;const delays=[];
+  const monitor=createUpdateMonitor(updatePolicy(cfg),{now:cfg.now,
+   retryWait:async ms=>{delays.push(ms);},fetch:async()=>{requests++;return response();}});
+  await assert.rejects(monitor.poll());
+  assert.equal(requests,count);assert.deepEqual(delays,count===3?[5000,20000]:[]);
+  assert.equal(monitor.available(),null);await monitor.close();
+ }
+});
+
+test('shutdown cancels retry delay without another request',async()=>{
+ let start,requests=0;
+ const waiting=new Promise(resolve=>{start=resolve;});
+ const monitor=createUpdateMonitor(updatePolicy(cfg),{
+  fetch:async()=>{requests++;return new Response(null,{status:502});},
+  retryWait:async(ms,signal)=>{start();await require('node:timers/promises').setTimeout(ms,null,{signal});}
+ });
+ const done=assert.rejects(monitor.poll(),{name:'AbortError'});
+ await waiting;await monitor.close();await done;assert.equal(requests,1);
+});
+
+test('an expired selection cannot be offered or handed off',async()=>{
+ let time=fixed;
+ const policy=updatePolicy(cfg);
+ const monitor=createUpdateMonitor(policy,{now:()=>time,checkWindows:async()=>{},
+  fetch:async url=>new Response(url===policy.manifestUrl?envelope():bytes)});
+ await monitor.poll();const pick=monitor.available();assert.ok(pick);
+ time=m.expires;
+ assert.equal(monitor.available(),null);
+ await assert.rejects(monitor.install(pick,{apply:()=>assert.fail()}),/na voljo/);
+ await monitor.close();
+});
+
+test('failed refresh invalidates the previously offered installer',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'fixture-invalidated-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const policy=updatePolicy(cfg);let valid=true;
+ const monitor=createUpdateMonitor(policy,{now:cfg.now,tempRoot:root,checkWindows:async()=>{},
+  fetch:async url=>new Response(url===policy.manifestUrl?(valid?envelope():'invalid'):bytes)});
+ await monitor.poll();const selected=monitor.available();assert.ok(selected);
+ valid=false;await assert.rejects(monitor.poll());
+ assert.equal(monitor.available(),null);assert.deepEqual(await readdir(root),[]);
+ await assert.rejects(monitor.install(selected,{apply:()=>assert.fail()}),/na voljo/);
+ await monitor.close();
+});

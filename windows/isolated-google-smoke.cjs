@@ -297,6 +297,10 @@ async function run(){
     await a.page.keyboard.press('Escape');
     assert.equal(await a.page.getByRole('dialog',{name:'Priprava na posodobitev'}).isVisible(),true);
     assert.equal(await a.page.evaluate(()=>window.zagPrepareDesktopUpdate()),false);
+    // A transfer queued after the flush invalidates this handoff. The
+    // synthetic draft is empty, so this does not contact any provider.
+    await a.page.evaluate(()=>window.zagPreviewPhotoTransfer('draft-update-check','fixture-target'));
+    assert.equal(await app.evaluate(()=>globalThis.fixtureUpdateHold.flush()),false);
     await app.evaluate(()=>globalThis.fixtureUpdateHold.release());
     await a.page.getByRole('dialog',{name:'Priprava na posodobitev'}).waitFor({state:'detached'});
     assert.equal(await a.page.evaluate(()=>window.zagReadyDesktopUpdate()),false);

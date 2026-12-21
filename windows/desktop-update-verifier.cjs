@@ -63,12 +63,25 @@ function updatePolicy({origin,channel,arch,version,publicKeys,now=()=>Date.now()
  return Object.freeze({read,manifestUrl:origin+'/dist/'+channel+'/'+arch+'.manifest.json'});
 }
 
+// Retry only a known temporary transport failure, never a validation or storage error.
+class InterruptedDownload extends Error {}
+function transportFailure(error,signal){
+ signal?.throwIfAborted();
+ const code=error?.cause?.code??error?.code;
+ if(['ECONNRESET','ETIMEDOUT','EAI_AGAIN','ENETUNREACH','EHOSTUNREACH','UND_ERR_SOCKET',
+     'UND_ERR_CONNECT_TIMEOUT','UND_ERR_BODY_TIMEOUT'].includes(code)||error?.name==='TimeoutError')
+  throw new InterruptedDownload('Povezava med prenosom je bila prekinjena.',{cause:error});
+ throw error;
+}
 async function noRedirect(fetch,url,timeout,cancel){
  const timeoutSignal=AbortSignal.timeout(timeout);
  const signal=cancel?AbortSignal.any([timeoutSignal,cancel]):timeoutSignal;
- const response=await fetch(url,{method:'GET',redirect:'error',cache:'no-store',signal});
+ let response;
+ try{response=await fetch(url,{method:'GET',redirect:'error',cache:'no-store',signal});}catch(error){transportFailure(error,cancel);}
  if(!response?.ok||response.redirected||response.status!==200||!response.body||(response.url&&response.url!==url)){
   await response?.body?.cancel().catch(()=>{});
+  if(!response?.redirected&&(!response?.url||response.url===url)&&[408,502,503,504].includes(response?.status)&&
+     !response.headers?.has('retry-after'))throw new InterruptedDownload('Strežnik za posodobitve je začasno nedosegljiv.');
   throw Error('Prenos posodobitve ni uspel.');
  }
  return {response,signal};
@@ -76,11 +89,11 @@ async function noRedirect(fetch,url,timeout,cancel){
 async function checkUpdate(policy,fetch=globalThis.fetch,cancel){
  const {response,signal}=await noRedirect(fetch,policy.manifestUrl,10000,cancel);
  const chunks=[];let total=0;
- for await(const part of response.body){
+ try{for await(const part of response.body){
   signal.throwIfAborted();total+=part.byteLength;
   if(total>MAX_MANIFEST)throw Error('Opis posodobitve je prevelik.');
   chunks.push(Buffer.from(part));
- }
+ }}catch(error){transportFailure(signal.aborted?signal.reason:error,cancel);}
  return policy.read(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks,total)));
 }
 
@@ -107,7 +120,8 @@ async function stageInstaller(m,{fetch=globalThis.fetch,tempRoot=os.tmpdir(),now
    if(length>m.size)return done(Error('Prenos presega podpisano velikost.'));
    hash.update(chunk);done(null,chunk);
   }});
-  await pipeline(response.body,check,createWriteStream(file,{flags:'wx',mode:0o600}),{signal});
+  try{await pipeline(response.body,check,createWriteStream(file,{flags:'wx',mode:0o600}),{signal});}
+  catch(error){transportFailure(signal.aborted?signal.reason:error,cancel);}
   if(length!==m.size||hash.digest('hex')!==m.sha256)throw Error('Vsebina posodobitve se ne ujema s podpisom.');
   if(m.expires<=now())throw Error("Posodobitev je potekla.");
   await chmod(file,0o400);
@@ -154,6 +168,21 @@ function createUpdateMonitor(policy,options={}){
  let pending=null,manifest=null,flight=null,closed=false,applying=null;
  const cancel=new AbortController();
  const signal=options.signal?AbortSignal.any([options.signal,cancel.signal]):cancel.signal;
+ const now=options.now??Date.now;
+ const wait=options.retryWait??((ms,signal)=>require('node:timers/promises').setTimeout(ms,null,{signal}));
+ async function pollWithRetry(){
+  const delays=[5000,20000];
+  for(let attempt=0;;attempt++){
+   try{return await run();}
+   catch(error){
+    if(closed||signal.aborted||!(error instanceof InterruptedDownload)||attempt>=delays.length)throw error;
+    // stageInstaller has already removed partial bytes. Re-read the current
+    // release description in case a package was replaced or withdrawn.
+    await wait(delays[attempt],signal);
+    signal.throwIfAborted();
+   }
+  }
+ }
  async function discard(){
   const old=pending;pending=null;manifest=null;
   await old?.cleanup();
@@ -162,7 +191,7 @@ function createUpdateMonitor(policy,options={}){
   const next=await checkUpdate(policy,options.fetch,signal);
   if(closed)return null;
   if(!next){await discard();return null;}
-  if(pending&&manifest.version===next.version&&manifest.sha256===next.sha256&&manifest.size===next.size){
+  if(pending&&manifest.expires===next.expires&&manifest.version===next.version&&manifest.sha256===next.sha256&&manifest.size===next.size){
    try{await pending.reverify();return {version:next.version,newlyPrepared:false};}
    catch{await discard();}
   }
@@ -174,11 +203,11 @@ function createUpdateMonitor(policy,options={}){
  }
  return {
   available(){
-   if(closed||flight||applying||!pending)return null;
+   if(closed||flight||applying||!pending||manifest.expires<=now())return null;
    return Object.freeze({version:manifest.version,sha256:manifest.sha256});
   },
   async install(selection,installer){
-   if(closed||flight||applying||!pending||!selection||selection.version!==manifest.version||
+   if(closed||flight||applying||!pending||manifest.expires<=now()||!selection||selection.version!==manifest.version||
       selection.sha256!==manifest.sha256)throw Error('Izbrana posodobitev ni več na voljo.');
    const selected=pending;
    applying=Promise.resolve().then(()=>installer.apply(selected));
@@ -193,7 +222,10 @@ function createUpdateMonitor(policy,options={}){
   poll(){
    if(applying)return Promise.resolve(null);
    if(closed)return Promise.resolve(null);
-   if(!flight)flight=run().finally(()=>{flight=null;});
+   if(!flight)flight=pollWithRetry().catch(async error=>{
+    // A failed refresh must not leave the previous offer selectable.
+    await discard();throw error;
+   }).finally(()=>{flight=null;});
    return flight;
   },
   async close(){closed=true;cancel.abort();await flight?.catch(()=>{});await applying?.catch(()=>{});await discard();},

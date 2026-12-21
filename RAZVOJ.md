@@ -672,3 +672,10 @@ Bančna povezava je na željo uporabnika izpuščena. Spremembe so samo na windo
 - Ob shranjevanju, sinhronizaciji in lokalnem delu se urnik osveži iz podatkov urejevalnika. Obvestilo ne vsebuje podatkov strank. Meni Več omogoča odjavo in zaklep brez povezave. Odjava izključi osebni urnik. Napaka preklica sproži opozorilo in ne prepreči odjave.
 - Integracijski preizkus na lokalnem strežniku preveri zavrnjeno prijavo, dovoljenje na izrecno zahtevo, spremembo urnika, izbris opravila brez povezave, ponovno prijavo, odjavo in ločitev nastavitev drugega uporabnika. Sistemske klice beleži v pomnilnik. Lokalno je uspelo 38 mobilnih in 207 testov Windows z dvema preskočenima.
 - Na voljo je samo produkcijski projekt Supabase brez razvojnih vej. Povezava z dejanskim testnim strežnikom in prikaz po zaprtju na fizičnih telefonih še nista preverjena. Paketi 7854fe5 ostajajo lokalni in nespremenjeni.
+
+## 21. 12. 2026 – Varne ponovitve posodobitev Windows in zadnji pregled urejanja
+
+- V ločeni različici z omogočenimi posodobitvami se ob začasni napaki povezave prenos ponovi največ dvakrat, po 5 in 20 sekundah. Delne datoteke se odstranijo. Vsak poskus ponovno prebere opis izdaje. Izhod prekine čakanje. Napačna vsebina, zavrnjen dostop in odgovor z Retry-After ne sprožijo hitrih ponovitev.
+- Po neuspešnem preverjanju se prejšnji paket odstrani. Potekle posodobitve ni mogoče izbrati. Pred zagonom namestitve se znova preverijo zaklep urejanja, stanje sinhronizacije, različica lokalnih zapisov in spremembe vrste priponk. Ob spremembi se namestitev ustavi, urejevalnik pa sprosti.
+- Dodani so preizkusi prekinjenega prenosa, omejitve poskusov, izhoda, poteka veljavnosti in zavrnitve namestitve ob poznih spremembah. Preizkus aplikacije Windows po pripravi posodobitve doda prenos praznega testnega osnutka in zahteva ponovno pripravo.
+- Lokalno je uspelo 214 testov, dva sta bila preskočena. Posodobitev še vedno zahteva odobritev ob izhodu. Noben vir izdaj ali produkcijska nastavitev ni bil spremenjen.

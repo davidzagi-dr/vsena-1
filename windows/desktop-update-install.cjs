@@ -68,6 +68,8 @@ function createUpdateInstaller({version,journal,checkWindows=assertAuthenticode,
      if(frozen.current && !frozen.current())throw Error('Okno je bilo zamenjano.');
      await staged.reverify();
      if(frozen.current && !frozen.current())throw Error('Okno je bilo zamenjano.');
+     if(await frozen.flush()!==true)throw Error('Stanje urejevalnika se je spremenilo. Ponovno shrani spremembe.');
+     if(frozen.current && !frozen.current())throw Error('Okno je bilo zamenjano.');
      attempted=true;
      await launchInstaller(staged.file);
     }catch(error){

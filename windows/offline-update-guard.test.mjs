@@ -28,3 +28,17 @@ test('editing or failed writes never produce a ready-to-restart state',async()=>
  await assert.rejects(g.prepare(),/fixture/);
  assert.equal(g.ready(),false);assert.equal(uncovered,1);
 });
+test('new local write, conflict or lost overlay invalidates a prepared update',async()=>{
+ let version=0,safe=true,visible=false,writes=true;
+ const guard=createUpdateGuard({canFreeze:()=>safe,version:()=>version,
+  cover(){visible=true;const release=()=>{visible=false;};release.intact=()=>visible;return release;},
+  async flush(){if(writes)version++;}
+ });
+ assert.equal(await guard.prepare(),false);
+ assert.equal(visible,false);assert.equal(guard.active,false);
+ writes=false;
+ for(const change of [()=>{version++;},()=>{safe=false;},()=>{visible=false;}]){
+  safe=true;assert.equal(await guard.prepare(),true);assert.equal(guard.ready(),true);
+  change();assert.equal(guard.ready(),false);assert.equal(guard.release(),true);
+ }
+});

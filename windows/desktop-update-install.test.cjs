@@ -25,7 +25,7 @@ async function fixture(t){
 test('only launches with an exclusive durable flush and distinguishes launch from healthy restart',async t=>{
  const f=await fixture(t);
  assert.equal(await f.configure().apply(f.fake),'awaiting-restart');
- assert.deepEqual(f.calls,['reverify','authenticode','freeze','flush','reverify','reverify','launch']);
+ assert.deepEqual(f.calls,['reverify','authenticode','freeze','flush','reverify','reverify','flush','launch']);
  assert.equal((await f.journal.read()).phase,'launching');
  assert.equal(await f.configure().recover({verifyReady:()=>{throw Error('must not inspect old version');}}),'old-version-retained');
  assert.equal(await f.configure({version:'0.2.0'}).recover({verifyReady:()=>false}),'recovery-needed');
@@ -106,4 +106,16 @@ test('retained version can retry only after explicit acknowledgement and profile
  assert.equal(await restart.acknowledgeRetained({confirm:()=>true,verifyReady:()=>true}),true);
  assert.equal((await f.journal.read()).phase,'prepared');
  assert.equal(await restart.apply(f.fake),'awaiting-restart');
+});
+
+test('late editor change prevents launch, returns journal to prepared and unlocks',async t=>{
+ const f=await fixture(t);let checks=0;
+ const installer=f.configure({quiesce:async()=>({
+  flush:async()=>++checks===1,release:async()=>f.calls.push('unfreeze')
+ })});
+ await assert.rejects(installer.apply(f.fake),/urejevalnika/);
+ assert.equal(checks,2);assert.equal(f.calls.includes('launch'),false);
+ assert.equal(f.calls.at(-1),'unfreeze');
+ assert.equal((await f.journal.read()).phase,'prepared');
+ assert.deepEqual(await fs.readFile(f.vault),f.bytes);
 });
