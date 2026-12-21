@@ -28,7 +28,7 @@ const first={ok:true,stamp:'2026-12-20T01:00Z',counts,total:7,checked:5};
 const last={...first,checked:7};
 test('trial rejects skipped batches, changed versions, changed counts and incomplete reports',async()=>{
  for(const pair of [
-  [{...first,checked:7}], [first,{...last,stamp:'2026-12-21T01:00Z'}],
+  [{...first,stamp:'fixture'}],[{...first,checked:7}], [first,{...last,stamp:'2026-12-21T01:00Z'}],
   [first,{...last,counts:{...counts,clients:2}}],[first,{...last,total:8,checked:8}],
   [{...first,counts:{}}],[first,{...last,ok:false}],[first,{...last,checked:5}]
  ])await assert.rejects(checkRestore(async()=>pair.shift(),()=>{},()=>true),/poročilo|spremenila/);

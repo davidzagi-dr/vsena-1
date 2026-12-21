@@ -32,8 +32,8 @@ async function installFixtures(app, page, isolatedOrigin) {
       if (url.origin !== isolatedOrigin || init.headers.Authorization !== 'Bearer fixture-access') throw Error('Unexpected request');
       const body = JSON.parse(init.body);
       if(url.pathname==='/functions/v1/drive-backup'&&body.action==='restore-trial'){
-        if(![0,5].includes(body.start)||(body.start===5&&body.stamp!=='fixture'))throw Error('Unexpected restore cursor');
-        return Response.json({ok:true,stamp:'fixture',total:6,checked:body.start===0?5:6,
+        if(![0,5].includes(body.start)||(body.start===5&&body.stamp!=='2026-12-01T01:00:00Z'))throw Error('Unexpected restore cursor');
+        return Response.json({ok:true,stamp:'2026-12-01T01:00:00Z',total:6,checked:body.start===0?5:6,
           counts:{clients:1,projects:1,offers:2,invoices:1,trash:0}});
       }
       if (url.pathname === '/functions/v1/drive-backup' && body.action === 'status') {

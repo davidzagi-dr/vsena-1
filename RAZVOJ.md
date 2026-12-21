@@ -729,3 +729,7 @@ Bančna povezava je na željo uporabnika izpuščena. Spremembe so samo na windo
 - V Nastavitvah povezanega mobilnega preizkusa lahko odobreni skrbnik preveri čas zadnje uspešne kopije in izvede poskusno obnovitev. Mobilni vmesnik dovoljuje samo status in poskusno obnovitev. Dostop pred in po odzivu preveri tudi aplikacija.
 - Windows in mobilni prikaz opozorita na manjkajočo kopijo po predvidenem terminu. Upoštevata slovenski čas, prvi jesenski termin ob 2.00 in spomladanski ob 3.00. Preizkus preveri napredovanje za pet datotek oziroma zadnji krajši sklop, isto časovno oznako, skupno število in števila zapisov v vseh sklopih. Zaprtje pogleda ustavi nadaljnje zahteve.
 - Lokalno je uspelo 11 preizkusov kopiranja in obnovitve na simuliranem Drivu, 39 mobilnih in 242 za Windows z dvema preskočenima. V simulaciji je skrbnik preveril šest datotek, drugi račun je dobil zavrnitev. Urnik v izoliranem okolju ostaja izključen. Dejanski nočni zagon in obnovljivost produkcijske kopije nista preverjena. Brez pisanja v Drive ali proizvodno bazo.
+
+### Uskladitev preizkusa Windows
+
+- Simulirani strežnik pri poskusni obnovitvi vrne čas kopije v obliki ISO kot dejanski vmesnik. Dodan je preizkus zavrnitve neveljavnega datuma. Vseh pet lokalnih preizkusov preverjanja kopij je uspelo.
