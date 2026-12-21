@@ -19,7 +19,14 @@ export function createSupabaseTransport({client,userId,workspaceId,allowWrite=fa
     catch(error){if(!String(error.message).includes('SYNC_CONFLICT')||attempt===4)throw error;}
    }
   },
-  async read(){await authorize();const {data,error}=await client.from('business_data').select('data,revision').eq('id',workspaceId).single();if(error)throw Error(error.message);if(!data?.data||!Number.isSafeInteger(data.revision)||data.revision<0)throw Error('Invalid remote state');return data;},
+  async read(){
+   await authorize();
+   const {data,error}=await client.from('business_data').select('data,revision').eq('id',workspaceId).single();
+   if(error)throw Error(error.message);
+   await authorize();
+   if(!data?.data||typeof data.data!=='object'||Array.isArray(data.data)||!Object.keys(data.data).length||!Number.isSafeInteger(data.revision)||data.revision<0)throw Error('Invalid remote state');
+   return data;
+  },
   async write(data,revision){
    if(!allowWrite)throw Error('Test writes disabled');
    if(!Number.isSafeInteger(revision)||revision<0||!data||Object.hasOwn(data,'previewPhotos')||Object.hasOwn(data,'previewPhotoDeletes'))throw Error('Invalid upload');

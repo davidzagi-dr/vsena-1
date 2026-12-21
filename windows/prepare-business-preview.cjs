@@ -41,6 +41,7 @@ html=html.replace(/<\/body><\/html>\s*$/, `<script type="module">
 import {createOfflineSession} from "./offline-session.mjs";
 import {openBusinessAdapter} from "./offline-business-adapter.mjs";
 import {openBusinessPhotos} from "./offline-business-photos.mjs";
+import {mountConnectionCheck} from "./offline-connection-check.mjs";
 import {protectSaves} from "./offline-save-recovery.mjs";
 import {openPreviewSyncBridge} from "./offline-preview-sync-bridge.mjs";
 import {openAuthenticatedBusinessBridge} from "./offline-authenticated-business-bridge.mjs";
@@ -440,6 +441,7 @@ gate.querySelector('form').onsubmit=async e=>{
   window.zagReleaseDesktopUpdate=()=>updateGuard.release();
   window.zagReadyDesktopUpdate=()=>updateGuard.ready();
  }
+ mountConnectionCheck(identity,()=>bridge.data);
  void photos.drain().catch(()=>{});
  mountDesktopGoogle(mobileIntegrationPreview?null:identity,window.zagGoogleServices);
  if(!mobileIntegrationPreview&&googleBuild?.kind==='isolated'){

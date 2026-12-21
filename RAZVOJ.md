@@ -686,3 +686,9 @@ Bančna povezava je na željo uporabnika izpuščena. Spremembe so samo na windo
 - Cele mere z ene naprave se lahko združijo z neodvisnimi opombami ali rokom druge naprave. Dve različni predlogi mer za isti projekt se obravnavata kot dve različici vseh mer. Uporabnik izbere eno od njiju. Sprememba stranke hkrati s spremembo mer zahteva ločen pregled. Pravila za finančne dokumente ostajajo enaka.
 - Pri izbiri med spornimi polji ni vnaprej izbrane vrednosti. Potrditev je mogoča po izbiri vseh prikazanih vrednosti. Preizkusi na simuliranih napravah vključujejo sočasni zapis, prekinitev, obnovitev osnutka po zagonu in spremembo izbire pred potrditvijo.
 - Lokalno je uspelo 220 preizkusov Windows z dvema preskočenima in 38 mobilnih preizkusov. Brez produkcijske povezave ali sprememb nastavitev.
+
+## 21. 12. 2026 – Primerjava naprave in skupne testne zbirke
+
+- V povezanih testnih paketih Windows in mobilne aplikacije je v Nastavitvah gumb »Preveri povezavo«. Prikaže različico strežnika, števila zapisov in primerjavo vsebine strank, projektov, ponudb in računov. Vrstni red zapisov šteje, vrstni red ključev ne. Preverjanje ne zapisuje podatkov in ne zajema datotek.
+- Po branju podatkov se še enkrat preverita račun in odobritev. Ob zamenjavi računa ali preklicu dostopa se odgovor zavrže. Prazen objekt, polje ali neveljavna vrednost namesto zbirke se zavrne.
+- Lokalno je uspelo 225 testov za Windows (2 preskočena) in 38 mobilnih, vključno s preverjanjem gumba brez zapisov v simuliranem okolju. Paketi ostajajo omejeni na windows-test. Za preizkus na fizičnih napravah še potrebujemo ločeno okolje ter dva odobrena testna računa.

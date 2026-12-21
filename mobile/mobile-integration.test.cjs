@@ -180,6 +180,14 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  const a=await profile('Pixel 7'),b=await profile('iPhone 13');
  await signIn(a.page,'a');
  await signIn(b.page,'b');
+ await a.page.evaluate(()=>go('settings'));
+ const check=a.page.locator('#shared-connection');
+ await check.getByRole('button',{name:'Preveri povezavo'}).click({timeout:5000});
+ await check.getByText('Različica 0',{exact:false}).waitFor({timeout:5000});
+ assert.match(await check.innerText(),/Projekti.*0.*0.*enako/);
+ assert.deepEqual(writes,[]);
+ await a.page.evaluate(()=>go('home'));
+ await check.waitFor({state:'detached',timeout:5000});
  async function testStorageFailure(page,value){
   await page.evaluate(async note=>{
    const original=IDBObjectStore.prototype.put;
