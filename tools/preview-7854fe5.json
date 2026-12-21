@@ -1,0 +1,17 @@
+{
+  "revision": "7854fe59c7ff1e58de6e4ab688b68b93d8b76755",
+  "archives": {
+    "windows": {
+      "id": 17410784597,
+      "sha256": "cfd9743433b3526def5f0c1a662d9728effb34f9f03e7aed275a23d5423136ab"
+    },
+    "android": {
+      "id": 17411128633,
+      "sha256": "529747befffb43c1ce5616543d83a36ac588496e16d69b3d7d68828bbb4915e2"
+    },
+    "ios": {
+      "id": 17410578760,
+      "sha256": "4d80248871d67b335ae92ca8e9308541ed1b7fdeb5518bafdae74d438f02d449"
+    }
+  }
+}

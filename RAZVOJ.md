@@ -658,3 +658,10 @@ Bančna povezava je na željo uporabnika izpuščena. Spremembe so samo na windo
 - Obrazec ponudbe ob prehodu v plačano stanje shrani datum, ob ponovnem shranjevanju ohrani že vpisani datum in ob umiku plačila počisti datum. Odpiranje potrjene ponudbe ohrani njeno stanje. Samodejni zamudniki izključujejo zapise brez številke.
 - Razširjen preizkus Windows s simulirano povezavo preverja projekt, stranko, izmere, koledar, ponudbo, popust, izdajo in plačilo testnega računa, enkratno štetje prihodkov, koš in vnovični zagon brez povezave. Preizkus uporablja samo izmišljene podatke.
 - Lokalno je uspelo 207 testov Windows z dvema preskočenima in vseh 38 mobilnih testov. Dodana sta preverjanje poletnega časa in prehod s 31. decembra na 1. januar v Sloveniji.
+
+## 21. 12. 2026 – Točka 12 – Predaja testnih paketov 7854fe5
+
+- [Navodila za namestitev in preizkus](PREIZKUS-7854fe5.md) opisujejo lokalne pakete Windows in Android, arhiv arm64 ter simulator iOS. Paketi so izdelani iz 7854fe59c7ff1e58de6e4ab688b68b93d8b76755. Ta sprememba dodaja orodje za predajo, preizkuse in navodila brez poseganja v izvorno kodo nameščenega programa.
+- Orodje tools/prepare-preview.py preveri vse tri izvorne ZIP-e, revizijo, notranje vsote in mobilna profila. Dve pripravi sta dali štiri bajtno enake datoteke. Štirje negativni testi so uspeli.
+- V gradnji Windows je uspelo 209 testov brez preskokov, tudi priprava sistemskih obvestil brez dostave. Namestitev, nadgradnja in ponovna namestitev so ohranile šifriran projekt s priponko. Mobilna preizkusa sta uspela na emulatorju Android in simulatorju iOS. Ponovljenih je bilo 21 preizkusov za Google in Drive ter dva za ločitev obvestil.
+- Fizične naprave, podpisana distribucija, aktivna dostava obvestil pri zaprtem programu, povezava Google in obnova na novi napravi še niso potrjene. Prehod v produkcijo ni izveden.
