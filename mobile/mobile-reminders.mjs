@@ -90,25 +90,33 @@ export async function controller(plugin,session,read,clock=Date.now){
   tail=task.catch(()=>{});
   return task;
  }
+ const history=now=>new Map([...links].filter(([id])=>recent(id,now)));
+ async function saveLinks(next){
+  if(JSON.stringify([...links])===JSON.stringify([...next]))return;
+  await persist(enabled,rules,next);
+  links=next;
+ }
+ async function blocked(){
+  verified=false;overflow=0;
+  // Capture the cutoff before waiting for native cancellation.
+  const past=history(clock());
+  await reconcile(plugin,[]);
+  await saveLinks(past);
+  return 'Obvestila so blokirana. Preveri dovoljenja telefona.';
+ }
  async function refresh(){
   verified=false;overflow=0;
   if(!enabled)return 'Opomniki so izklopljeni.';
-  if((await plugin.checkPermissions()).display!=='granted'){
-   await reconcile(plugin,[]);
-   return 'Obvestila so blokirana. Preveri dovoljenja telefona.';
-  }
+  if((await plugin.checkPermissions()).display!=='granted')return blocked();
   let rows,next;
   await reconcile(plugin,have=>{
    const now=clock(),batch=schedule(read(),rules,now,have);
-   next=new Map([...links].filter(([id])=>recent(id,now)));
+   next=history(now);
    for(const [id,keys] of batch.links)next.set(id,keys);
    rows=batch.rows;overflow=batch.deferred;
    return rows;
   });
-  if(JSON.stringify([...links])!==JSON.stringify([...next])){
-   await persist(enabled,rules,next);
-   links=next;
-  }
+  await saveLinks(next);
   verified=true;
   const summary=rows.length?'Načrtovanih terminov na telefonu: '+rows.length+'.':'V naslednjih 30 dneh ni novih terminov.';
   return summary+(overflow?' Dodatni termini brez potrditve: '+overflow+'. Ko minejo prvi termini, znova odpri aplikacijo.':'');
@@ -136,7 +144,7 @@ export async function controller(plugin,session,read,clock=Date.now){
   apply:(active,next)=>queue(async()=>{
    if(typeof active!=='boolean'||!engine.validRules(next))throw Error('Preveri nastavitve.');
    if(active&&(await plugin.checkPermissions()).display!=='granted'&&
-      (await plugin.requestPermissions()).display!=='granted')return 'Dovoljenje ni bilo odobreno.';
+      (await plugin.requestPermissions()).display!=='granted')return enabled?blocked():'Dovoljenje ni bilo odobreno.';
    verified=false;
    if(!active)await reconcile(plugin,[]);
    const retained=active?links:new Map();

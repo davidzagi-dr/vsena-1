@@ -47,6 +47,40 @@ module.exports=async t=>{
   f.permit('denied');await c.refresh();assert.deepEqual([...f.ids],[42]);
   assert.deepEqual(f.counts(),[1,1]);
  });
+ await t.test('revocation removes cancelled slots across restart but keeps earlier history',async()=>{
+  for(const manual of [false,true]){
+   const f=fake();f.permit('granted');
+   const data={calendarTasks:[task,{...task,id:'later',date:'2026-03-30'}]};
+   let time=now;
+   const open=()=>f.open(()=>data,()=>time);
+   const c=await open();
+   await c.apply(true,defaults);
+   const [first,later]=c.agenda();
+   const tap=slot=>({actionId:'tap',notification:{id:1400000000+slot.at/60000}});
+   time=first.at+1000;
+   f.permit('denied');
+   const message=manual?await c.apply(true,defaults):await c.refresh();
+   assert.match(message,/blokirana/);
+   assert.deepEqual([...f.ids],[42]);
+   assert.deepEqual(c.agenda(),[first]);
+   time=later.at+1000;
+   const reopened=await open();
+   assert.deepEqual(reopened.agenda(),[first]);
+   assert.deepEqual(reopened.tapped(tap(later)),[]);
+   assert.deepEqual(reopened.tapped(tap(first)),first.records);
+   assert.deepEqual(f.counts(),[Number(manual),1]);
+  }
+ });
+ await t.test('permission restored before the deadline schedules the cancelled slot again once',async()=>{
+  const f=fake();f.permit('granted');
+  const c=await f.open(fixture);
+  await c.apply(true,defaults);
+  const original=c.agenda();
+  f.permit('denied');await c.refresh();
+  f.permit('granted');await c.refresh();await c.refresh();
+  assert.deepEqual(c.agenda(),original);
+  assert.deepEqual(f.counts(),[0,2]);
+ });
  await t.test('relaunch, concurrent refresh, changed date, delete and switch off',async()=>{
   const data=fixture(),f=fake();f.permit('granted');
   await (await f.open(()=>data)).apply(true,defaults);
