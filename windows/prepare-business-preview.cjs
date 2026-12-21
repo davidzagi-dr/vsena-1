@@ -41,6 +41,7 @@ html=html.replace(/<\/body><\/html>\s*$/, `<script type="module">
 import {createOfflineSession} from "./offline-session.mjs";
 import {openBusinessAdapter} from "./offline-business-adapter.mjs";
 import {openBusinessPhotos} from "./offline-business-photos.mjs";
+import {createAccessGuard,lockWorkspace,forgetOfflineAccess} from "./offline-access-guard.mjs";
 import {mountConnectionCheck} from "./offline-connection-check.mjs";
 import {protectSaves} from "./offline-save-recovery.mjs";
 import {openPreviewSyncBridge} from "./offline-preview-sync-bridge.mjs";
@@ -270,7 +271,16 @@ gate.querySelector('form').onsubmit=async e=>{
  const notice=document.createElement('button');notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;notice.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';
  const syncBadge=document.createElement('span');syncBadge.style.cssText='position:fixed;bottom:8px;left:12px;z-index:2147483646;background:var(--card,#fff);color:var(--text,#222);padding:6px 10px;border-radius:6px';syncBadge.setAttribute('role','status');mountSyncControls(syncBadge,notice);
  const labels={offline:'Brez povezave',syncing:'Sinhronizacija …',synced:'Sinhronizirano',pending:'Čaka na sinhronizacijo',retry:'Napaka prenosa – ponovni poskus',conflict:'Potreben pregled sprememb','auth-required':'Potrebna ponovna prijava',initialized:'Podatki naloženi'};
+ const guard=createAccessGuard(identity.client,identity.userId,()=>{
+  lockWorkspace(identity.userId,async()=>{
+   const settled=await Promise.allSettled([remembered.forget(),notifications?.disableForLogout?.(),window.zagPreviewFlush?.()]);
+   await notifications?.close();
+   await auth.logout();
+   if(settled.some(result=>result.status==='rejected'))throw Error('Zaključek seje ni potrjen.');
+  });
+ });
  const bridge=await openAuthenticatedBusinessBridge({...identity,session:syncSession,online:()=>navigator.onLine,events:window,onStatus:s=>{gate.querySelector('[role=status]').textContent=s;syncBadge.textContent=saveBlocked&&s!=='conflict'?'Ni shranjeno na napravi':labels[s]||s;},onData:snapshot=>{if(!ready)return;void notifications?.refresh?.();incoming=snapshot;incomingVersion=localVersion;notice.hidden=false;}});
+ guard.ensureOpen();
  localStorage.setItem('windows-test-user:'+email,identity.userId);
  db=bridge.data;
  window.zagIssueInvoice=async id=>{
@@ -501,7 +511,9 @@ gate.querySelector('form').onsubmit=async e=>{
   return snapshot;
  }});
  mountDesktopGoogle(null);gate.close();}
- catch(error){console.error('Preview unlock failed:',error);if(notifications)await notifications.close().catch(()=>{});if(session)await session.close().catch(()=>{});if(photoSession)await photoSession.close().catch(()=>{});if(catalogSession)await catalogSession.close().catch(()=>{});if(syncSession)await syncSession.close().catch(()=>{});if(remembered)await remembered.close().catch(()=>{});if(auth)await auth.logout().catch(()=>{});
+ catch(error){
+ if(error?.deniedUserId)try{forgetOfflineAccess(localStorage,error.deniedUserId);}catch{}
+ console.error('Preview unlock failed:',error);if(notifications)await notifications.close().catch(()=>{});if(session)await session.close().catch(()=>{});if(photoSession)await photoSession.close().catch(()=>{});if(catalogSession)await catalogSession.close().catch(()=>{});if(syncSession)await syncSession.close().catch(()=>{});if(remembered)await remembered.close().catch(()=>{});if(auth)await auth.logout().catch(()=>{});
  gate.querySelector('[role=status]').textContent=error?.name==='OperationError'?'Napačno lokalno geslo ali poškodovana shramba.':error.message||'Odklepanje ni uspelo.';}
  finally{input.value='';if(connected)gate.querySelector('[name=loginPassword]').value='';button.disabled=false;}
 };

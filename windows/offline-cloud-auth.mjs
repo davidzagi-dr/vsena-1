@@ -28,6 +28,8 @@ export function createDesktopAuth(createClient, config, trustedPolicy, mobileSta
  async function approved(userId){
   if(!userId)throw Error('Prijava ni uspela.');
   const approval=await verifyRead(()=>client.from('app_users').select('user_id').eq('user_id',userId).maybeSingle());
+  if(!approval.error&&approval.data===null&&(approval.status===undefined||approval.status===200))
+   throw Object.assign(Error('Uporabnik ni odobren.'),{deniedUserId:userId});
   if(approval.error||approval.data?.user_id!==userId)throw Error('Uporabnik ni odobren.');
   return {client,userId};
  }

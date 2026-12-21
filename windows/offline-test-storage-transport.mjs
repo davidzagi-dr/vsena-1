@@ -1,3 +1,4 @@
+import {createAccessGuard} from './offline-access-guard.mjs';
 const bucketName='windows-test-attachments';
 const segment=value=>{if(typeof value!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(value))throw Error('Neveljaven ID priponke ali projekta.');return value;};
 function originalFilename(value){
@@ -7,12 +8,7 @@ function originalFilename(value){
 }
 export function createTestStorageTransport({client,userId,workspaceId}){
  if(workspaceId!=='windows-test'||!userId)throw Error('Zahtevana je ločena testna baza.');
- async function authorize(){
-  const {data,error}=await client.auth.getUser();
-  if(error||data?.user?.id!==userId)throw Error('AUTH_REQUIRED');
-  const approval=await client.from('app_users').select('user_id').eq('user_id',userId).maybeSingle();
-  if(approval.error||approval.data?.user_id!==userId)throw Error('AUTH_REQUIRED');
- }
+ const authorize=createAccessGuard(client,userId);
  return {
  async listDeletions(projectId){
   await authorize();const project=segment(projectId),entries=[];
@@ -22,6 +18,7 @@ export function createTestStorageTransport({client,userId,workspaceId}){
    for(const row of data||[])entries.push(segment(row.attachment_id));
    if(!data||data.length<100)break;
   }
+  await authorize();
   return entries;
  },
  async markDeleted(projectId,id){
@@ -38,6 +35,7 @@ export function createTestStorageTransport({client,userId,workspaceId}){
    for(const item of data||[]){if(!item.id)continue;entries.push({id:segment(item.name),projectId,name:item.name,type:item.metadata?.mimetype||'application/octet-stream'});}
    if(!data||data.length<100)break;
   }
+  await authorize();
   return entries;
  },
  async download(projectId,id){
@@ -48,6 +46,7 @@ export function createTestStorageTransport({client,userId,workspaceId}){
   if(file.error||!(file.data instanceof Blob))throw Error(file.error?.message||'Prenos ni uspel.');
   // A transient metadata failure must not permanently cache the storage ID as the display name.
   if(info.error)throw Error(info.error.message||'Podatki priponke niso dosegljivi.');
+  await authorize();
   return {blob:file.data,name:originalFilename(info.data?.metadata?.originalFilename)||id};
  },
  async send({projectId,id,name,blob}){

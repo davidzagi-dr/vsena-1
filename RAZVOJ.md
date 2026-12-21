@@ -692,3 +692,9 @@ Bančna povezava je na željo uporabnika izpuščena. Spremembe so samo na windo
 - V povezanih testnih paketih Windows in mobilne aplikacije je v Nastavitvah gumb »Preveri povezavo«. Prikaže različico strežnika, števila zapisov in primerjavo vsebine strank, projektov, ponudb in računov. Vrstni red zapisov šteje, vrstni red ključev ne. Preverjanje ne zapisuje podatkov in ne zajema datotek.
 - Po branju podatkov se še enkrat preverita račun in odobritev. Ob zamenjavi računa ali preklicu dostopa se odgovor zavrže. Prazen objekt, polje ali neveljavna vrednost namesto zbirke se zavrne.
 - Lokalno je uspelo 225 testov za Windows (2 preskočena) in 38 mobilnih, vključno s preverjanjem gumba brez zapisov v simuliranem okolju. Paketi ostajajo omejeni na windows-test. Za preizkus na fizičnih napravah še potrebujemo ločeno okolje ter dva odobrena testna računa.
+
+## 21. 12. 2026 – Preklic dostopa med delom z dvema računoma
+
+- V povezani testni različici za Windows in telefone preverjanje poslovnih podatkov in priponk uporablja isti zaklep seje. Ko preverjanje zazna drug račun ali potrjeno odsotnost odobritve, aplikacija skrije vsebino, odstrani bližnjice za lokalni vstop tega uporabnika in zahteva spletno prijavo. Šifrirane zbirke ostanejo na napravi.
+- Po prenosu datoteke in seznamov se odobritev preveri znova. Zapoznel uspešen odgovor ne odklene seje. Ob začasni napaki preverjanja se zahteva zavrne brez odstranitve lokalnega dostopa. Povsem nepovezana naprava ne more sama zaznati preklica.
+- V simulaciji dveh računov je drugi po zaklepu prvega ohranil dostop. Lokalno je uspelo 229 testov za Windows (2 preskočena) in 38 mobilnih. Ločenega projekta ali razvojne veje Supabase še ni. Preizkus na fizičnih napravah ostaja odprt. Produkcijskih podatkov in nastavitev nismo spreminjali.

@@ -40,6 +40,7 @@ test('mobile integration cannot accidentally generate a production or ambiguous 
 
 test('two mobile profiles use the real isolated SDK and reconcile offline records after reauthentication',async t=>{
  const errors=[],writes=[],objects=new Map();
+ let revoked=null;
  let lostUploadResponse=false;
  const deletions=new Map();
  let state={revision:0,data:{projects:[],clients:[],offers:[],invoices:[],expenses:[],calendarTasks:[],shoppingList:[],trash:[]}};
@@ -66,7 +67,7 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
    if(url.pathname==='/auth/v1/user')return response(users[who]);
    if(url.pathname==='/rest/v1/app_users'){
     assert.equal(url.searchParams.get('user_id'),'eq.'+users[who].id);
-    return response(who==='pending'?[]:[{user_id:users[who].id}]);
+    return response(who==='pending'||who===revoked?[]:[{user_id:users[who].id}]);
    }
    assert.notEqual(who,'pending');
    if(url.pathname==='/rest/v1/business_data'){
@@ -178,8 +179,28 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  assert.equal(await rejected.page.evaluate(()=>typeof window.zagPreviewSave),'undefined');
  await rejected.context.close();
  const a=await profile('Pixel 7'),b=await profile('iPhone 13');
- await signIn(a.page,'a');
  await signIn(b.page,'b');
+ const extra=await profile('Pixel 7');
+ await signIn(extra.page,'a');
+ await extra.page.evaluate(()=>go('settings'));
+ revoked='a';
+ await extra.page.locator('#shared-connection button').click();
+ const lock=extra.page.locator('#access-lock');
+ await lock.waitFor();
+ await extra.page.keyboard.press('Escape');
+ assert.equal(await lock.isVisible(),true);
+ assert.equal(await extra.page.locator('#app').isVisible(),false);
+ assert.equal(await extra.page.evaluate(email=>localStorage.getItem('windows-test-user:'+email),users.a.email),null);
+ await b.page.evaluate(()=>go('settings'));
+ await b.page.locator('#shared-connection button').click();
+ await b.page.locator('#shared-connection').getByText(/Različica 0/).waitFor();
+ assert.equal(await b.page.locator('#access-lock').count(),0);
+ await b.page.evaluate(()=>go('home'));
+ await lock.getByRole('button').click();
+ await extra.page.locator('dialog[open] [name=email]').waitFor();
+ await extra.context.close();
+ revoked=null;
+ await signIn(a.page,'a');
  await a.page.evaluate(()=>go('settings'));
  const check=a.page.locator('#shared-connection');
  await check.getByRole('button',{name:'Preveri povezavo'}).click({timeout:5000});

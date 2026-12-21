@@ -1,13 +1,9 @@
+import {createAccessGuard} from './offline-access-guard.mjs';
 import {issueTestInvoice} from './offline-test-invoice-number.mjs';
 // Authenticated transport; existing workspace is opt-in and read-only.
 export function createSupabaseTransport({client,userId,workspaceId,allowWrite=false,allowExistingRead=false}){
  if(!userId||!workspaceId||(workspaceId==='zagorc'&&(!allowExistingRead||allowWrite)))throw Error('Isolated test workspace required');
- async function authorize(){
-  const {data,error}=await client.auth.getUser();
-  if(error||data?.user?.id!==userId)throw Error('AUTH_REQUIRED');
-  const approval=await client.from('app_users').select('user_id').eq('user_id',userId).maybeSingle();
-  if(approval.error||approval.data?.user_id!==userId)throw Error('AUTH_REQUIRED');
- }
+ const authorize=createAccessGuard(client,userId);
  const transport={
   async issueTestInvoice(id,year){
    if(workspaceId!=='windows-test'||!allowWrite)throw Error('Zahtevano je testno okolje.');
