@@ -179,13 +179,17 @@ test('emulated mobile screen stays usable and saves through the real encrypted b
    assert.equal(exported.subarray(0,5).toString(),'%PDF-');
    assert.ok(exported.length>500);
    await exportDialog.getByRole('button',{name:'Zapri'}).click();
+   await offer.getByRole('button',{name:'Shrani ponudbo',exact:true}).click();
+   await page.locator('tr.project-row').filter({hasText:'Synthetic PDF client'}).first().click();
+   await page.getByRole('button',{name:/Naredi račun/}).waitFor();
    await offer.getByRole('button',{name:/Dodaj postavko/}).click();
    await offer.locator('[aria-label="Opis"]').last().fill('Montaža');
    await offer.locator('[aria-label="Cena"]').last().fill('25');
    await offer.locator('[aria-label="Količina"]').last().fill('3');
    await offer.locator('[name=discount]').fill('10');
    await offer.locator('[name=vat]').selectOption('9.5');
-   await offer.getByRole('button',{name:'Shrani in pripravi račun s postavkami'}).click();
+   if(name==='Pixel 7')await page.getByRole('button',{name:/Naredi račun/}).click();
+   else await offer.getByRole('button',{name:'Shrani in pripravi račun s postavkami'}).click();
    await page.getByRole('button',{name:'Izdaj račun',exact:true}).waitFor();
    assert.equal(await offer.locator('[name=number]').inputValue(),'');
    assert.equal(await offer.locator('[name=discount]').inputValue(),'10');

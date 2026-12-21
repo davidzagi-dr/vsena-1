@@ -647,3 +647,5 @@ Za 83824da je uspelo vseh osem postopkov na GitHubu, tudi [202 testa Windows in 
 - Obrazec ponudbe omogoča shranjevanje s pripravo računa s postavkami ali zbirnega računa. Pri prenosu vseh postavk se ohranijo količine, enote, cene, popust in DDV. Prva vrstica vsebuje tudi sklic na ponudbo. Zbirna postavka že vključuje popust.
 - Hitri prenos s seznama ali iz projekta pri več postavkah prenese vse, pri eni ohrani zbirno obliko. Ponoven prenos odpre obstoječi račun brez prepisovanja. Novi osnutek nima številke ali datuma plačila. Izdaja še vedno zahteva ločeno potrditev.
 - Lokalno je uspelo 204 testov Windows z dvema preskočenima in vseh 38 mobilnih testov. V brskalniku brez omrežja smo preverili 125 + 3 × 25 EUR, 10 % popusta, osnovo 180 EUR in 197,10 EUR z 9,5 % DDV. Uporabili smo le izmišljene podatke.
+
+- Po preizkusu Windows je zgornji gumb Naredi račun spet na prvotnem mestu. Preveri in shrani odprti obrazec pred prenosom. Mobilni test odpre shranjeno ponudbo, dopiše montažo in preveri tako zgornjo bližnjico kot izrecni prenos vseh postavk.
