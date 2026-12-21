@@ -679,3 +679,10 @@ Bančna povezava je na željo uporabnika izpuščena. Spremembe so samo na windo
 - Po neuspešnem preverjanju se prejšnji paket odstrani. Potekle posodobitve ni mogoče izbrati. Pred zagonom namestitve se znova preverijo zaklep urejanja, stanje sinhronizacije, različica lokalnih zapisov in spremembe vrste priponk. Ob spremembi se namestitev ustavi, urejevalnik pa sprosti.
 - Dodani so preizkusi prekinjenega prenosa, omejitve poskusov, izhoda, poteka veljavnosti in zavrnitve namestitve ob poznih spremembah. Preizkus aplikacije Windows po pripravi posodobitve doda prenos praznega testnega osnutka in zahteva ponovno pripravo.
 - Lokalno je uspelo 214 testov, dva sta bila preskočena. Posodobitev še vedno zahteva odobritev ob izhodu. Noben vir izdaj ali produkcijska nastavitev ni bil spremenjen.
+
+## 21. 12. 2026 – Sočasno shranjevanje projekta na telefonu in računalniku
+
+- Če druga naprava shrani spremembe med branjem in zapisom, aplikacija ponovno prebere novejšo različico in primerja spremembe. Ob ponavljajočih se sočasnih zapisih po največ treh poskusih ohrani čakajoči zapis za naslednji cikel. Zastareli odgovor ne sproži takojšnjega ponovnega pošiljanja.
+- Cele mere z ene naprave se lahko združijo z neodvisnimi opombami ali rokom druge naprave. Dve različni predlogi mer za isti projekt se obravnavata kot dve različici vseh mer. Uporabnik izbere eno od njiju. Sprememba stranke hkrati s spremembo mer zahteva ločen pregled. Pravila za finančne dokumente ostajajo enaka.
+- Pri izbiri med spornimi polji ni vnaprej izbrane vrednosti. Potrditev je mogoča po izbiri vseh prikazanih vrednosti. Preizkusi na simuliranih napravah vključujejo sočasni zapis, prekinitev, obnovitev osnutka po zagonu in spremembo izbire pred potrditvijo.
+- Lokalno je uspelo 220 preizkusov Windows z dvema preskočenima in 38 mobilnih preizkusov. Brez produkcijske povezave ali sprememb nastavitev.

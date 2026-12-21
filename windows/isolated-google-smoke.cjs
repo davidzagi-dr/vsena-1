@@ -400,7 +400,10 @@ async function run(){
       return true;
     };});
     await conflict.getByRole('button',{name:'Predogled mojih sprememb'}).click();
-    await conflict.getByRole('button',{name:'Potrdi združene podatke'}).click();
+    const acceptMerge=conflict.getByRole('button',{name:'Potrdi združene podatke'});
+    assert.equal(await acceptMerge.isDisabled(),true);
+    await conflict.getByRole('combobox',{name:/Lokacija objekta/}).selectOption('mine');
+    await acceptMerge.click();
     await conflict.waitFor({state:'hidden'});
     await until(()=>remote.data.projects.find(p=>p.id===id)?.objectLocation==='Offline same-field edit','explicit resolution');
     assert.equal(remote.data.projects.find(p=>p.id===idB)?.objectLocation,'Online location');

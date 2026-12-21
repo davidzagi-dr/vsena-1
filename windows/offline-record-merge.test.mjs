@@ -44,3 +44,32 @@ test('structural edits, new ID collisions and invalid field types still stop',()
  }
  assert.throws(()=>mergeRecords({projects:[]},wrap({name:'A'}),wrap({notes:'B'})),/SYNC_CONFLICT/);
 });
+
+test('one whole measurement sheet merges with notes and a deadline in either order',()=>{
+ const wrap=(measurements,notes='A',deadline='')=>({projects:[{id:'p',measurements,notes,deadline}]});
+ const sheet=qty=>({POLICE:{rows:[{qty,length:133,width:34}]}});
+ for(const original of [undefined,{},sheet(1)]){
+  const before=wrap(original),local=wrap(sheet(2)),remote=wrap(original,'Montaža','2027-01-08');
+  for(const [a,b] of [[local,remote],[remote,local]]){
+   const result=mergeRecords(before,a,b);
+   assert.deepEqual(result,wrap(sheet(2),'Montaža','2027-01-08'));
+   result.projects[0].measurements.POLICE.rows[0].qty=99;
+   assert.equal(local.projects[0].measurements.POLICE.rows[0].qty,2);
+  }
+ }
+});
+test('competing measurements require selection of a whole workbook and keep independent notes',()=>{
+ const wrap=(a,b,notes='')=>({projects:[{id:'p',measurements:{A:{a},B:{b}},notes}]});
+ const base=wrap(1,1),local=wrap(2,1,'Pozor'),remote=wrap(1,3);
+ for(const prefer of [false,true])assert.throws(()=>mergeRecords(base,local,remote,prefer),/SYNC_CONFLICT/);
+ assert.throws(()=>mergeRecords(base,local,remote,true,()=>''),/Izberi/);
+ assert.deepEqual(mergeRecords(base,local,remote,true,f=>{
+  assert.equal(f.key,'measurements');return 'theirs';
+ }),wrap(1,3,'Pozor'));
+ assert.deepEqual(mergeRecords(base,local,remote,true,()=> 'mine'),local);
+});
+test('a change of client cannot silently take measurements from the other project version',()=>{
+ const wrap=(qty,client)=>({projects:[{id:'p',measurements:{A:{qty}},client}]});
+ const base=wrap(1,'first'),local=wrap(2,'first'),remote=wrap(3,'second');
+ assert.throws(()=>mergeRecords(base,local,remote,true,()=>assert.fail()),/SYNC_CONFLICT/);
+});

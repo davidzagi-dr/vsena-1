@@ -61,3 +61,47 @@ test('four devices converge on one project after offline edits, lost confirmatio
  }
  assert.equal(server.writes,4);
 });
+
+test('simultaneous writes re-read the winning revision, keeping notes and measurements',async()=>{
+ const server=cloud(),a=await openSyncState(disk()),b=await openSyncState(disk());
+ const first=createSyncEngine(a,server),second=createSyncEngine(b,server);
+ await Promise.all([first.sync(),second.sync()]);
+ const phone=a.state.local,pc=b.state.local;
+ phone.projects[0].measurements={POLICE:{qty:5}};
+ pc.projects[0].notes='Montaža';
+ await Promise.all([a.edit(phone),b.edit(pc)]);
+ assert.deepEqual(await Promise.all([first.sync(),second.sync()]),['synced','synced']);
+ await Promise.all([first.sync(),second.sync()]);
+ assert.deepEqual(a.state.local,b.state.local);
+ assert.deepEqual(a.state.local.projects[0],{id:'a',n:0,measurements:{POLICE:{qty:5}},notes:'Montaža'});
+ assert.equal(server.writes,2);
+});
+test('competing writes to one field produce a durable review before pausing',async()=>{
+ const server=cloud(),store=disk(),a=await openSyncState(store);
+ const transport={read:server.read,async write(data,revision){
+  const other=await server.read();other.data.projects[0].notes='PC';
+  await server.write(other.data,revision);return server.write(data,revision);
+ }};
+ const engine=createSyncEngine(a,transport);await engine.sync();
+ const phone=a.state.local;phone.projects[0].notes='Telefon';await a.edit(phone);
+ await assert.rejects(engine.sync(),/SYNC_CONFLICT/);
+ const restored=(await openSyncState(store)).state;
+ assert.equal(restored.local.projects[0].notes,'PC');
+ assert.equal(restored.conflictDraft.data.projects[0].notes,'Telefon');
+ assert.equal(restored.pending,null);assert.equal(server.writes,1);
+});
+test('repeated write collisions and stale re-reads are bounded and retryable',async()=>{
+ for(const stale of [false,true]){
+  const server=cloud(),state=await openSyncState(disk());let attempts=0;
+  const engine=createSyncEngine(state,{read:server.read,async write(data,revision){
+   attempts++;
+   if(!stale){const other=await server.read();other.data.projects[1].n++;await server.write(other.data,revision);}
+   throw Error('SYNC_CONFLICT');
+  }});
+  await engine.sync();const local=state.state.local;local.projects[0].n=7;await state.edit(local);
+  await assert.rejects(engine.sync(),/SYNC_RETRY/);
+  assert.equal(attempts,stale?1:3);assert.ok(state.state.pending);
+  assert.equal(await createSyncEngine(state,server).sync(),'synced');
+  assert.equal((await server.read()).data.projects[0].n,7);
+ }
+});

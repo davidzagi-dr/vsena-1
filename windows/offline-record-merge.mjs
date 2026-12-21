@@ -21,13 +21,34 @@ const fields={
 function mergeFields(base,local,remote,path,preferLocal,resolveField){
  const allowed=fields[path];
  if(!allowed||!base||!local||!remote)return null;
+ // Keep an entire measurement workbook from one device. Never combine
+ // individual cells, a removal, or two competing sets of measurements.
+ let measurements,unsupported=false;
  const keys=new Set([...Object.keys(base),...Object.keys(local),...Object.keys(remote)]);
  for(const key of keys){
   const values=[base,local,remote].map(x=>Object.hasOwn(x,key)?x[key]:undefined);
   if(equal(values[0],values[1])&&equal(values[0],values[2]))continue;
-  if(!Object.hasOwn(allowed,key)||values.some(v=>v!==undefined&&typeof v!=='string'))return null;
+  if(path==='projects'&&key==='measurements'&&values.every(v=>v===undefined||
+    (v&&typeof v==='object'&&!Array.isArray(v)))&&(!values[0]||(values[1]&&values[2]))){
+   measurements=values;
+   continue;
+  }
+  if(!Object.hasOwn(allowed,key)||values.some(v=>v!==undefined&&typeof v!=='string'))unsupported=true;
+ }
+ if(unsupported){
+  if(path==='projects'&&!equal(local.measurements,remote.measurements))
+   throw Error('SYNC_CONFLICT: skupno preveri mere in druge spremembe projekta.');
+  return null;
  }
  const result=copy(base);
+ if(measurements){
+  const [before,mine,theirs]=measurements;
+  if(preferLocal&&resolveField&&!equal(mine,theirs)&&!equal(before,mine)&&!equal(before,theirs)){
+   const choice=resolveField({collection:path,id:base.id,name:base.name,key:'measurements',label:'Mere projekta',before:copy(before),mine:copy(mine),theirs:copy(theirs)});
+   if(!['mine','theirs'].includes(choice))throw Error('Izberi različico mer projekta.');
+   result.measurements=copy(choice==='mine'?mine:theirs);
+  }else result.measurements=choose(...measurements,path+'/'+base.id+'/measurements');
+ }
  for(const key of Object.keys(allowed)){
   const [before,mine,theirs]=[base,local,remote].map(x=>Object.hasOwn(x,key)?x[key]:undefined);
   let value;

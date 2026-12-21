@@ -327,13 +327,14 @@ gate.querySelector('form').onsubmit=async e=>{
     controls.style.cssText='display:grid;gap:12px;min-width:0;max-width:100%';
     const legend=document.createElement('legend');legend.textContent='Izberi vrednost za vsako sporno polje';controls.append(legend);
     const keyOf=f=>JSON.stringify([f.collection,f.id,f.key]);
-    const describe=v=>v===undefined?'Ni podatka':v===''?'Prazno':v;
+    const describe=v=>v===undefined?'Ni podatka':v===''?'Prazno':typeof v==='object'?JSON.stringify(v,null,2):v;
     let resolved=bridge.previewKeepMine(expected,f=>{
      const row=document.createElement('div'),label=document.createElement('label'),select=document.createElement('select');
      row.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;min-width:0';
      label.textContent=(f.name||f.id)+' · '+f.label+' ';
      select.setAttribute('aria-label',f.label+' – '+(f.name||f.id));
      select.style.cssText='width:100%;min-height:44px';
+     select.add(new Option('Izberi vrednost …',''));
      select.add(new Option('Moja vrednost','mine'));select.add(new Option('Druga vrednost','theirs'));
      label.append(select);row.append(label);
      for(const [text,value] of [['Prej',f.before],['Moja vrednost',f.mine],['Druga vrednost',f.theirs]]){
@@ -344,8 +345,17 @@ gate.querySelector('form').onsubmit=async e=>{
     const preview=document.createElement('pre');preview.textContent=JSON.stringify(resolved,null,2);preview.style.cssText='max-height:30vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere';
     const accept=document.createElement('button');accept.textContent='Potrdi združene podatke';
     if(choices.size){
-     dialog.append(controls);
+     const remaining=document.createElement('p');remaining.setAttribute('role','status');
+     dialog.append(controls,remaining);
+     const incomplete=()=>{
+      const count=[...choices.values()].filter(select=>!select.value).length;
+      remaining.textContent=count?'Število polj brez izbire: '+count:'Vsa sporna polja so izbrana.';
+      if(count){accept.disabled=true;preview.textContent='Za predogled izberi vrednost za vsako polje.';}
+      return count>0;
+     };
+     incomplete();
      controls.onchange=()=>{
+      if(incomplete())return;
       try{
        resolved=bridge.previewKeepMine(expected,f=>choices.get(keyOf(f))?.value);
        preview.textContent=JSON.stringify(resolved,null,2);accept.disabled=false;
@@ -354,6 +364,7 @@ gate.querySelector('form').onsubmit=async e=>{
     }
     mine.disabled=true;dialog.append(preview,accept);
     accept.onclick=async()=>{
+     if(accept.disabled||[...choices.values()].some(select=>!select.value))return;
      if(!confirm('Potrdi prikazane podatke? Uporabljene bodo prikazane vrednosti. Pri ostalih spornih zapisih ima prednost tvoja različica. Konfliktnih ponudb in računov ni mogoče samodejno prepisati.'))return;
      accept.disabled=true;keep.disabled=true;controls.disabled=true;
      try{await commitReview(expected,resolved);dialog.close();render();toast('Konflikt razrešen.');}

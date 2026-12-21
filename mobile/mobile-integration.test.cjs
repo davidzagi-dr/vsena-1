@@ -332,7 +332,17 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  assert.equal(state.data.projects.find(p=>p.id===projectId).objectLocation,'Online mobile field');
  await conflict.getByRole('button',{name:'Predogled mojih sprememb'}).tap();
  const notesChoice=conflict.getByRole('combobox',{name:/Opombe/});
+ const applyMerge=conflict.getByRole('button',{name:'Potrdi združene podatke'});
+ const locationChoice=conflict.getByRole('combobox',{name:/Lokacija objekta/});
+ assert.equal(await locationChoice.inputValue(),'');
+ assert.equal(await notesChoice.inputValue(),'');
  await notesChoice.selectOption('theirs');
+ assert.equal(await applyMerge.isDisabled(),true);
+ await locationChoice.selectOption('mine');
+ assert.equal(await applyMerge.isEnabled(),true);
+ await locationChoice.selectOption('');
+ assert.equal(await applyMerge.isDisabled(),true);
+ await locationChoice.selectOption('mine');
  const preview=JSON.parse(await conflict.locator('pre').last().textContent());
  const combined=preview.projects.find(p=>p.id===projectId);
  assert.equal(combined.notes,'Online mobile field notes');
