@@ -73,6 +73,7 @@
   show(file);
  }
  window.kamenMobilePdf=Object.freeze({
+  openFile:checkAndShow,
   setRenderer(callback,htmlCallback){render=callback;renderHtml=htmlCallback;},
   async measurements(html,projectName){
    if(!renderHtml)throw Error('Priprava PDF še ni na voljo.');

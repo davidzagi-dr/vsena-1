@@ -88,7 +88,7 @@ async function build({integration=false,nativeGoogle=false,env=process.env}={}){
     html=html.slice(0,from)+html.slice(to);
    }
    for(const [marker,replacement] of [
-    ['onclick="zagNewMail()">＋ Novo sporočilo','disabled>Pošta · samo branje'],
+
     ['onclick="window.zagGmailConnect(this)">Poveži Gmail račun','disabled>Gmail · samo branje']
    ]){
     assert.equal(html.split(marker).length,2,'Review read-only mailbox hook: '+marker);
@@ -98,6 +98,33 @@ async function build({integration=false,nativeGoogle=false,env=process.env}={}){
    assert.match(html,/connect-src 'self';/,'Mobile preview must not allow external connections');
    assert.ok(html.includes('TEST – samo izmišljeni podatki'));
   }
+  // Local draft uses the shared selectors and print renderers, with no send path.
+  for(const [start,end,replacement] of [
+   ['let zgSending=false;', 'const zgNode=', `window.zagPreviewMail=button=>{
+     const panel=button.closest('#zg-compose');
+     panel.dataset.changed='0';
+     return window.previewLocalMessage(button,mailState,[...zgFiles],zgDocumentPdf,zgPhotoPdf,getProjectAttachment,zgValidatePdf);
+    };
+`],
+   ['const seq=++zgSignatureSeq;', 'let zgFiles=[];', '};\n'],
+   ['onclick="zagSendMail(this)">Pošlji','</button></div><p class="help">Označene','onclick="zagPreviewMail(this)">Predogled sporočila']
+  ]){
+   const from=html.indexOf(start),to=html.indexOf(end,from);
+   assert.ok(from>=0&&to>from&&html.indexOf(start,from+1)<0,'Review local compose hook: '+start);
+   html=html.slice(0,from)+replacement+html.slice(to);
+  }
+  html=html.replace('Označene ponudbe, računi in fotografije se ob pošiljanju samodejno pretvorijo v ločene PDF-priponke.',
+   'Osnutek je na voljo do konca seje. Pošiljanje je izključeno.</p><p role="status" data-mail-status>')
+   .replace('window.zagNewMail=()=>{',`window.zagClearDraft=()=>{if(confirm('Počistim besedilo in vse izbrane priponke?'))window.zagNewMail();};
+    window.zagNewMail=()=>{`)
+   .replace('onclick="zagPreviewMail(this)">Predogled sporočila</button>', 'onclick="zagPreviewMail(this)">Predogled sporočila</button><button type="button" class="btn" onclick="zagClearDraft()">Počisti osnutek</button>')
+   .replace('function mailClient(v){','function mailClient(v){window.zagClearDeviceFiles?.();')
+   .replace('let zgFiles=[];', 'let zgFiles=[];window.zagClearDeviceFiles=()=>{zgFiles=[];};')
+   .replace('onclick="zagNewMail()">＋ Novo sporočilo','onclick="zagMailCompose()">Pripravi sporočilo')
+   .replace('window.zgSelectedAttachments=async function(){',`window.zgSelectedAttachments=async function(){
+    const panel=document.getElementById('zg-compose');if(panel)panel.dataset.changed='1';`)
+   .replace('</head>','<script defer src="./mobile-mail-preview.js"></script><style>#zgmail{grid-template-columns:minmax(0,1fr)!important}.zg-folders{flex-direction:row!important;overflow-x:auto}.zg-folders button{flex-shrink:0}#zg-compose .panel{min-width:0;overflow-wrap:anywhere}#zg-compose input,#zg-compose select{max-width:100%}#zg-compose .field{min-width:0}#zg-compose .actions{padding-bottom:env(safe-area-inset-bottom)}</style></head>');
+  assert.ok(!html.includes('zagSendMail(this)')&&!html.includes("zgCall({action:'send'"));
   if(!integration){
    // Bind only after the standalone encrypted adapter has opened successfully.
    const save='window.zagPreviewSave=async next=>{await adapter.save(next);await sync?.save(next);};';
@@ -140,7 +167,7 @@ async function build({integration=false,nativeGoogle=false,env=process.env}={}){
    if(!/^offline-[a-z-]+\.mjs$/.test(name))continue;
    await fs.writeFile(path.join(out,name),noBackend(await fs.readFile(path.join(root,'windows',name),'utf8')));
   }
-  for(const name of ['mobile.css','mobile-agenda.mjs','mobile-preview.js','mobile-pdf.js'])await fs.copyFile(path.join(__dirname,name),path.join(out,name));
+  for(const name of ['mobile.css','mobile-agenda.mjs','mobile-preview.js','mobile-pdf.js','mobile-mail-preview.js'])await fs.copyFile(path.join(__dirname,name),path.join(out,name));
   if(nativeStage){
    for(const name of ['mobile-oauth-handoff.mjs','native-google-flow.mjs']){
     await fs.copyFile(path.join(__dirname,name),path.join(out,name));

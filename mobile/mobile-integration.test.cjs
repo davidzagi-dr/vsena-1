@@ -12,7 +12,6 @@ const testPassword='synthetic-integration-password';
 const vault='synthetic-encrypted-profile';
 const users=Object.fromEntries(['a','b','pending'].map(id=>[id,{id:'mobile-'+id,email:id+'@example.invalid',aud:'authenticated',
  role:'authenticated',app_metadata:{},user_metadata:{},identities:[],created_at:'2026-12-01T00:00:00Z'}]));
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0ioAAAAASUVORK5CYII=','base64');
 const www=path.join(__dirname,'www-integration');
 const headers={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8',
  '.css':'text/css','.svg':'image/svg+xml','.jpg':'image/jpeg','.webmanifest':'application/manifest+json'};
@@ -40,7 +39,7 @@ test('mobile integration cannot accidentally generate a production or ambiguous 
 
 test('two mobile profiles use the real isolated SDK and reconcile offline records after reauthentication',async t=>{
  const errors=[],writes=[],objects=new Map();
- let revoked=null;
+ let revoked=null,revokeOnRead=false;
  let lostUploadResponse=false;
  let deletionWrites=0;
  const deletions=new Map();
@@ -83,6 +82,7 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
    }
    if(url.pathname==='/rest/v1/business_data'){
     assert.equal(url.searchParams.get('id'),'eq.windows-test');
+    if(revokeOnRead&&who==='a'){revokeOnRead=false;revoked=who;}
     return response(state);
    }
    if(url.pathname==='/rest/v1/rpc/save_business_data'){
@@ -191,11 +191,19 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  assert.equal(await rejected.page.evaluate(()=>typeof window.zagPreviewSave),'undefined');
  await rejected.context.close();
  const a=await profile('Pixel 7'),b=await profile('iPhone 13');
+ const png=Buffer.from(await a.page.evaluate(()=>{
+  const canvas=document.createElement('canvas');
+  canvas.width=480;canvas.height=300;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#336688';ctx.fillRect(0,0,480,300);
+  ctx.fillStyle='white';ctx.font='32px sans-serif';ctx.fillText('Testna fotografija',80,160);
+  return canvas.toDataURL().split(',')[1];
+ }),'base64');
  await signIn(b.page,'b');
  const extra=await profile('Pixel 7');
  await signIn(extra.page,'a');
  await extra.page.evaluate(()=>go('settings'));
- revoked='a';
+ revokeOnRead=true;
  await extra.page.locator('#shared-connection button').click();
  const lock=extra.page.locator('#access-lock');
  await lock.waitFor();
@@ -314,6 +322,61 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
   const files=await window.zagPreviewPhotoList(selectedProjectId);
   return [...new Uint8Array(await files[0].blob.arrayBuffer())];
  }),[...png]);
+ // Prepare only in the renderer. No Gmail mutations or business saves.
+ await synced.evaluate(()=>{
+  const record={offerClientName:'Test',date:'2026-12-10',due:'2026-12-20',vat:22,items:[{desc:'Kamen',qty:1,price:100,unit:'kos'}]};
+  db.offers.push({...record,id:'of',number:'0001-26'});
+  db.invoices.push({...record,id:'inv',number:'001-26',status:'Plačano'},{...record,id:'draft',number:''});
+  go('gmail');
+ });
+ await synced.getByRole('button',{name:'Pripravi sporočilo'}).click();
+ const compose=synced.locator('#zg-compose');
+ await compose.locator('input[type=email]').fill('test@example.invalid');
+ await compose.locator('textarea').fill('Testna izmera');
+ await compose.getByRole('button',{name:/Računi/}).click();
+ await compose.locator('[data-doc-id=draft]').click();
+ const mailPreview=compose.getByRole('button',{name:'Predogled sporočila'});
+ await mailPreview.click();
+ await compose.getByText(/Najprej izdaj račun/).waitFor({timeout:4000});
+ await compose.locator('[data-doc-id=draft]').click();
+ await compose.locator('[data-doc-id=inv]').click();
+ await compose.getByRole('button',{name:/Ponudbe/}).click();
+ await compose.locator('[data-doc-id=of]').click();
+ await compose.getByRole('button',{name:/Projekti/}).click();
+ await compose.locator('summary').filter({hasText:'Mobile offline record A'}).click();
+ await compose.locator('[data-mail-file]').click();
+ await mailPreview.click();
+ const review=synced.locator('#local-mail-review');
+ await synced.waitForFunction(()=>document.querySelector('#local-mail-review')||!document.querySelector('[data-mail-status]').textContent.includes('Pripravljam'));
+ assert.equal(await review.isVisible(),true,await compose.locator('[data-mail-status]').textContent());
+ assert.match(await review.innerText(),/Testna izmera/);
+ for(const name of ['Račun 001-26.pdf','Ponudba 0001-26.pdf','mobile-offline.pdf']){
+  await review.getByRole('button',{name,exact:false}).click();
+  const link=synced.getByRole('link',{name:'Prenesi PDF'});
+  const pendingDownload=synced.waitForEvent('download');
+  await link.click();
+  const file=await pendingDownload;
+  assert.equal(file.suggestedFilename(),name);
+  const bytes=await fs.readFile(await file.path());
+  assert.ok(bytes.subarray(0,5).toString()==='%PDF-'&&bytes.includes('%%EOF')&&bytes.includes('/Subtype /Image')&&bytes.length>10000,name);
+
+  await synced.locator('dialog[open]').filter({hasText:'PDF pripravljen'}).getByRole('button',{name:'Zapri'}).click();
+ }
+ await review.getByRole('button',{name:'Nazaj na urejanje'}).click();
+ await compose.locator('#zg-local-files').setInputFiles({name:'invalid.pdf',mimeType:'application/pdf',buffer:Buffer.from('bad')});
+ await compose.locator('[data-mail-file]').click();
+ await compose.getByRole('button',{name:/Ponudbe/}).click();
+ await compose.locator('[data-doc-id=of]').click();
+ await compose.getByRole('button',{name:/Računi/}).click();
+ await compose.locator('[data-doc-id=inv]').click();
+ await mailPreview.click();
+ await compose.getByText(/Neveljaven PDF/).waitFor();
+ synced.once('dialog',prompt=>prompt.accept());
+ await compose.getByRole('button',{name:'Počisti osnutek'}).click();
+ assert.equal(await compose.locator('textarea').inputValue(),'');
+ assert.equal(await compose.locator('input[type=email]').inputValue(),'');
+ await synced.evaluate(()=>{db.offers=[];db.invoices=[];go('projects');});
+ await synced.getByText('Mobile offline record A',{exact:true}).click();
  // Two additional independent device profiles must recover the same remote bytes.
  const c=await profile('iPhone 13'),d=await profile('Pixel 7');
  for(const [client,id] of [[c,'a'],[d,'b']]){
