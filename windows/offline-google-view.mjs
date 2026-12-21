@@ -28,7 +28,7 @@ export function mountDesktopGoogle(identity, desktop) {
     } catch (error) { message.textContent = error.message; }
     finally { button.disabled = false; }
   };
-  if (!identity) return;
+  if (!identity || desktop?.readOnly) return;
   // The backup service controls access. A status request never uploads test workspace data.
   const mountDrive = () => {
     const panel = document.getElementById('zag-backup-panel');

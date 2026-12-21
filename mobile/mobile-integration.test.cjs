@@ -42,6 +42,7 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  const errors=[],writes=[],objects=new Map();
  let revoked=null;
  let lostUploadResponse=false;
+ let deletionWrites=0;
  const deletions=new Map();
  let state={revision:0,data:{projects:[],clients:[],offers:[],invoices:[],expenses:[],calendarTasks:[],shoppingList:[],trash:[]}};
  const {server:backend,origin}=await listen(async(req,res)=>{
@@ -70,6 +71,16 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
     return response(who==='pending'||who===revoked?[]:[{user_id:users[who].id}]);
    }
    assert.notEqual(who,'pending');
+   if(url.pathname==='/functions/v1/gmail-api'){
+    const headers=[{name:'Subject',value:'Inbox '+who},{name:'From',value:'sender@example.invalid'}];
+    const message={id:'mail-'+who,labelIds:['INBOX','UNREAD'],headers,snippet:'Fixture'};
+    if(body.action==='status')return response({ok:true,connected:true,email:users[who].email});
+    if(body.action==='unreadCount')return response({ok:true,count:1});
+    if(body.action==='list')return response({ok:true,messages:body.q==='missing'?[]:[message]});
+    assert.equal(body.action,'read');
+    assert.equal(body.id,message.id);
+    return response({ok:true,message:{...message,payload:{headers,mimeType:'text/plain',body:{data:Buffer.from('Private '+who).toString('base64url')}}}});
+   }
    if(url.pathname==='/rest/v1/business_data'){
     assert.equal(url.searchParams.get('id'),'eq.windows-test');
     return response(state);
@@ -90,6 +101,7 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
     assert.equal(req.method,'POST');
     assert.ok(objects.has(body.project_id+'/'+body.attachment_id));
     const k=body.project_id+'/'+body.attachment_id;
+    deletionWrites++;
     if(deletions.has(k)){res.writeHead(409).end(JSON.stringify({code:'23505',message:'Duplicate deletion'}));return;}
     deletions.set(k,body);res.writeHead(201).end();return;
    }
@@ -201,6 +213,17 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  await extra.context.close();
  revoked=null;
  await signIn(a.page,'a');
+ for(const [device,who] of [[a,'a'],[b,'b']]){
+  const page=device.page;
+  await page.evaluate(()=>go('gmail'));
+  await page.locator('#zg-messages').getByText('Inbox '+who,{exact:true}).click();
+  await page.locator('#zg-messages').getByText('Private '+who,{exact:true}).waitFor();
+  assert.equal(await page.locator('#zg-email').innerText(),users[who].email);
+  assert.equal(await page.getByRole('button',{name:'Odgovori',exact:true}).count(),0);
+  await page.locator('#zg-search').fill('missing');
+  await page.locator('#zg-messages').getByText('V tej mapi ni sporočil.',{exact:true}).waitFor();
+  await page.evaluate(()=>go('home'));
+ }
  await a.page.evaluate(()=>go('settings'));
  const check=a.page.locator('#shared-connection');
  await check.getByRole('button',{name:'Preveri povezavo'}).click({timeout:5000});
@@ -240,6 +263,7 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  await a.page.getByLabel('Fotografiraj',{exact:true}).setInputFiles({name:'mobile-offline.png',mimeType:'image/png',buffer:png});
  await a.page.locator('img[alt="mobile-offline.png"]').waitFor();
  await a.page.evaluate(()=>window.zagPreviewFlush());
+ await a.page.locator('.mobile-sync').getByText(/Priponke za prenos: 1/).waitFor();
  assert.equal(state.revision,0);
  assert.equal(objects.size,0);
  await a.page.close();
@@ -247,6 +271,7 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  local.setDefaultTimeout(15000);
  await local.goto(frontend+'/');
  await signIn(local,'a',{offline:true});
+ await local.locator('.mobile-sync').getByText(/Priponke za prenos: 1/).waitFor();
  assert.equal(await local.evaluate(()=>db.projects[0].notes),'Recovered after quota');
  await testStorageFailure(local,'Local retry survived restart');
  await local.evaluate(()=>go('projects'));
@@ -323,6 +348,7 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  }
  assert.equal(objects.size,1,'Deletion marker must prevent resurrection without deleting stored bytes');
  assert.equal(deletions.size,1);
+ assert.equal(deletionWrites,1,'confirmed deletions must not be sent again by other devices');
  await c.context.close();
  await d.context.close();
  // A concurrent edit of the same field must remain visible for review.

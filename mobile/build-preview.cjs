@@ -76,6 +76,24 @@ async function build({integration=false,nativeGoogle=false,env=process.env}={}){
   if(integration){
    assert.ok(html.includes(`connect-src 'self' ${expectedOrigin};`));
    assert.ok(html.includes('TEST – ločeno okolje Supabase'));
+   // The isolated phone mailbox is read-only. Do not mark messages read on open.
+   for(const [start,end] of [
+    ["if(r.message.labelIds?.includes('UNREAD')){try{await zgCall","box.replaceChildren();const back="],
+    ["for(const [op,label] of [[m.labelIds?.includes('STARRED')","wrap.prepend(row);"],
+    ["const toolbar=document.createElement('div');toolbar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:12px 0'","if(htmlParts.length)"],
+    ["const replyBar=document.createElement('div');","const attachmentBox=document.createElement('div');"]
+   ]){
+    const from=html.indexOf(start),to=html.indexOf(end,from);
+    assert.ok(from>=0&&to>from&&html.indexOf(start,from+1)<0,'Review mobile mailbox: '+start);
+    html=html.slice(0,from)+html.slice(to);
+   }
+   for(const [marker,replacement] of [
+    ['onclick="zagNewMail()">＋ Novo sporočilo','disabled>Pošta · samo branje'],
+    ['onclick="window.zagGmailConnect(this)">Poveži Gmail račun','disabled>Gmail · samo branje']
+   ]){
+    assert.equal(html.split(marker).length,2,'Review read-only mailbox hook: '+marker);
+    html=html.replace(marker,replacement);
+   }
   }else{
    assert.match(html,/connect-src 'self';/,'Mobile preview must not allow external connections');
    assert.ok(html.includes('TEST – samo izmišljeni podatki'));

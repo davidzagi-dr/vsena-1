@@ -1,12 +1,13 @@
 import {createAccessGuard} from './offline-access-guard.mjs';
 import {openTestAttachmentQueue} from './offline-test-attachment-queue.mjs';
 import {createTestStorageTransport} from './offline-test-storage-transport.mjs';
-export function openAuthenticatedAttachments({client,userId,workspaceId,session,online,events,timers}){
+export function openAuthenticatedAttachments({client,userId,workspaceId,session,online,events,timers,catalog:localCatalog,onPending}){
  const transport=createTestStorageTransport({client,userId,workspaceId});
- const queue=openTestAttachmentQueue({session,workspaceId,send:async attachment=>{
+ const queue=openTestAttachmentQueue({session,workspaceId,catalog:localCatalog,onPending,send:async attachment=>{
   if((await transport.listDeletions(attachment.projectId)).includes(attachment.id))return;
-  await transport.send(attachment);
+  if(!localCatalog?.isDeleted(attachment.id))await transport.send(attachment);
  },online,events,timers,canUpload:async projectId=>{
+  if(projectId.startsWith('draft-'))return false;
   await createAccessGuard(client,userId)();
   const {data,error}=await client.from('business_data').select('data').eq('id','windows-test').single();
   if(error)throw Error(error.message);
@@ -19,7 +20,12 @@ export function openAuthenticatedAttachments({client,userId,workspaceId,session,
   await queue.save(metadata,file);return metadata;
  },
  async pull(projectId,catalog){
-  for(const entry of catalog.deleted(projectId))await transport.markDeleted(projectId,entry.id);
+  for(const entry of catalog.deleted(projectId)){
+   if(entry.confirmed)continue;
+   if(!projectId.startsWith('draft-'))await transport.markDeleted(projectId,entry.id);
+   await catalog.applyDeletion(projectId,entry.id);
+  }
+  if(projectId.startsWith('draft-'))return catalog.list(projectId);
   for(const id of await transport.listDeletions(projectId))await catalog.applyDeletion(projectId,id);
   const entries=await transport.list(projectId);
   for(const entry of entries){
@@ -36,9 +42,11 @@ export function openAuthenticatedAttachments({client,userId,workspaceId,session,
   return catalog.list(projectId);
  },
  async markDeleted(projectId,id,catalog){
+  if(!catalog.isDeleted(id))await catalog.markDeleted(id);
+  if(!online())return;
+  if(!projectId.startsWith('draft-'))await transport.markDeleted(projectId,id);
   await catalog.applyDeletion(projectId,id);
-  if(online())await transport.markDeleted(projectId,id);
  },
- load:queue.load,drain:queue.drain,close:queue.close
+ report:queue.report,load:queue.load,drain:queue.drain,close:queue.close
  };
 }

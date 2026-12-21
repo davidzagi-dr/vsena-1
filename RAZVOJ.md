@@ -704,3 +704,9 @@ Bančna povezava je na željo uporabnika izpuščena. Spremembe so samo na windo
 - Povezani testni paketi za Windows in telefone imajo gumb »Zamenjaj račun«. Pred preklopom se preveri shranjevanje in sproži preklic opomnikov. Lokalni profil ostane na napravi. Nadaljevanje shranjene prijave zahteva predhodno izbrano ohranitev prijave, lokalno geslo in spletno odobritev. Odjava odstrani bližnjice za lokalni vstop tega uporabnika.
 - Izbirnik prikaže delno zakrite naslove obstoječih lokalnih profilov. Izbira počisti gesli in potrditveno polje. Med prijavo je izbira zaklenjena. Pri novi in obnovljeni Googlovi prijavi e-pošta izvira iz istega preverjenega računa kot ID za preverjanje odobritve. Ob neujemanju se shramba ne odpre.
 - Lokalno je uspelo 232 preizkusov za Windows z dvema preskočenima in 38 mobilnih. Uporabili smo simulirana računa. Preizkus dejanskih Google računov na fizičnih napravah v ločenem okolju ostaja odprt. Produkcija je nespremenjena.
+
+## 21. 12. 2026 – Prenosi fotografij in branje Gmaila na telefonu
+
+- Prikaz loči usklajene poslovne podatke od čakajočih priponk in izbrisov. Število se obnovi iz šifrirane čakalne vrste. Po uskladitvi projektov se prenos znova poskusi. Lokalno izbrisana fotografija se ob naslednjem zagonu izloči iz čakalne vrste, potrjeni izbrisi se ne pošiljajo znova.
+- Povezani mobilni testni paket bere že povezan testni Gmail prek ločenega strežnika. Omogočeni so stanje računa, mape, iskanje, štetje neprebranih, ogled sporočil in priponke. Odobritev se preveri pred prenosom in po njem. Pošiljanje, spreminjanje oznak in povezovanje novega nabiralnika so v tem mobilnem načinu izključeni.
+- Lokalno je uspelo 237 preizkusov za Windows (2 preskočena) in 38 mobilnih. Simulirana računa sta odprla vsak svojo pošto in izvedla iskanje. Preizkus na fizičnih napravah z ločenim strežnikom in resničnima računoma ostaja odprt. Brez pošiljanja sporočil ali sprememb v produkciji.

@@ -48,6 +48,7 @@ import {protectSaves} from "./offline-save-recovery.mjs";
 import {openPreviewSyncBridge} from "./offline-preview-sync-bridge.mjs";
 import {openAuthenticatedBusinessBridge} from "./offline-authenticated-business-bridge.mjs";
 import {createDesktopAuth} from "./offline-cloud-auth.mjs";
+import {mobileMailbox} from "./offline-mobile-mail.mjs";
 import {mountDesktopGoogle} from "./offline-google-view.mjs";
 import {openRememberedLogin} from "./offline-remembered-login.mjs";
 import {unlockLocalBusiness} from "./offline-local-unlock.mjs";
@@ -198,14 +199,16 @@ gate.querySelector('form').onsubmit=async e=>{
   photoSession=await createOfflineSession('business-cloud-photos:'+userId,input.value);
   catalogSession=await createOfflineSession('business-cloud-catalog:'+userId,input.value);
   const catalog=await openAttachmentCatalog(catalogSession);
-  const photos=openTestAttachmentQueue({session:photoSession,workspaceId:'windows-test',online:()=>false,send:async()=>{throw Error('Lokalna seja.');},canUpload:async()=>false});
+  const localPhotos=document.createElement('span');
+  localPhotos.style.cssText='position:fixed;bottom:8px;left:12px;z-index:2147483646;background:var(--card,#fff)';
+  const photos=openTestAttachmentQueue({catalog,onPending:count=>{localPhotos.textContent='Priponke za prenos: '+(count??'?')+' · Izbrisi: '+catalog.pendingDeletes();},session:photoSession,workspaceId:'windows-test',online:()=>false,send:async()=>{throw Error('Lokalna seja.');},canUpload:async()=>false});
   let photoTail=Promise.resolve(),photoFailure=null;
   const photoTask=fn=>{const task=photoTail.then(fn);photoTail=task.catch(error=>{photoFailure=error;});return task;};
   window.zagPreviewPhotoList=async projectId=>Promise.all(catalog.list(projectId).map(async f=>({...f,blob:(await photos.load(f.id)).blob})));
   window.zagPreviewPhotoLoad=async id=>{const f=catalog.get(id);return f?{...f,blob:(await photos.load(id)).blob}:null;};
   window.zagPreviewPhotoSave=(projectId,files)=>photoTask(async()=>{for(const file of Array.from(files||[])){const metadata={id:crypto.randomUUID(),projectId,name:file.name||'priponka',type:file.type,created:Date.now()};await photos.save(metadata,file);await catalog.add(metadata);}await refreshProjectAttachments();});
   window.zagPreviewPhotoTransfer=(from,to)=>photoTask(()=>moveDraftAttachments(catalog,photos.load,(metadata,blob)=>photos.save(metadata,blob),from,to));
-  window.zagPreviewPhotoRemove=id=>photoTask(async()=>{if(catalog.get(id)&&confirm('Odstranim testno fotografijo?')){await catalog.markDeleted(id);await refreshProjectAttachments();}});
+  window.zagPreviewPhotoRemove=id=>photoTask(async()=>{if(catalog.get(id)&&confirm('Odstranim testno fotografijo?')){await catalog.markDeleted(id);await photos.report();await refreshProjectAttachments();}});
   notifications=await connectProfileNotifications(userId,input.value,editor);
   window.zagPreviewFlush=async()=>{await tail;await editor.flush();await notifications?.flush();await photoTail;if(photoFailure)throw photoFailure;await catalog.flush();};
   protectSaves({conflict:()=>!!editor.conflictDraft});
@@ -224,7 +227,7 @@ gate.querySelector('form').onsubmit=async e=>{
    await tail;await editor.resolveConflict(expected,resolved);
    db=editor.data;base=structuredClone(db);reviewState();void notifications?.refresh?.();
   });
-  mountSyncControls(reconnect,review);reviewState();
+  mountSyncControls(reconnect,review,localPhotos);await photos.report();reviewState();
   const updateConnection=()=>{reconnect.disabled=!navigator.onLine;reconnect.textContent=navigator.onLine?'Povezava obnovljena – prijavi se za sinhronizacijo':'Brez internetne povezave';};
   window.addEventListener('online',updateConnection);window.addEventListener('offline',updateConnection);updateConnection();
   reconnect.onclick=async()=>{
@@ -285,7 +288,15 @@ gate.querySelector('form').onsubmit=async e=>{
    if(settled.some(result=>result.status==='rejected'))throw Error('Zaključek seje ni potrjen.');
   });
  });
- const bridge=await openAuthenticatedBusinessBridge({...identity,session:syncSession,online:()=>navigator.onLine,events:window,onStatus:s=>{gate.querySelector('[role=status]').textContent=s;syncBadge.textContent=saveBlocked&&s!=='conflict'?'Ni shranjeno na napravi':labels[s]||s;},onData:snapshot=>{if(!ready)return;void notifications?.refresh?.();incoming=snapshot;incomingVersion=localVersion;notice.hidden=false;}});
+ let retryPhotos=()=>{},syncLabel='',uploads=null;
+ const renderStatus=()=>{
+  const removals=photoCatalog?.pendingDeletes()||0;
+  const waiting=uploads!==0||removals>0;
+  syncBadge.textContent=(waiting&&syncLabel===labels.synced?'Podatki usklajeni':syncLabel)+
+   (waiting?' · Priponke za prenos: '+(uploads??'?')+' · Izbrisi: '+removals:'');
+ };
+ let photoCatalog=null;
+ const bridge=await openAuthenticatedBusinessBridge({...identity,session:syncSession,online:()=>navigator.onLine,events:window,onStatus:s=>{gate.querySelector('[role=status]').textContent=s;syncLabel=saveBlocked&&s!=='conflict'?'Ni shranjeno na napravi':labels[s]||s;renderStatus();if(s==='synced'&&uploads!==0)retryPhotos();},onData:snapshot=>{if(!ready)return;void notifications?.refresh?.();incoming=snapshot;incomingVersion=localVersion;notice.hidden=false;}});
  guard.ensureOpen();
  localStorage.setItem('windows-test-user:'+email,identity.userId);
  db=bridge.data;
@@ -305,7 +316,7 @@ gate.querySelector('form').onsubmit=async e=>{
   const task=saveTail.then(async()=>{
    if(bridge.conflictDraft)throw saveBlocked||Error('SYNC_CONFLICT: potreben pregled');
    try{await bridge.save(snapshot,displayedBase);displayedBase=snapshot;void notifications?.refresh?.();
-    if(saveBlocked)syncBadge.textContent=navigator.onLine?labels.pending:labels.offline;
+    if(saveBlocked){syncLabel=navigator.onLine?labels.pending:labels.offline;renderStatus();}
     saveBlocked=null;
     notice.textContent='Na voljo so novi podatki – osveži';
     incoming=bridge.data;incomingVersion=localVersion;notice.hidden=false;
@@ -403,7 +414,10 @@ gate.querySelector('form').onsubmit=async e=>{
  photoSession=await createOfflineSession('business-cloud-photos:'+identity.userId,input.value);
  catalogSession=await createOfflineSession('business-cloud-catalog:'+identity.userId,input.value);
  const catalog=await openAttachmentCatalog(catalogSession);
- const photos=openAuthenticatedAttachments({...identity,workspaceId:'windows-test',session:photoSession,online:()=>navigator.onLine,events:window});
+ photoCatalog=catalog;
+ const photos=openAuthenticatedAttachments({...identity,catalog,onPending:count=>{uploads=count;renderStatus();},workspaceId:'windows-test',session:photoSession,online:()=>navigator.onLine,events:window});
+ await photos.report();
+ retryPhotos=()=>{void photos.drain().catch(()=>{});};
  let photoTail=Promise.resolve(),photoError=null,attachmentVersion=0;
  window.zagPreviewPhotoSave=(projectId,files)=>{
  const task=photoTail.then(async()=>{for(const file of Array.from(files||[])){const metadata=await photos.save(projectId,file);await catalog.add(metadata);}await refreshProjectAttachments();toast('Fotografije shranjene lokalno.');});
@@ -411,7 +425,7 @@ gate.querySelector('form').onsubmit=async e=>{
  };
  let viewedProject=null,pullTail=Promise.resolve();
  const pullPhotos=projectId=>{
-  const task=pullTail.then(async()=>{if(navigator.onLine)await photos.pull(projectId,catalog);});
+  const task=pullTail.then(async()=>{try{if(navigator.onLine)await photos.pull(projectId,catalog);}finally{renderStatus();}});
   attachmentVersion++;pullTail=task.catch(()=>{});return task;
  };
  window.zagPreviewPhotoList=async projectId=>{
@@ -440,12 +454,12 @@ gate.querySelector('form').onsubmit=async e=>{
  };
  window.zagPreviewPhotoRemove=async id=>{
  const entry=catalog.get(id);if(!entry||!confirm('Odstranim testno fotografijo iz projekta?'))return;
- const task=photoTail.then(async()=>{await catalog.markDeleted(id);try{if(navigator.onLine)await photos.markDeleted(entry.projectId,id,catalog);}catch{toast('Izbris shranjen lokalno; sinhronizacija čaka.');}await refreshProjectAttachments();});
+ const task=photoTail.then(async()=>{await catalog.markDeleted(id);await photos.report();try{if(navigator.onLine)await photos.markDeleted(entry.projectId,id,catalog);}catch{toast('Izbris shranjen lokalno; sinhronizacija čaka.');}renderStatus();await refreshProjectAttachments();});
  attachmentVersion++;photoTail=task.then(()=>{photoError=null;},error=>{photoError=error;toast('Izbris ni dokončan.');});return task;
  };
  notifications=await connectProfileNotifications(identity.userId,input.value,bridge,identity);
  window.zagPreviewFlush=async()=>{await saveTail;if(saveBlocked)throw saveBlocked;await photoTail;await pullTail;if(photoError)throw photoError;await catalog.flush();await bridge.flush();await notifications?.flush();await remembered.flush();};
- protectSaves({conflict:()=>!!bridge.conflictDraft,onFailure:()=>{syncBadge.textContent='Ni shranjeno na napravi';notice.hidden=true;}});
+ protectSaves({conflict:()=>!!bridge.conflictDraft,onFailure:()=>{syncLabel='Ni shranjeno na napravi';renderStatus();notice.hidden=true;}});
  if(googleBuild?.kind==='isolated'){
   const updateGuard=createUpdateGuard({
    canFreeze:()=>ready&&!gate.open&&!dirty&&!saveBlocked&&!bridge.conflictDraft&&page!=='project-measurements'&&
@@ -459,7 +473,7 @@ gate.querySelector('form').onsubmit=async e=>{
  }
  mountConnectionCheck(identity,()=>bridge.data);
  void photos.drain().catch(()=>{});
- mountDesktopGoogle(mobileIntegrationPreview?null:identity,window.zagGoogleServices);
+ mountDesktopGoogle(identity,mobileIntegrationPreview?mobileMailbox(googleBuild,identity):window.zagGoogleServices);
  if(!mobileIntegrationPreview&&googleBuild?.kind==='isolated'){
   const users=desktopUserAdmin({...identity,isolated:true});
   const mountUsers=()=>window.kamenUsers.mount(document.getElementById('zag-users-slot'),{owner:identity.userId,...users});
