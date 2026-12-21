@@ -1,0 +1,125 @@
+@media (max-width: 720px) {
+  input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px; }
+  #app .sectiontop { flex-wrap: wrap; }
+  #app label:has(> input[type=file]) { min-inline-size: 0; }
+  input[type=file] { min-inline-size: 0; max-inline-size: 100%; }
+  #toast { pointer-events: none; }
+  dialog { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow: auto; }
+  .mobile-compat { position: relative; z-index: 20; padding: 8px; background: #fee2e2; color: #431407; }
+}
+#nav button[aria-haspopup=dialog], .mobile-project-links { display:none }
+#mobile-more { padding:16px; width:min(440px,94vw); border:none; border-radius:18px; color:var(--navy); }
+#mobile-more::backdrop { background:#0b1528a6 }
+#mobile-more div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px }
+#mobile-more button,.mobile-project-links > * { background:#edf2f7; border:0; border-radius:10px; padding:12px; min-height:46px; font:inherit; font-weight:600; color:var(--navy); text-decoration:none; overflow-wrap:anywhere }
+@media screen and (max-width: 900px) {
+ body > aside:has(#nav) { position:fixed; inset:auto 0 0; width:auto; height:auto; z-index:12; padding:4px 6px calc(5px + env(safe-area-inset-bottom)); }
+ aside .brand,aside .sidefoot,#nav .mobile-secondary { display:none }
+ #nav { display:flex; overflow:visible }
+ #nav button:not(.mobile-secondary) { display:flex; flex:1; min-width:0; flex-direction:column; gap:3px; margin:0; padding:6px 0; font-size:12px; min-height:52px; justify-content:center }
+ #nav button[aria-current] { color:var(--lime); background:#304256 }
+ #app { padding-bottom:calc(96px + env(safe-area-inset-bottom)); margin-left:0 }
+ html { scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom)) }
+ #app :is(input,textarea,select,.btn),#kamen-search input { min-height:44px }
+ #app :is(input[type=checkbox],input[type=radio]) { min-height:auto }
+ #app .panel, #app .actions, #app .sectiontop { min-width:0; overflow-wrap:anywhere }
+ #app .actions { flex-wrap:wrap }
+ #app table:has(.project-row[data-project-search]), #app table:has(.project-row[data-project-search]) tbody { display:block; min-width:0; width:100% }
+ #app table:has(.project-row[data-project-search]) thead { display:none }
+ #app tr.project-row[data-project-search] { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 12px; border:1px solid #d6e0e9; margin:10px 0; border-radius:14px; padding:14px; background:white }
+ #app tr.project-row[hidden] { display:none }
+ #app .project-row[data-project-search] td { padding:0; border:none; white-space:normal; overflow-wrap:anywhere }
+ #app .project-row[data-project-search] td:nth-child(-n+4) { grid-column:1 }
+ #app .project-row[data-project-search] td:first-child { font-size:17px }
+ #app .project-row[data-project-search] td:nth-child(3)::before { content:'Rok · ' }
+ #app .project-row[data-project-search] td:nth-child(5) { grid-area:1/2 }
+ #app .project-row[data-project-search] td:last-child { grid-area:4/2 }
+ .mobile-project-links { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 }
+ .mobile-project-links > * { flex:1 1 120px; text-align:center }
+ .mobile-project-links [aria-pressed=true] { background:var(--navy); color:white }
+}
+.phone-caption { display:none }
+/* A month fits across the phone. The selected day uses full-width actions. */
+#app .phone-month { min-width:0!important;grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:2px }
+#app .phone-month>div { min-height:0!important;padding:0!important;border:none!important;text-align:center;font-size:12px }
+#app .phone-month>div:nth-child(-n+7) { padding-block:8px!important;color:#52647a }
+.phone-calendar-help { display:none }
+.phone-pick,.phone-day button { font:inherit;font-weight:600;min-height:44px;background:#edf2f7;color:#203346;border:0;border-radius:9px }
+.phone-pick { display:grid;place-content:center;width:100%;padding:0;font-size:15px }
+.phone-pick small { font-size:11px;background:#cbe883;color:#203346;border-radius:8px;min-width:16px }
+.phone-pick[aria-current] { box-shadow:inset 0 0 0 2px #669021 }
+.phone-pick[aria-pressed=true],.phone-day>button:first-of-type { background:#203346;color:white }
+.phone-day { display:grid;grid-template-columns:1fr auto;align-items:center;margin-top:14px;gap:6px;overflow-wrap:anywhere }
+.phone-day p,.phone-day>button:not(:first-of-type) { grid-column:1/-1;font-size:15px!important;padding:10px!important }
+.phone-filters { display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px;margin:12px 0 }
+.phone-filters>* { min-width:0 }
+.phone-filters input,.phone-filters select { width:100%;border:1px solid #becbda;border-radius:10px;background:white;color:#203346;padding:8px }
+.phone-filters output { grid-column:1/-1;color:#52647a;font-size:13px }
+#app tr[data-client-search] a { display:inline-flex;align-items:center;min-height:44px;color:#175789 }
+@media screen and (max-width:900px){
+ #app .phone-month-actions { display:grid;grid-template-columns:1fr 1fr;gap:6px }
+ #app .phone-month-actions b { grid-area:1/1;font-size:15px!important }
+ #app .phone-month-actions button:last-child { grid-area:1/2 }
+ #app :is(.phone-docs,table:has(tr[data-client-search])) { display:block;width:100%;min-width:0 }
+ #app :is(.phone-docs,table:has(tr[data-client-search])) thead { display:none }
+ #app :is(.phone-docs,table:has(tr[data-client-search])) tbody { display:grid;gap:10px }
+ #app :is(.phone-docs tbody tr,tr[data-client-search]):not([hidden]) { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;padding:12px;border:1px solid #d6e0e9;border-radius:14px;align-items:center }
+ #app :is(.phone-docs tbody tr,tr[data-client-search]) td { white-space:normal;overflow-wrap:anywhere;padding:0;border:none;min-width:0 }
+ #app .phone-docs td:nth-child(2),#app tr[data-client-search] td:not(:last-child) { grid-column:1/-1 }
+ #app .phone-docs td:nth-child(2),#app tr[data-client-search] td:first-child { font-size:17px;font-weight:700 }
+ #app .phone-docs td:nth-child(3) { grid-area:1/2;text-align:right }
+ #app .phone-docs td:nth-child(4)::before,#app .phone-docs td:nth-child(5)::before { display:block;font-size:12px;color:#52647a;content:'Brez DDV' }
+ #app .phone-docs td:nth-child(5)::before { content:'Z DDV' }
+ #app .phone-docs td:nth-child(5) { text-align:right;font-weight:700 }
+ #app .phone-docs td:nth-child(6),#app .phone-docs td:nth-child(7) { grid-column:1/-1 }
+ #app .phone-docs td:nth-child(7) { display:flex;justify-content:space-between;gap:6px }
+ #app .phone-docs select { width:100%;max-width:none!important }
+ #app :is(.phone-docs,tr[data-client-search]) button { min-width:44px;min-height:44px;margin-left:auto }
+ #app tr[data-client-search] td:last-child { grid-area:3/2 }
+ #app tr[data-client-search] td:nth-child(3) { grid-column:1 }
+ #docForm div:has(>.linehead+#itemrows) { min-width:0!important }
+ #docForm .linehead:has(+#itemrows) { display:none }
+ #docForm #itemrows .invoicerows { display:grid;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px;padding:10px;border:1px solid #d6e0e9;border-radius:12px;background:#f7f9fc }
+ #docForm #itemrows .invoicerows input { min-width:0;width:100%;padding:6px;display:block;font-size:16px }
+ #docForm #itemrows .invoicerows input:first-child { grid-column:1/-1 }
+ #docForm #itemrows .phone-caption { display:block;grid-row:2;color:#52647a;font-size:12px }
+ #docForm #itemrows .invoicerows input:not(:first-child) { grid-row:3 }
+ #docForm #itemrows .invoicerows:not(:has(input[aria-label=Enota])) input[aria-label=Cena] { grid-column:2/-1 }
+ #docForm #itemrows .invoicerows span { grid-column:1/3;font-weight:bold;overflow-wrap:anywhere }
+ #docForm #itemrows .invoicerows button { justify-self:end;min-width:44px }
+}
+@media screen and (max-width:900px){
+ #app .top .eyebrow,#app .top .subtitle { display:none }
+ #app .top { align-items:center;margin-bottom:8px }
+ #app .top h1 { margin:0;font-size:22px }
+ #app .notice { margin:8px 0;padding:8px;font-size:12px }
+ #app .panel:has(.phone-month) { padding:10px!important }
+
+ #app .panel:has(.phone-month) .sectiontop button { width:100% }
+ #app .phone-month-actions { margin:8px 0!important }
+ #app { padding-bottom:calc(120px + env(safe-area-inset-bottom)) }
+ html { scroll-padding-bottom:calc(112px + env(safe-area-inset-bottom)) }
+}
+body.kz-mobile #zag-logout {display:none}
+.kz-connection {font-size:12px;line-height:16px;text-align:center;color:#ffdf92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kz-connection[data-ok=true] {color:#bef264}
+#nav button:not(.mobile-secondary){position:relative;min-width:0!important;flex:1;font-size:11px}
+#nav #zg-nav-unread:not([hidden]){position:absolute;top:0;right:4px;background:#a52330;color:white;padding:2px 4px;line-height:1;border-radius:10px}
+#zgmail {grid-template-columns:minmax(0,1fr)!important;padding:4px!important}
+#zgmail .zg-folders {flex-direction:row!important;overflow-x:auto;padding-bottom:5px}
+#zgmail .zg-folders button {flex-shrink:0;white-space:nowrap}
+#zgmail .zg-inbox {padding:8px!important}
+#zg-messages>div:has(>button:first-child>strong){display:grid!important;grid-template-columns:repeat(4,1fr);padding-block:6px;border-bottom:1px solid #d6e0e9}
+#zg-messages>div>button:has(>strong){grid-column:1/-1;min-width:0;grid-template-columns:minmax(0,1fr)!important;font-size:15px}
+#zg-messages>div>button {min-height:44px}
+#zg-messages>div>button>div>div {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#zg-compose:not([hidden]){width:100%!important;right:0!important;max-height:calc(100dvh - env(safe-area-inset-top) - 8px)!important;padding-bottom:env(safe-area-inset-bottom)}
+#zg-compose .panel {padding:12px;overflow-wrap:anywhere}
+#zg-compose :is(input,textarea,select){min-width:0;max-width:100%}
+#zg-compose button{min-height:44px}
+#zag-login input{font-size:16px}
+#toast {bottom:calc(106px + env(safe-area-inset-bottom));max-width:90vw}
+
+#zgmail [data-zg-label=INBOX] {gap:6px}
+#zgmail [data-zg-label=INBOX] span {border-radius:1em;padding:1px 6px;background:#203346;color:white}
+#app .notice {font-size:12px}
