@@ -106,7 +106,7 @@ async function build({integration=false,nativeGoogle=false,env=process.env}={}){
      return window.previewLocalMessage(button,mailState,[...zgFiles],zgDocumentPdf,zgPhotoPdf,getProjectAttachment,zgValidatePdf);
     };
 `],
-   ['const seq=++zgSignatureSeq;', 'let zgFiles=[];', '};\n'],
+   ['const seq=++zgSignatureSeq;', 'let zgFiles=[];', 'void window.showDraftSignature?.(c);};\n'],
    ['onclick="zagSendMail(this)">Pošlji','</button></div><p class="help">Označene','onclick="zagPreviewMail(this)">Predogled sporočila']
   ]){
    const from=html.indexOf(start),to=html.indexOf(end,from);
@@ -114,15 +114,16 @@ async function build({integration=false,nativeGoogle=false,env=process.env}={}){
    html=html.slice(0,from)+replacement+html.slice(to);
   }
   html=html.replace('Označene ponudbe, računi in fotografije se ob pošiljanju samodejno pretvorijo v ločene PDF-priponke.',
-   'Osnutek je na voljo do konca seje. Pošiljanje je izključeno.</p><p role="status" data-mail-status>')
+   'Pošiljanje je izključeno.</p><p data-draft-status role="status"></p><button type="button" class="btn" hidden data-retry-draft onclick="window.retryMailDraft()">Ponovi shranjevanje osnutka</button><strong>Poslovni podpis</strong><p data-signature style="white-space:pre-wrap"></p><p role="status" data-mail-status>')
    .replace('window.zagNewMail=()=>{',`window.zagClearDraft=()=>{if(confirm('Počistim besedilo in vse izbrane priponke?'))window.zagNewMail();};
     window.zagNewMail=()=>{`)
    .replace('onclick="zagPreviewMail(this)">Predogled sporočila</button>', 'onclick="zagPreviewMail(this)">Predogled sporočila</button><button type="button" class="btn" onclick="zagClearDraft()">Počisti osnutek</button>')
    .replace('function mailClient(v){','function mailClient(v){window.zagClearDeviceFiles?.();')
-   .replace('let zgFiles=[];', 'let zgFiles=[];window.zagClearDeviceFiles=()=>{zgFiles=[];};')
+   .replace('let zgFiles=[];', `let zgFiles=[];window.zagClearDeviceFiles=()=>{zgFiles=[];};
+    window.draftDeviceFiles={get:()=>[...zgFiles],set:files=>{zgFiles=files;},signature:()=>zgCall({action:'signature'})};`)
    .replace('onclick="zagNewMail()">＋ Novo sporočilo','onclick="zagMailCompose()">Pripravi sporočilo')
    .replace('window.zgSelectedAttachments=async function(){',`window.zgSelectedAttachments=async function(){
-    const panel=document.getElementById('zg-compose');if(panel)panel.dataset.changed='1';`)
+    const panel=document.getElementById('zg-compose');if(panel)panel.dataset.changed='1';window.draftChanged?.();`)
    .replace('</head>','<script defer src="./mobile-mail-preview.js"></script><style>#zgmail{grid-template-columns:minmax(0,1fr)!important}.zg-folders{flex-direction:row!important;overflow-x:auto}.zg-folders button{flex-shrink:0}#zg-compose .panel{min-width:0;overflow-wrap:anywhere}#zg-compose input,#zg-compose select{max-width:100%}#zg-compose .field{min-width:0}#zg-compose .actions{padding-bottom:env(safe-area-inset-bottom)}</style></head>');
   assert.ok(!html.includes('zagSendMail(this)')&&!html.includes("zgCall({action:'send'"));
   if(!integration){
@@ -141,7 +142,25 @@ async function build({integration=false,nativeGoogle=false,env=process.env}={}){
     window.zagPreviewSave=async next=>{await adapter.save(next);await sync?.save(next);await reminders?.refresh();};`)
     .replace(flush,flush+'await reminders?.flush();');
   }
-  for(const name of ['mobile-reminders.mjs','mobile-reminder-ui.mjs']){
+  for(const [marker,scope] of [
+   ['mountDesktopGoogle(null);gate.close();',"'preview'"],
+   ['mountDesktopGoogle(null);\n  const lock=',"JSON.stringify([googleBuild.config.origin,userId])"],
+   ['mountDesktopGoogle(identity,mobileIntegrationPreview?mobileMailbox(googleBuild,identity):window.zagGoogleServices);',"JSON.stringify([googleBuild.config.origin,identity.userId])"]
+  ]){
+   assert.equal(html.split(marker).length,2,'Review draft hook: '+marker);
+   const end=marker.indexOf(';')+1;
+   html=html.replace(marker,marker.slice(0,end)+`
+    const {installMailDraft}=await import('./mobile-mail-draft.mjs');
+    let mailVault;
+    try{mailVault=await createOfflineSession('mobile-mail:'+${scope},input.value);
+    await installMailDraft(mailVault,mailState,zagorcOfferCompany());}
+    catch{
+     await mailVault?.close().catch(()=>{});
+     window.zagMailCompose=()=>toast('Osnutka ni mogoče odpreti. Ponovno odkleni profil.');
+    }
+   `+marker.slice(end));
+  }
+  for(const name of ['mobile-reminders.mjs','mobile-reminder-ui.mjs','mobile-mail-draft.mjs']){
    await fs.copyFile(path.join(__dirname,name),path.join(out,name));
   }
   await fs.writeFile(path.join(out,'index.html'),noBackend(html)

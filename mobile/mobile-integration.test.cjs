@@ -73,6 +73,7 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
    if(url.pathname==='/functions/v1/gmail-api'){
     const headers=[{name:'Subject',value:'Inbox '+who},{name:'From',value:'sender@example.invalid'}];
     const message={id:'mail-'+who,labelIds:['INBOX','UNREAD'],headers,snippet:'Fixture'};
+    if(body.action==='signature')return response({ok:true,signature:'<b>Podpis '+who+'</b><br>Test<script>bad()</script><img src="https://invalid.invalid/pixel">'});
     if(body.action==='status')return response({ok:true,connected:true,email:users[who].email});
     if(body.action==='unreadCount')return response({ok:true,count:1});
     if(body.action==='list')return response({ok:true,messages:body.q==='missing'?[]:[message]});
@@ -264,6 +265,18 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
   await page.evaluate(()=>window.zagPreviewFlush());
   assert.equal(await page.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}))),true);
  }
+ async function openDraft(page){
+  await page.evaluate(()=>go('gmail'));
+  await page.getByRole('button',{name:'Pripravi sporočilo'}).click();
+  return page.locator('#zg-compose');
+ }
+ const draftA=await openDraft(a.page);
+ await draftA.locator('[data-signature]').getByText(/Podpis a/).waitFor();
+ await draftA.locator('textarea').fill('Private draft A');
+ await draftA.locator('input[type=email]').fill('a@example.invalid');
+ await draftA.locator('#zg-local-files').setInputFiles({name:'private.png',mimeType:'image/png',buffer:png});
+ await draftA.getByText('Osnutek shranjen na napravi.').waitFor();
+ await a.page.evaluate(()=>go('home'));
  await a.context.setOffline(true);
  await addProject(a.page,'Mobile offline record A');
  await testStorageFailure(a.page,'Recovered after quota');
@@ -282,6 +295,11 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  await local.locator('.mobile-sync').getByText(/Priponke za prenos: 1/).waitFor();
  assert.equal(await local.evaluate(()=>db.projects[0].notes),'Recovered after quota');
  await testStorageFailure(local,'Local retry survived restart');
+ const restoredDraft=await openDraft(local);
+ assert.equal(await restoredDraft.locator('textarea').inputValue(),'Private draft A');
+ assert.equal(await restoredDraft.locator('input[type=email]').inputValue(),'a@example.invalid');
+ assert.equal(await restoredDraft.locator('[data-signature]').textContent(),'Podpis a\nTest');
+ assert.deepEqual(await local.evaluate(async()=>[...new Uint8Array(await window.draftDeviceFiles.get()[0].arrayBuffer())]),[...png]);
  await local.evaluate(()=>go('projects'));
  await local.getByText('Mobile offline record A',{exact:true}).click();
  await local.getByRole('button',{name:'Fotografije projekta',exact:true}).click();
@@ -350,6 +368,8 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  await synced.waitForFunction(()=>document.querySelector('#local-mail-review')||!document.querySelector('[data-mail-status]').textContent.includes('Pripravljam'));
  assert.equal(await review.isVisible(),true,await compose.locator('[data-mail-status]').textContent());
  assert.match(await review.innerText(),/Testna izmera/);
+ assert.match(await review.innerText(),/Podpis b/);
+ assert.equal(await review.locator('img').count(),1);
  for(const name of ['Račun 001-26.pdf','Ponudba 0001-26.pdf','mobile-offline.pdf']){
   await review.getByRole('button',{name,exact:false}).click();
   const link=synced.getByRole('link',{name:'Prenesi PDF'});
@@ -581,19 +601,57 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  await reminders.getByRole('button',{name:'Vključi opomnike'}).waitFor();
  assert.deepEqual(await mobile.evaluate(()=>[probe.requests,...probe.pending.keys()]),[0,17]);
  assert.equal(await reminders.locator('[name=project]').isChecked(),true);
+ const sharedB=await openDraft(mobile);
+ await sharedB.locator('textarea').fill('Only B can see this');
+ await mobile.evaluate(()=>go('home'));
+ mobile.once('dialog',dialog=>dialog.accept());
  await mobile.getByRole('button',{name:'Več',exact:true}).click();
  await mobile.locator('#mobile-more').getByRole('button',{name:'Zamenjaj račun'}).click();
  const picker=mobile.getByLabel('Profil na napravi');
  await picker.waitFor();
  assert.deepEqual(await picker.locator('option').evaluateAll(nodes=>nodes.map(node=>node.value)),['',users.b.email]);
  await signIn(mobile,'a');
+ const sharedA=await openDraft(mobile);
+ assert.equal(await sharedA.locator('textarea').inputValue(),'');
+ await mobile.evaluate(()=>go('home'));
  await mobile.getByRole('button',{name:'Več',exact:true}).click();
  await mobile.locator('#mobile-more').getByRole('button',{name:'Zamenjaj račun'}).click();
  await picker.waitFor();
  assert.deepEqual(await picker.locator('option').evaluateAll(nodes=>nodes.map(node=>node.value)),['',users.a.email,users.b.email].sort());
  await picker.selectOption(users.b.email);
  assert.equal(await mobile.locator('dialog[open] [name=email]').inputValue(),users.b.email);
+ await signIn(mobile,'b');
+ const returned=await openDraft(mobile);
+ assert.equal(await returned.locator('textarea').inputValue(),'Only B can see this');
  await phone.context.close();
  assert.deepEqual(errors,[]);
  assert.deepEqual(external,[]);
+});
+
+test('draft flush retries a failed write and preserves newer edits during persistence',async()=>{
+ const {openMailDraft}=await import('./mobile-mail-draft.mjs');
+ let payload='first',fail=true,release,committed;
+ const session={
+  configureAttachments(){return {};},
+  async restore(){return null;},
+  async persist(data){
+   if(fail)throw Error('quota');
+   if(data.payload==='first')await new Promise(resolve=>{release=resolve;});
+   committed=data.payload;
+  }
+ };
+ const draft=await openMailDraft(session,{capture:()=>({files:[],data:{payload}}),status(){}});
+ draft.changed();
+ await assert.rejects(draft.flush(),/quota/);
+ assert.equal(draft.dirty,true);
+ fail=false;
+ const saving=draft.flush();
+ await new Promise(resolve=>setImmediate(resolve));
+ payload='newer';
+ draft.changed();
+ release();
+ await saving;
+ assert.equal(committed,'newer');
+ assert.equal(draft.dirty,false);
+ await draft.flush();
 });

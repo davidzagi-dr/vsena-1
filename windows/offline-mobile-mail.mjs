@@ -1,7 +1,7 @@
 import {resolveGoogleBuildRecord} from './offline-google-build-config.mjs';
 import {createAccessGuard} from './offline-access-guard.mjs';
 
-const allowed=new Set(['status','list','read','unreadCount','attachment']);
+const allowed=new Set(['status','list','read','unreadCount','attachment','signature']);
 export function mobileMailbox(build,identity,fetcher=fetch){
  if(build?.kind!=='isolated')throw Error('Zahtevano je ločeno okolje.');
  const {backend}=resolveGoogleBuildRecord(build);

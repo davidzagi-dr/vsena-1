@@ -51,13 +51,18 @@
    line('p','Za '+to);
    line('strong',draft.subject||'(brez zadeve)');
    line('p',draft.message).style.whiteSpace='pre-wrap';
+   const logo=document.createElement('img');
+   logo.src='./logo%20kam.jpg';logo.alt='Kamnoseštvo Zagorc';
+   logo.style.cssText='width:74px;height:74px;object-fit:contain;border:1px solid black;border-radius:50%';
+   dialog.append(logo);
+   line('p',window.mailSignature()).style.whiteSpace='pre-wrap';
    line('h3','Priponke ('+files.length+')');
    for(const file of files){
     const open=line('button',file.name+' · '+Math.ceil(file.size/1024)+' kB');
     open.className='btn';open.style.cssText='display:block;width:100%;margin-bottom:8px;white-space:normal';
     open.onclick=()=>window.kamenMobilePdf.openFile(file);
    }
-   line('p','Lokalni osnutek brez podpisa. Pošiljanje je izključeno.');
+   line('p','Lokalni osnutek. Pošiljanje je izključeno.');
    const close=line('button','Nazaj na urejanje');close.className='btn primary';
    close.onclick=()=>dialog.close();
    dialog.onclose=()=>dialog.remove();
