@@ -1,3 +1,4 @@
+import {driveStatus,checkRestore} from './offline-drive-check.mjs';
 import {createGoogleService} from './offline-google-service.mjs';
 
 let libraries;
@@ -14,6 +15,7 @@ function loadPdfLibraries() {
 
 export function mountDesktopGoogle(identity, desktop) {
   const request = identity ? createGoogleService({...identity, request:(service,body,token) =>
+    service==='drive-backup'&&desktop?.drive ? desktop.drive(body,token) :
     body.action === 'connect' ? desktop.connectGmail(token) : desktop.request(service,body,token)
   }) : async () => { throw Error('Za Google storitve se prijavi prek spleta.'); };
   const mailbox=window.zagMountMailbox(body => request('gmail-api',body), loadPdfLibraries);
@@ -28,7 +30,7 @@ export function mountDesktopGoogle(identity, desktop) {
     } catch (error) { message.textContent = error.message; }
     finally { button.disabled = false; }
   };
-  if (!identity || desktop?.readOnly) return;
+  if (!identity || (desktop?.readOnly&&!desktop.drive)) return;
   // The backup service controls access. A status request never uploads test workspace data.
   const mountDrive = () => {
     const panel = document.getElementById('zag-backup-panel');
@@ -45,8 +47,7 @@ export function mountDesktopGoogle(identity, desktop) {
       status.textContent = 'Preverjam povezavo z Google Drive …';
       try {
         const data = await request('drive-backup',{action:'status'});
-        const last = data.lastSuccessAt ? new Intl.DateTimeFormat('sl-SI',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Ljubljana'}).format(new Date(data.lastSuccessAt)) : 'še ni ustvarjena';
-        status.textContent = 'Zadnja uspešna kopija: ' + last + '. ' + (data.backupError || (data.running ? 'Kopiranje poteka.' : data.connected ? '' : 'Drive ni povezan.'));
+        status.textContent=driveStatus(data);
       } catch (error) { status.textContent = error.message; }
       finally { trial.disabled = button.disabled = false; }
     };
@@ -58,30 +59,21 @@ export function mountDesktopGoogle(identity, desktop) {
     trial.onclick=async()=>{
       if(trial.disabled)return;
       trial.disabled=button.disabled=true;
-      let start=0,stamp,total;
       try{
-        for(;;){
+        const report=await checkRestore(request,(start,total)=>{
           progress.textContent='Preverjam obnovitev … '+start+(total?' od '+total:'');
-          const result=await request('drive-backup',{action:'restore-trial',start,stamp});
-          if(!result.ok||!result.stamp||(stamp&&result.stamp!==stamp)||
-            !Number.isSafeInteger(result.total)||!Number.isSafeInteger(result.checked)||
-            result.checked<=start||result.checked>result.total||(total&&total!==result.total))
-            throw Error('Rezultata ni mogoče potrditi.');
-          ({stamp,total}=result);start=result.checked;
-          if(!trial.isConnected)return;
-          if(start===total){
-            const c=result.counts;
-            if(!['clients','projects','offers','invoices','trash'].every(k=>Number.isSafeInteger(c?.[k])&&c[k]>=0))
-              throw Error('Manjkajo števila obnovljenih zapisov.');
-            progress.textContent='Poskusna obnovitev uspela. Preverjene datoteke: '+total+
-              '. Stranke: '+c.clients+', projekti: '+c.projects+', ponudbe: '+c.offers+', računi: '+c.invoices+', koš: '+c.trash+'. Podatki ostajajo nespremenjeni.';
-            return;
-          }
-        }
+        },()=>trial.isConnected);
+        if(!report)return;
+        const {counts:c,total,stamp}=report;
+        const date=new Intl.DateTimeFormat('sl-SI',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Ljubljana'}).format(new Date(stamp));
+        progress.textContent='Poskusna obnovitev uspela za kopijo z dne '+date+'. Preverjene datoteke: '+total+
+          '. Stranke: '+c.clients+', projekti: '+c.projects+', ponudbe: '+c.offers+', računi: '+c.invoices+', koš: '+c.trash+'. Podatki ostajajo nespremenjeni.';
       }catch(error){progress.textContent='Obnovitev ni potrjena. '+error.message;}
       finally{trial.disabled=button.disabled=false;}
     };
     status.textContent = 'Preveri stanje varnostne kopije poslovnih podatkov.';
+    const help=panel.querySelector('.help');
+    if(help)help.textContent='Predvideni termin je ob 2.00 po slovenskem času. Samodejni zagon je v testnem okolju izključen.';
     panel.hidden = false;
   };
   new MutationObserver(mountDrive).observe(document.getElementById('app'),{childList:true});

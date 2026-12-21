@@ -70,6 +70,15 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
     return response(who==='pending'||who===revoked?[]:[{user_id:users[who].id}]);
    }
    assert.notEqual(who,'pending');
+   if(url.pathname==='/functions/v1/drive-backup'){
+    if(who!=='a'){res.writeHead(403).end();return;}
+    const stamp='2026-12-20T01:00:00Z';
+    if(body.action==='status')return response({connected:true,lastSuccessAt:stamp});
+    assert.equal(body.action,'restore-trial');
+    assert.ok([0,5].includes(body.start));
+    assert.equal(body.stamp,body.start?stamp:undefined);
+    return response({ok:true,stamp,total:6,checked:body.start?6:5,counts:{clients:1,projects:1,offers:1,invoices:1,trash:0}});
+   }
    if(url.pathname==='/functions/v1/gmail-api'){
     const headers=[{name:'Subject',value:'Inbox '+who},{name:'From',value:'sender@example.invalid'}];
     const message={id:'mail-'+who,labelIds:['INBOX','UNREAD'],headers,snippet:'Fixture'};
@@ -216,6 +225,8 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  await b.page.locator('#shared-connection button').click();
  await b.page.locator('#shared-connection').getByText(/Različica 0/).waitFor();
  assert.equal(await b.page.locator('#access-lock').count(),0);
+ await b.page.getByRole('button',{name:'Preveri zadnjo kopijo'}).click();
+ await b.page.locator('#zag-drive-result').getByText(/samo odobrenemu skrbniku/).waitFor();
  await b.page.evaluate(()=>go('home'));
  await lock.getByRole('button').click();
  await extra.page.locator('dialog[open] [name=email]').waitFor();
@@ -234,6 +245,11 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
   await page.evaluate(()=>go('home'));
  }
  await a.page.evaluate(()=>go('settings'));
+ const drive=a.page.locator('#zag-backup-panel');
+ await drive.getByRole('button',{name:'Preveri zadnjo kopijo'}).click();
+ await drive.getByText(/Zadnja uspešna kopija:.*2026/).waitFor();
+ await drive.getByRole('button',{name:'Poskusna obnovitev'}).click();
+ await drive.getByText(/Poskusna obnovitev uspela.*Preverjene datoteke: 6/).waitFor();
  const check=a.page.locator('#shared-connection');
  await check.getByRole('button',{name:'Preveri povezavo'}).click({timeout:5000});
  await check.getByText('Različica 0',{exact:false}).waitFor({timeout:5000});

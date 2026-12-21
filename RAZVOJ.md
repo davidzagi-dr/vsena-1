@@ -723,3 +723,9 @@ Bančna povezava je na željo uporabnika izpuščena. Spremembe so samo na windo
 - Ob odprtju urejevalnika se prikaže besedilo privzetega podpisa iz povezanega testnega Gmaila. Predogled doda lokalni logotip. Brez dostopa do Gmaila se uporabi zadnje shranjeno besedilo ali podatki iz tiskovne predloge. Oblikovanje HTML in zunanje slike se ne naložijo.
 - Ob neuspešnem shranjevanju je na voljo ponovni poskus. Obnovitev je zanesljiva po potrditvi zapisa na napravi. Osnutki se ne prenašajo v Gmail ali med napravami. Pošiljanje ostaja izključeno.
 - Lokalno je uspelo 38 mobilnih testov in dodaten test zaporednih zapisov po napaki ter 237 testov za Windows z dvema preskočenima. Simulacija preverja obnovitev brez interneta s podpisom in bajti fotografije ter preklop med uporabnikoma na isti napravi. Dejanska računa in fizična telefona niso bili uporabljeni.
+
+## 21. 12. 2026 – Preverjanje nočne kopije in poskusna obnovitev na telefonu
+
+- V Nastavitvah povezanega mobilnega preizkusa lahko odobreni skrbnik preveri čas zadnje uspešne kopije in izvede poskusno obnovitev. Mobilni vmesnik dovoljuje samo status in poskusno obnovitev. Dostop pred in po odzivu preveri tudi aplikacija.
+- Windows in mobilni prikaz opozorita na manjkajočo kopijo po predvidenem terminu. Upoštevata slovenski čas, prvi jesenski termin ob 2.00 in spomladanski ob 3.00. Preizkus preveri napredovanje za pet datotek oziroma zadnji krajši sklop, isto časovno oznako, skupno število in števila zapisov v vseh sklopih. Zaprtje pogleda ustavi nadaljnje zahteve.
+- Lokalno je uspelo 11 preizkusov kopiranja in obnovitve na simuliranem Drivu, 39 mobilnih in 242 za Windows z dvema preskočenima. V simulaciji je skrbnik preveril šest datotek, drugi račun je dobil zavrnitev. Urnik v izoliranem okolju ostaja izključen. Dejanski nočni zagon in obnovljivost produkcijske kopije nista preverjena. Brez pisanja v Drive ali proizvodno bazo.
