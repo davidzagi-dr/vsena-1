@@ -1,12 +1,17 @@
-import {controller} from './mobile-reminders.mjs';
+import {controller,reconcile} from './mobile-reminders.mjs';
 import {labels} from './offline-notification-rules.mjs';
 
-export async function connectReminders(open,adapter){
+export async function connectReminders(open,adapter,profile=false){
  const cap=window.Capacitor;
  if(!cap?.isNativePlatform?.()||!cap.isPluginAvailable?.('LocalNotifications'))return;
  const session=await open();
  let control;
- try{control=await controller(cap.Plugins.LocalNotifications,session,()=>adapter.data);}
+ const plugin=cap.Plugins.LocalNotifications;
+ try{
+  control=await controller(plugin,session,()=>adapter.data);
+  // Only one signed-in profile owns the device queue. Leave other apps' IDs alone.
+  if(profile&&!control.settings().enabled)await reconcile(plugin,[]);
+ }
  catch(error){await session.close();throw error;}
  const box=document.createElement('details');
  box.id='mobile-reminders';
@@ -52,17 +57,38 @@ export async function connectReminders(open,adapter){
  }
  form.onsubmit=e=>{e.preventDefault();void change(true);};
  off.onclick=()=>void change(false);
- const refresh=()=>run(control.refresh());
+ let closed=false;
+ const refresh=()=>closed?Promise.resolve():run(control.refresh());
  const mount=()=>{
   const agenda=document.getElementById('mobile-agenda');
   if(agenda&&agenda.nextElementSibling!==box)agenda.after(box);
  };
- new MutationObserver(mount).observe(document.getElementById('app'),{childList:true});
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});
- setInterval(()=>{if(!document.hidden)void refresh();},3600000);
- state();mount();void refresh();
- void listenForTaps(cap.Plugins.LocalNotifications,control).catch(()=>toast('Odpiranje opomnikov ni na voljo.'));
- return {refresh,flush:control.flush};
+ const observer=new MutationObserver(mount);
+ const visible=()=>{if(!document.hidden)void refresh();};
+ let timer,taps,started=false;
+ function start(){
+  if(started||closed)return;
+  started=true;
+  observer.observe(document.getElementById('app'),{childList:true});
+  document.addEventListener('visibilitychange',visible);
+  timer=setInterval(visible,3600000);
+  state();mount();void refresh();
+  taps=listenForTaps(plugin,control).catch(()=>toast('Odpiranje opomnikov ni na voljo.'));
+ }
+ if(!profile)start();
+ return {start,refresh,flush:control.flush,
+  async disableForLogout(){
+   await control.apply(false,control.settings().rules);
+   state();
+  },
+  async close(){
+   closed=true;observer.disconnect();clearInterval(timer);
+   document.removeEventListener('visibilitychange',visible);box.remove();
+   const dispose=await taps;
+   if(typeof dispose==='function')await dispose();
+   await control.flush();await session.close();
+  }
+ };
 }
 
 // The native bridge retains cold-start taps until the unlocked session subscribes.
@@ -105,12 +131,17 @@ async function listenForTaps(plugin,control){
  viewer.addEventListener('close',()=>{if(!viewer.open)viewer.replaceChildren();});
  document.addEventListener('close',show,true);
  document.addEventListener('visibilitychange',show);
- new MutationObserver(show).observe(document.body,{childList:true,subtree:true});
- await plugin.addListener('localNotificationActionPerformed',event=>{
+ const observer=new MutationObserver(show);observer.observe(document.body,{childList:true,subtree:true});
+ const listener=await plugin.addListener('localNotificationActionPerformed',event=>{
   if(!control.tapped(event))return;
   const id=event.notification.id;
   if(!queue.some(e=>e.notification.id===id))queue.push({actionId:'tap',notification:{id}});
   show();
   if(queue.length&&!document.hidden&&!document.querySelector('dialog[open]'))toast('Opomnik te čaka na strani Domov.');
  });
+ return async()=>{
+  observer.disconnect();document.removeEventListener('close',show,true);
+  document.removeEventListener('visibilitychange',show);viewer.remove();
+  await listener?.remove?.();
+ };
 }

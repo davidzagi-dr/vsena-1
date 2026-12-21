@@ -69,7 +69,7 @@ async function configure(platform,root=__dirname){
  assert.ok(html.includes('const mobileNativeGoogle=true;')&&html.includes("connect-src 'self' "+plan.backendOrigin+';'));
  const plugins=JSON.parse(await fs.readFile(join(root,platform==='android'?base+'/capacitor.plugins.json':base+'/capacitor.config.json'),'utf8'));
  const registration=JSON.stringify(plugins);
- for(const plugin of ['AppPlugin','BrowserPlugin','FilesystemPlugin','SharePlugin'])assert.ok(registration.includes(plugin),'Missing '+platform+' '+plugin);
+ for(const plugin of ['AppPlugin','BrowserPlugin','FilesystemPlugin','SharePlugin','LocalNotificationsPlugin'])assert.ok(registration.includes(plugin),'Missing '+platform+' '+plugin);
  if(platform==='android'){
   assert.match(plan.androidSHA256||'',/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/);
   const manifest=join(root,'android/app/src/main/AndroidManifest.xml');

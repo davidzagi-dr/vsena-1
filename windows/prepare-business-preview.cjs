@@ -101,7 +101,15 @@ function mountSyncControls(...controls){
  }
  document.body.append(...controls);
 }
-async function connectDesktopNotifications(userId,password,identity=null){
+async function connectProfileNotifications(userId,password,records,identity=null){
+ if(mobileIntegrationPreview){
+  if(!window.Capacitor?.isNativePlatform?.()||googleBuild?.kind!=='isolated')return null;
+  try{
+   const {connectReminders}=await import('./mobile-reminder-ui.mjs');
+   const scope=JSON.stringify([googleBuild.config.origin,userId]);
+   return await connectReminders(()=>createOfflineSession('mobile-notices:'+scope,password),records,true);
+  }catch{toast('Opomniki niso pripravljeni. Preveri dovoljenja in ponovno odpri aplikacijo.');return null;}
+ }
  if(!window.zagDesktopNotifications)return null;
  let session;
  try{
@@ -180,7 +188,7 @@ gate.querySelector('form').onsubmit=async e=>{
   if(!userId||input.value.length<12)throw Error('Najprej se prijavi prek spleta.');
   const unlocked=await unlockLocalBusiness(userId,input.value);syncSession=unlocked.session;
   const editor=await openLocalBusinessEditor(syncSession);db=editor.data;let base=structuredClone(db),tail=Promise.resolve();
-  window.zagPreviewSave=next=>{const snapshot=structuredClone(next);const task=tail.then(async()=>{await editor.save(snapshot,base);base=snapshot;});tail=task.catch(()=>{});return task;};
+  window.zagPreviewSave=next=>{const snapshot=structuredClone(next);const task=tail.then(async()=>{await editor.save(snapshot,base);base=snapshot;void notifications?.refresh?.();});tail=task.catch(()=>{});return task;};
   photoSession=await createOfflineSession('business-cloud-photos:'+userId,input.value);
   catalogSession=await createOfflineSession('business-cloud-catalog:'+userId,input.value);
   const catalog=await openAttachmentCatalog(catalogSession);
@@ -192,8 +200,8 @@ gate.querySelector('form').onsubmit=async e=>{
   window.zagPreviewPhotoSave=(projectId,files)=>photoTask(async()=>{for(const file of Array.from(files||[])){const metadata={id:crypto.randomUUID(),projectId,name:file.name||'priponka',type:file.type,created:Date.now()};await photos.save(metadata,file);await catalog.add(metadata);}await refreshProjectAttachments();});
   window.zagPreviewPhotoTransfer=(from,to)=>photoTask(()=>moveDraftAttachments(catalog,photos.load,(metadata,blob)=>photos.save(metadata,blob),from,to));
   window.zagPreviewPhotoRemove=id=>photoTask(async()=>{if(catalog.get(id)&&confirm('Odstranim testno fotografijo?')){await catalog.markDeleted(id);await refreshProjectAttachments();}});
-  notifications=await connectDesktopNotifications(userId,input.value);
-  window.zagPreviewFlush=async()=>{await notifications?.flush();await tail;await editor.flush();await photoTail;if(photoFailure)throw photoFailure;await catalog.flush();};
+  notifications=await connectProfileNotifications(userId,input.value,editor);
+  window.zagPreviewFlush=async()=>{await tail;await editor.flush();await notifications?.flush();await photoTail;if(photoFailure)throw photoFailure;await catalog.flush();};
   protectSaves({conflict:()=>!!editor.conflictDraft});
   window.zagIssueInvoice=async()=>{throw Error('Za izdajo računa je potrebna povezava.');};
   const reconnect=document.createElement('button');reconnect.textContent='Brez povezave – ponovno se prijavi za sinhronizacijo';reconnect.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';
@@ -208,7 +216,7 @@ gate.querySelector('form').onsubmit=async e=>{
   };
   review.onclick=()=>reviewConflict(editor,async(expected,resolved)=>{
    await tail;await editor.resolveConflict(expected,resolved);
-   db=editor.data;base=structuredClone(db);reviewState();
+   db=editor.data;base=structuredClone(db);reviewState();void notifications?.refresh?.();
   });
   mountSyncControls(reconnect,review);reviewState();
   const updateConnection=()=>{reconnect.disabled=!navigator.onLine;reconnect.textContent=navigator.onLine?'Povezava obnovljena – prijavi se za sinhronizacijo':'Brez internetne povezave';};
@@ -222,7 +230,7 @@ gate.querySelector('form').onsubmit=async e=>{
   mountDesktopGoogle(null);
   const lock=document.createElement('button');lock.className='btn';lock.textContent='Zakleni';
   lock.onclick=async()=>{try{await window.zagPreviewFlush();await notifications?.close();location.reload();}catch{toast('Shranjevanje ni uspelo.');}};
-  document.querySelector('.sidefoot').replaceChildren(lock);
+  lock.dataset.sessionAction='lock';document.querySelector('.sidefoot').replaceChildren(lock);
   gate.close();render();notifications?.start();toast('Lokalno delo – za sinhronizacijo se ponovno prijavi prek spleta.');return;
  }
  if(mobileNativeGoogle){
@@ -261,7 +269,7 @@ gate.querySelector('form').onsubmit=async e=>{
  const notice=document.createElement('button');notice.textContent='Na voljo so novi podatki – osveži';notice.hidden=true;notice.style.cssText='position:fixed;bottom:40px;right:12px;z-index:2147483646';
  const syncBadge=document.createElement('span');syncBadge.style.cssText='position:fixed;bottom:8px;left:12px;z-index:2147483646;background:var(--card,#fff);color:var(--text,#222);padding:6px 10px;border-radius:6px';syncBadge.setAttribute('role','status');mountSyncControls(syncBadge,notice);
  const labels={offline:'Brez povezave',syncing:'Sinhronizacija …',synced:'Sinhronizirano',pending:'Čaka na sinhronizacijo',retry:'Napaka prenosa – ponovni poskus',conflict:'Potreben pregled sprememb','auth-required':'Potrebna ponovna prijava',initialized:'Podatki naloženi'};
- const bridge=await openAuthenticatedBusinessBridge({...identity,session:syncSession,online:()=>navigator.onLine,events:window,onStatus:s=>{gate.querySelector('[role=status]').textContent=s;syncBadge.textContent=saveBlocked&&s!=='conflict'?'Ni shranjeno na napravi':labels[s]||s;},onData:snapshot=>{if(!ready)return;incoming=snapshot;incomingVersion=localVersion;notice.hidden=false;}});
+ const bridge=await openAuthenticatedBusinessBridge({...identity,session:syncSession,online:()=>navigator.onLine,events:window,onStatus:s=>{gate.querySelector('[role=status]').textContent=s;syncBadge.textContent=saveBlocked&&s!=='conflict'?'Ni shranjeno na napravi':labels[s]||s;},onData:snapshot=>{if(!ready)return;void notifications?.refresh?.();incoming=snapshot;incomingVersion=localVersion;notice.hidden=false;}});
  localStorage.setItem('windows-test-user:'+email,identity.userId);
  db=bridge.data;
  window.zagIssueInvoice=async id=>{
@@ -279,7 +287,7 @@ gate.querySelector('form').onsubmit=async e=>{
   localVersion++;const version=localVersion,snapshot=structuredClone(next);
   const task=saveTail.then(async()=>{
    if(bridge.conflictDraft)throw saveBlocked||Error('SYNC_CONFLICT: potreben pregled');
-   try{await bridge.save(snapshot,displayedBase);displayedBase=snapshot;
+   try{await bridge.save(snapshot,displayedBase);displayedBase=snapshot;void notifications?.refresh?.();
     if(saveBlocked)syncBadge.textContent=navigator.onLine?labels.pending:labels.offline;
     saveBlocked=null;
     notice.textContent='Na voljo so novi podatki – osveži';
@@ -290,9 +298,9 @@ gate.querySelector('form').onsubmit=async e=>{
   saveTail=task.catch(()=>{});return task;
  };
  let dirty=false;
- document.addEventListener('input',()=>{if(ready)dirty=true;},true);
- document.addEventListener('change',()=>{if(ready)dirty=true;},true);
- const idle=()=>!dirty&&!document.querySelector('form:not([hidden]):not(dialog form),dialog[open],[contenteditable=true],input:focus,textarea:focus,select:focus');
+ document.addEventListener('input',e=>{if(ready&&!e.target.closest('#mobile-reminders'))dirty=true;},true);
+ document.addEventListener('change',e=>{if(ready&&!e.target.closest('#mobile-reminders'))dirty=true;},true);
+ const idle=()=>!dirty&&!document.querySelector('form:not([hidden]):not(dialog form):not(#mobile-reminders form),dialog[open],[contenteditable=true],input:focus,textarea:focus,select:focus');
  const applyIncoming=async manual=>{if(saveBlocked||!incoming||incomingVersion!==localVersion)return;if(manual){if(!confirm('Osvežim podatke? Nedokončani vnosi v odprtem obrazcu se lahko izgubijo.'))return;}else if(!idle())return;try{await saveTail;await bridge.flush();if(saveBlocked||!incoming||incomingVersion!==localVersion||(!manual&&!idle()))return;db=bridge.data;displayedBase=structuredClone(db);incoming=null;notice.hidden=true;dirty=false;render();}catch{notice.hidden=false;}};
  // Function declaration also serves the local-only branch before online login.
  function reviewConflict(bridge,commitReview){
@@ -407,8 +415,8 @@ gate.querySelector('form').onsubmit=async e=>{
  const task=photoTail.then(async()=>{await catalog.markDeleted(id);try{if(navigator.onLine)await photos.markDeleted(entry.projectId,id,catalog);}catch{toast('Izbris shranjen lokalno; sinhronizacija čaka.');}await refreshProjectAttachments();});
  photoTail=task.then(()=>{photoError=null;},error=>{photoError=error;toast('Izbris ni dokončan.');});return task;
  };
- notifications=await connectDesktopNotifications(identity.userId,input.value,identity);
- window.zagPreviewFlush=async()=>{await notifications?.flush();await saveTail;if(saveBlocked)throw saveBlocked;await photoTail;await pullTail;if(photoError)throw photoError;await catalog.flush();await bridge.flush();await remembered.flush();};
+ notifications=await connectProfileNotifications(identity.userId,input.value,bridge,identity);
+ window.zagPreviewFlush=async()=>{await saveTail;if(saveBlocked)throw saveBlocked;await photoTail;await pullTail;if(photoError)throw photoError;await catalog.flush();await bridge.flush();await notifications?.flush();await remembered.flush();};
  protectSaves({conflict:()=>!!bridge.conflictDraft,onFailure:()=>{syncBadge.textContent='Ni shranjeno na napravi';notice.hidden=true;}});
  if(googleBuild?.kind==='isolated'){
   const updateGuard=createUpdateGuard({
@@ -435,12 +443,19 @@ gate.querySelector('form').onsubmit=async e=>{
   if(logout.disabled)return;
   logout.disabled=true;
   const blocker=document.createElement('dialog');blocker.textContent='Shranjujem in zaključujem sejo …';blocker.oncancel=e=>e.preventDefault();document.body.append(blocker);blocker.showModal();
-  try{await window.zagPreviewFlush();await remembered.forget();await notifications?.close();localStorage.removeItem('windows-test-user:'+email);}
+  let reminderWarning=false;
+  try{
+   await window.zagPreviewFlush();
+   try{await notifications?.disableForLogout?.();}catch{reminderWarning=true;}
+   await remembered.forget();localStorage.removeItem('windows-test-user:'+email);
+  }
   catch{blocker.remove();logout.disabled=false;toast('Shranjevanje ni uspelo. Seja ostaja odprta.');return;}
+  try{await notifications?.close();}catch{reminderWarning=true;}
   try{await auth.logout();}catch{alert('Lokalna prijava je odstranjena. Strežnik spletne odjave ni potrdil.');}
+  if(reminderWarning)alert('Preklica opomnikov ni bilo mogoče potrditi. Preveri sistemska obvestila.');
   location.reload();
  };
- foot.replaceChildren(account,logout);
+ logout.dataset.sessionAction='logout';foot.replaceChildren(account,logout);
  render();ready=true;gate.close();notifications?.start();return;
  }session=await createOfflineSession('business-preview-only',input.value);const adapter=await openBusinessAdapter(session,db);db=adapter.data;render();const syncStatus=document.createElement('p');syncStatus.setAttribute('role','status');syncStatus.textContent='TEST – simulirana sinhronizacija';document.body.append(syncStatus);
  let syncStored;

@@ -369,6 +369,91 @@ test('two mobile profiles use the real isolated SDK and reconcile offline record
  assert.equal(matching[0].notes,'Online mobile field notes');
  assert.equal(matching[0].deadline,'2027-01-18');
  await fresh.context.close();
+ // Native local notification requests are captured in memory only.
+ const phone=await profile('Pixel 7');
+ await phone.context.addInitScript(()=>{
+  const pending=new Map([[17,{id:17}],[1400000011,{id:1400000011}]]);
+  window.probe={pending,requests:0,reads:0};
+  let display='prompt';
+  window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:key=>key==='LocalNotifications',
+   Plugins:{LocalNotifications:{
+    async addListener(){return {remove:async()=>{}};},
+    async checkPermissions(){return {display};},
+    async requestPermissions(){probe.requests++;display='granted';return {display};},
+    async getPending(){probe.reads++;return {notifications:[...pending.values()]};},
+    async cancel({notifications}){for(const n of notifications)pending.delete(n.id);},
+    async schedule({notifications}){for(const n of notifications)pending.set(n.id,n);}
+   }}};
+ });
+ const mobile=phone.page;
+ await mobile.reload();
+ await signIn(mobile,'pending',{denied:true});
+ assert.equal(await mobile.evaluate(()=>probe.reads),0);
+ await mobile.reload();
+ await signIn(mobile,'a');
+ const reminders=mobile.locator('#mobile-reminders');
+ await reminders.locator('summary').click();
+ assert.deepEqual(await mobile.evaluate(()=>[probe.requests,...probe.pending.keys()]),[0,17]);
+ await reminders.locator('[name=project]').uncheck();
+ await reminders.locator('[name=deadline]').uncheck();
+ await reminders.getByRole('button',{name:'Vključi opomnike'}).click();
+ await reminders.getByRole('button',{name:'Shrani nastavitve'}).waitFor();
+ assert.equal(await mobile.evaluate(()=>probe.requests),1);
+ await mobile.evaluate(()=>window.zagPreviewFlush());
+ const baseline=await mobile.evaluate(()=>[...probe.pending.keys()].sort());
+ await mobile.evaluate(async()=>{
+  const {localClock}=await import('./offline-notification-rules.mjs');
+  db.calendarTasks.push({id:'local_test',date:localClock(new Date(Date.now()+4*86400000)).date,title:'Private fixture title'});
+  await window.zagPreviewSave(db);
+  await window.zagPreviewFlush();
+ });
+ await mobile.waitForFunction(n=>probe.pending.size===n+1,baseline.length);
+ assert.ok(!await mobile.evaluate(()=>JSON.stringify([...probe.pending.values()]).includes('Private fixture')));
+ await waitFor(()=>state.data.calendarTasks.some(t=>t.id==='local_test'));
+ await phone.context.setOffline(true);
+ await mobile.reload();
+ await signIn(mobile,'a',{offline:true});
+ await mobile.getByRole('button',{name:'Več',exact:true}).click();
+ await mobile.locator('#mobile-more').getByRole('button',{name:'Zakleni',exact:true}).waitFor();
+ await mobile.locator('#mobile-more').getByRole('button',{name:'Zapri',exact:true}).click();
+ await reminders.locator('summary').click();
+ await reminders.getByRole('button',{name:'Shrani nastavitve'}).waitFor();
+ // Simulated OS permission starts at prompt after reload. Only the user may request it again.
+ assert.equal(await mobile.evaluate(()=>probe.requests),0);
+ await reminders.getByRole('button',{name:'Shrani nastavitve'}).click();
+ await mobile.waitForFunction(n=>probe.pending.size===n+1,baseline.length);
+ await mobile.evaluate(async()=>{
+  db.calendarTasks=db.calendarTasks.filter(t=>t.id!=='local_test');
+  await window.zagPreviewSave(db);
+  await window.zagPreviewFlush();
+ });
+ assert.deepEqual(await mobile.evaluate(()=>[...probe.pending.keys()].sort()),baseline);
+ await phone.context.setOffline(false);
+ await mobile.reload();
+ await signIn(mobile,'a');
+ await waitFor(()=>!state.data.calendarTasks.some(t=>t.id==='local_test'));
+ await reminders.locator('summary').click();
+ assert.equal(await reminders.locator('[name=project]').isChecked(),false);
+ await reminders.getByRole('button',{name:'Shrani nastavitve'}).click();
+ await mobile.evaluate(async()=>{
+  await window.zagPreviewFlush();
+  probe.pending.set(1400000022,{id:1400000022});
+ });
+ const cleared=mobile.waitForEvent('console',{predicate:m=>m.text()==='test-schedule-cleared'});
+ await mobile.evaluate(()=>{
+  const original=probe.pending.delete.bind(probe.pending);
+  probe.pending.delete=id=>{if(id===1400000022)console.log('test-schedule-cleared');return original(id);};
+ });
+ await mobile.getByRole('button',{name:'Več',exact:true}).click();
+ await mobile.locator('#mobile-more').getByRole('button',{name:'Odjavi se',exact:true}).click();
+ await cleared;
+ await mobile.locator('dialog[open] [name=email]').waitFor();
+ await signIn(mobile,'b');
+ await reminders.locator('summary').click();
+ await reminders.getByRole('button',{name:'Vključi opomnike'}).waitFor();
+ assert.deepEqual(await mobile.evaluate(()=>[probe.requests,...probe.pending.keys()]),[0,17]);
+ assert.equal(await reminders.locator('[name=project]').isChecked(),true);
+ await phone.context.close();
  assert.deepEqual(errors,[]);
  assert.deepEqual(external,[]);
 });

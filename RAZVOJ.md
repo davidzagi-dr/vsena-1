@@ -665,3 +665,10 @@ Bančna povezava je na željo uporabnika izpuščena. Spremembe so samo na windo
 - Orodje tools/prepare-preview.py preveri vse tri izvorne ZIP-e, revizijo, notranje vsote in mobilna profila. Dve pripravi sta dali štiri bajtno enake datoteke. Štirje negativni testi so uspeli.
 - V gradnji Windows je uspelo 209 testov brez preskokov, tudi priprava sistemskih obvestil brez dostave. Namestitev, nadgradnja in ponovna namestitev so ohranile šifriran projekt s priponko. Mobilna preizkusa sta uspela na emulatorju Android in simulatorju iOS. Ponovljenih je bilo 21 preizkusov za Google in Drive ter dva za ločitev obvestil.
 - Fizične naprave, podpisana distribucija, aktivna dostava obvestil pri zaprtem programu, povezava Google in obnova na novi napravi še niso potrjene. Prehod v produkcijo ni izveden.
+
+## 21. 12. 2026 – Povezana mobilna različica in osebni opomniki
+
+- Povezani testni različici za Android in iOS vključujeta vtičnik LocalNotifications. Pri izdelavi preverimo njegovo registracijo. Osebna pravila in povezave do zapisov so šifrirani ločeno po uporabniku in okolju. Odprejo se po odobreni prijavi ali odklepu že shranjenega profila.
+- Ob shranjevanju, sinhronizaciji in lokalnem delu se urnik osveži iz podatkov urejevalnika. Obvestilo ne vsebuje podatkov strank. Meni Več omogoča odjavo in zaklep brez povezave. Odjava izključi osebni urnik. Napaka preklica sproži opozorilo in ne prepreči odjave.
+- Integracijski preizkus na lokalnem strežniku preveri zavrnjeno prijavo, dovoljenje na izrecno zahtevo, spremembo urnika, izbris opravila brez povezave, ponovno prijavo, odjavo in ločitev nastavitev drugega uporabnika. Sistemske klice beleži v pomnilnik. Lokalno je uspelo 38 mobilnih in 207 testov Windows z dvema preskočenima.
+- Na voljo je samo produkcijski projekt Supabase brez razvojnih vej. Povezava z dejanskim testnim strežnikom in prikaz po zaprtju na fizičnih telefonih še nista preverjena. Paketi 7854fe5 ostajajo lokalni in nespremenjeni.

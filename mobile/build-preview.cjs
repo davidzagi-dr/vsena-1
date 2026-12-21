@@ -95,9 +95,9 @@ async function build({integration=false,nativeGoogle=false,env=process.env}={}){
     }
     window.zagPreviewSave=async next=>{await adapter.save(next);await sync?.save(next);await reminders?.refresh();};`)
     .replace(flush,flush+'await reminders?.flush();');
-   for(const name of ['mobile-reminders.mjs','mobile-reminder-ui.mjs']){
-    await fs.copyFile(path.join(__dirname,name),path.join(out,name));
-   }
+  }
+  for(const name of ['mobile-reminders.mjs','mobile-reminder-ui.mjs']){
+   await fs.copyFile(path.join(__dirname,name),path.join(out,name));
   }
   await fs.writeFile(path.join(out,'index.html'),noBackend(html)
    .replaceAll('kamenzagi-dev://local/vendor/','./vendor/')

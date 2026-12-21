@@ -31,7 +31,17 @@
  const trigger = document.createElement('button');
  trigger.innerHTML = '<span class="emoji" aria-hidden="true">•••</span>Več';
  trigger.setAttribute('aria-haspopup', 'dialog');
- trigger.onclick = () => more.showModal();
+ const sessionAction=document.createElement('button');
+ sessionAction.hidden=true;
+ more.append(sessionAction);
+ trigger.onclick = () => {
+  const action=document.querySelector('.sidefoot button[data-session-action]');
+  sessionAction.hidden=!action;
+  sessionAction.textContent=action?.textContent||'';
+  sessionAction.disabled=!!action?.disabled;
+  sessionAction.onclick=()=>{more.close();if(action?.isConnected)action.click();};
+  more.showModal();
+ };
  nav.setAttribute('role','navigation');
  nav.setAttribute('aria-label','Glavni meni');
  function update() {
