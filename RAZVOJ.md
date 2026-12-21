@@ -633,3 +633,10 @@ Za 83824da je uspelo vseh osem postopkov na GitHubu, tudi [202 testa Windows in 
 - Ob zaključku kopije shranimo seznam datotek, njihove kontrolne vsote, pričakovane poti priponk in števila zapisov. Preizkus preveri tudi začetek in konec PDF, zavrne spremenjeno kopijo in aktivno kopiranje. Prebere največ pet datotek na zahtevo, največ 24 MiB na datoteko. Odjemalec prejme le povzetek.
 - Lokalno je uspelo 21 testov za Drive in Google, preverjanje tipov Deno in preizkus SQL v začasni zbirki PGlite. Windows ima 200 uspešnih testov in dva preskočena. Dodan je namizni preizkus z dvema skupinama datotek.
 - Za uporabo je treba v ločenem okolju namestiti migracijo in funkcijo drive-backup ter uspešno zaključiti novo kopijo. Sledi preizkus na čisti napravi z ločenimi podatki. Preizkus ne uvaža podatkov na napravo. Produkcija ostaja nespremenjena.
+
+## 21. 12. 2026 – Točka 8 – Obnovitev v praznem profilu brez omrežja
+
+- Razvojni modul offline-recovery-profile.mjs iz preverjenega načrta in prebranih datotek ustvari ločeno šifrirano zbirko IndexedDB. Preveri števila zapisov, zahtevane poti in vsebino datotek. Vse zapise doda v eni transakciji le, če je zbirka prazna. Omejitvi sta 24 MiB na datoteko in 64 MiB datotek skupaj.
+- Preizkus v mobile/recovery-profile.test.mjs uporablja funkcijo reconstruct, izmišljene podatke in nov trajni profil Chromium brez omrežja. Po ponovnem zagonu primerja vse zapise in bajte, dekodira PNG in prebere štiri PDF-je. Po spremembi količine z 2 na 7 preveri zapis še po drugem zagonu. Preveri tudi napačno geslo, drugega uporabnika, poškodovano in manjkajočo datoteko ter zavrnitev ponovnega uvoza.
+- Lokalno je uspelo 38 mobilnih testov, 21 testov za Drive in Google ter 200 testov Windows z dvema preskočenima.
+- To je razvojni preizkus na simulirani napravi. Ne omogoča prenosa poslovnih podatkov iz uporabniškega vmesnika. Pred uporabo na fizični napravi je treba posebej preizkusiti odobren prenos iz ločenega strežniškega okolja. Običajna sinhronizacija ostane ločena.
