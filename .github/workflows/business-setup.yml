@@ -1,0 +1,37 @@
+name: kamenZAGI business setup
+on:
+  push:
+    branches: [windows-development]
+    paths: ['business-setup/**', '.github/workflows/business-setup.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: business-setup
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build current-user shortcuts
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $compiler)) {choco install nsis -y --no-progress}
+          & $compiler /INPUTCHARSET UTF8 setup.nsi
+          if ($LASTEXITCODE -ne 0) {throw 'Compilation failed'}
+      - name: Check both shortcuts and uninstall
+        run: ./verify.ps1
+      - name: Record checksum
+        run: |
+          $f = Get-FileHash .\kamenZAGI-Poslovanje-1.0.0.exe
+          "$($f.Hash)  kamenZAGI-Poslovanje-1.0.0.exe" | Tee-Object -FilePath SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kamenZAGI-Poslovanje-1.0.0
+          path: |
+            business-setup/kamenZAGI-Poslovanje-1.0.0.exe
+            business-setup/SHA256.txt
+          if-no-files-found: error
