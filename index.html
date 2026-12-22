@@ -384,6 +384,46 @@ let generation=0, recovering=false;
 const syncBox=document.createElement('div');
 syncBox.style.cssText='padding:12px;margin:12px 0;border:1px solid #aab5c1;border-radius:8px;background:#fff;color:#182536';
 syncBox.innerHTML='<strong>Sinhronizacija</strong><p id="zag-sync-status" role="status">Čakam na prijavo.</p><button type="button" class="btn" id="zag-sync-read">Preveri oblak</button> <button type="button" class="btn" id="zag-sync-write" disabled>Prvi prenos v oblak</button>';
+(function(){
+ if(!/^Win/i.test(navigator.platform)&&navigator.userAgentData?.platform!=='Windows')return;
+ if(matchMedia('(display-mode: standalone)').matches)return;
+ const requested=new URL(location.href).searchParams.get('install')==='1';
+ let promptEvent,installed=false,busy=false;
+ const panels=[];
+ function display(){
+  for(const {box,button,info,login} of panels){
+   box.hidden=installed||!!(login&&!promptEvent&&!requested);
+   button.disabled=busy;
+   button.style.setProperty('display',promptEvent?'block':'none','important');
+   info.textContent=promptEvent?'Poslovna aplikacija se bo odpirala v svojem oknu.':'Za namestitev v Edge ali Chromu izberi ikono za namestitev v naslovni vrstici, ko je na voljo. Če je aplikacija že nameščena, jo odpri v meniju Start.';
+  }
+ }
+ function mount(parent,login){
+  const box=document.createElement('div'),button=document.createElement('button'),info=document.createElement('p');
+  box.style.cssText='margin-top:14px;border-top:1px solid #d5deea;padding-top:10px';
+  button.type='button';button.className='btn';button.textContent='Namesti kamenZAGI za Windows';
+  info.style.cssText='font-size:13px;line-height:1.45;color:#455669;margin:8px 0';info.setAttribute('role','status');
+  button.onclick=async()=>{
+   if(!promptEvent||busy)return;
+   const pending=promptEvent;busy=true;display();
+   try{
+    await pending.prompt();
+    if((await pending.userChoice).outcome==='accepted')installed=true;
+   }catch{}finally{
+    if(promptEvent===pending)promptEvent=null;
+    busy=false;display();
+   }
+  };
+  box.append(button,info);parent.append(box);panels.push({box,button,info,login});display();
+ }
+ window.addEventListener('beforeinstallprompt',event=>{
+  if(installed||document.documentElement.classList.contains('zag-local-preview'))return;
+  event.preventDefault();promptEvent=event;display();
+ });
+ window.addEventListener('appinstalled',()=>{installed=true;promptEvent=null;display();});
+ mount(form,true);mount(syncBox,false);
+})();
+
 function mountSyncBox(){const slot=document.getElementById('zag-sync-slot');if(slot&&syncBox.parentNode!==slot)slot.appendChild(syncBox);}
 new MutationObserver(mountSyncBox).observe(document.getElementById('app'),{childList:true,subtree:true});mountSyncBox();
 const syncStatus=syncBox.querySelector('#zag-sync-status'),read=syncBox.querySelector('#zag-sync-read'),write=syncBox.querySelector('#zag-sync-write');
