@@ -20,6 +20,10 @@
  more.append(actions);
  trigger.onclick = () => {
   actions.replaceChildren();
+  if(window.kamenPush?.openPanel){
+   const push=document.createElement('button');push.type='button';push.textContent='Obvestila';
+   push.onclick=()=>{more.close();window.kamenPush.openPanel();};actions.append(push);
+  }
   for(const action of document.querySelectorAll('#zag-logout')){
    const copy=document.createElement('button');
    copy.textContent=action.textContent;
