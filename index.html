@@ -476,13 +476,30 @@ const mailErrors=new Map([
  ['save_error','Povezave ni bilo mogoče shraniti. Poskusi znova.'],
  ['server_error','Napaka strežnika pri povezovanju z Googlom.']
 ]);
+const driveIntent='kz-drive-open-until';
+let openDrive=mailUrl.searchParams.get('open')==='drive';
 let openMailOnLogin=mailUrl.searchParams.get('open')==='gmail'||mailResult==='connected'||mailErrors.has(mailResult);
 try{
+ if(openDrive){sessionStorage.setItem(driveIntent,String(Date.now()+600000));sessionStorage.removeItem(mailIntentKey);}
+ else if(openMailOnLogin||mailUrl.searchParams.has('obvestilo'))sessionStorage.removeItem(driveIntent);
+ else openDrive=Number(sessionStorage.getItem(driveIntent))>Date.now();
  if(openMailOnLogin)sessionStorage.setItem(mailIntentKey,String(Date.now()+600000));
  else if(!mailUrl.searchParams.has('obvestilo'))openMailOnLogin=Number(sessionStorage.getItem(mailIntentKey))>Date.now();
 }catch{}
 if(openMailOnLogin)form.querySelector('h2').textContent='kamenZAGI · Gmail';
+if(openDrive)form.querySelector('h2').textContent='kamenZAGI · Google Drive';
 function openRequestedMailbox(){
+ if(openDrive&&authorized&&pushOwner&&!recovering){
+  openDrive=false;
+  try{
+   sessionStorage.removeItem(driveIntent);
+   const url=new URL(location.href);url.searchParams.delete('open');history.replaceState(history.state,'',url);
+  }catch{}
+  if(!zagAdmin){toast('Varnostne kopije upravlja skrbnik.');return true;}
+  go('settings');mountPasswordButton();
+  requestAnimationFrame(()=>document.getElementById('zag-backup-panel')?.scrollIntoView({block:'center'}));
+  return true;
+ }
  if(!openMailOnLogin||!authorized||!pushOwner||recovering)return false;
  openMailOnLogin=false;
  try{
