@@ -36,7 +36,7 @@
  function network(){
   const offline=!navigator.onLine;
   const sync=status?.textContent||'Preverjam povezavo …';
-  const text=offline?'Brez interneta · Gmail in oblak čakata':sync;
+  const text=offline?(sync.includes('spremembe čakajo')?'Brez interneta · spremembe čakajo na prenos':'Brez interneta · Gmail in oblak čakata'):sync;
   if(connection.textContent!==text)connection.textContent=text;
   connection.dataset.ok=String(!offline&&sync.startsWith('✓'));
  }
