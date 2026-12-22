@@ -18,6 +18,13 @@ app.whenReady().then(async()=>{
  const build=(cloud||candidate)?resolveGoogleBuildRecord(JSON.parse(await fs.readFile(path.join(base,'google-build.json'),'utf8'))):null;
  if(cloud&&build.record.kind==='isolated') throw Error('V ločenem paketu uporabi običajni zagon.');
  const defaultPackaged=app.isPackaged&&candidate&&build?.record.kind==='default'&&!process.argv.includes('--business-cloud-test');
+ // A business shortcut never starts a demo or opens its local storage.
+ if(process.argv.includes('--business-live')){
+  if(!defaultPackaged||process.platform!=='win32')throw Error('Poslovna bližnjica ni na voljo v tem paketu.');
+  await require('./business-window.cjs').openBusiness('home',url=>shell.openExternal(url));
+  app.quit();
+  return;
+ }
  const preview=explicitPreview||defaultPackaged;
  const connected=candidate&&!preview;
  // Development and legacy probe builds must never reach the production DB.

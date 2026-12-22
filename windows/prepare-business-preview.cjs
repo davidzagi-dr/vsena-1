@@ -3,6 +3,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 async function prepare({out=path.join(__dirname, 'generated-business-preview'),env=process.env}={}) {
 fs.rmSync(path.join(out,'google-build.json'),{force:true});
+fs.rmSync(path.join(out,'business-entry'),{force:true});
 fs.rmSync(path.join(out,'desktop-update.json'),{force:true});
 const {readGoogleBuildEnvironment} = await import('./offline-google-build-config.mjs');
 const {record, backend} = readGoogleBuildEnvironment(env);
@@ -581,6 +582,7 @@ const connectedHtml=html.replace('const connected=false;', 'const connected=true
  .replace('TEST – samo izmišljeni podatki',record.kind==='isolated'?'TEST – ločeno okolje Supabase':'TEST – brez dostopa do poslovnega Supabase');
 fs.writeFileSync(path.join(out,'connected-test.html'),connectedHtml);
 fs.writeFileSync(path.join(out,'google-build.json'),JSON.stringify(record));
+if(record.kind==='default')fs.writeFileSync(path.join(out,'business-entry'),'1');
 if(update)fs.writeFileSync(path.join(out,'desktop-update.json'),JSON.stringify(update.config));
 console.log('Prepared business previews. No account or test data was accessed.');
 }

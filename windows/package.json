@@ -29,6 +29,7 @@
     },
     "nsis": {
       "oneClick": false,
+      "include": "build/business.nsh",
       "allowToChangeInstallationDirectory": true
     },
     "files": [
