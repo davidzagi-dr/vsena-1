@@ -33,6 +33,7 @@
     },
     "files": [
       "main.cjs",
+      "business-window.cjs",
       "google-preload.cjs",
       "desktop-notifications.cjs",
       "desktop-schedule.cjs",

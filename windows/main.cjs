@@ -272,6 +272,7 @@ app.whenReady().then(async()=>{
   for(const name of ['begin','complete','cancel','service','connect-gmail'])ipcMain.removeHandler('zag-google-'+name);
  });
  }
+ if(defaultPackaged&&process.platform==="win32")require("./business-window.cjs").businessMenu({Menu,shell,dialog},win);
  void win.loadURL(entry);
  }
 }).catch(error=>{
