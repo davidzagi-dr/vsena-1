@@ -4,11 +4,26 @@ const base=self.registration.scope;
 const home=new URL('index.html',base).href;
 const sdk='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
 const assets=['index.html','mobile-live.css','mobile-live.js','iskanje.js','obvestila.js','kamen.webmanifest'].map(path=>new URL(path,base).href).concat(sdk);
-self.addEventListener('install',event=>event.waitUntil((async()=>{
- const cache=await caches.open(cacheName);
- await cache.addAll(assets.map(url=>new Request(url,{cache:'reload',credentials:'omit',mode:'cors'})));
- await self.skipWaiting();
-})()));
+// Update the public app as one set. Never cache authenticated requests or callback URLs.
+let refreshing;
+function refreshShell(){
+ if(!refreshing)refreshing=(async()=>{
+  const cache=await caches.open(cacheName);
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),9000);
+  try{
+   const requests=assets.map(url=>new Request(url,{cache:'no-cache',credentials:'omit',mode:'cors',redirect:'error',signal:controller.signal}));
+   await cache.addAll(requests);
+  }finally{clearTimeout(timeout);}
+ })().finally(()=>{refreshing=null;});
+ return refreshing;
+}
+self.addEventListener('install',event=>event.waitUntil(refreshShell().then(()=>self.skipWaiting())));
+self.addEventListener('message',event=>{
+ if(event.data!=='kz-refresh-shell'||!event.source?.url?.startsWith(base))return;
+ const port=event.ports?.[0];
+ event.waitUntil(refreshShell().then(()=>port?.postMessage(true),()=>port?.postMessage(false)));
+});
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  for(const key of await caches.keys())if(key.startsWith(prefix)&&key!==cacheName)await caches.delete(key);
  await clients.claim();
@@ -21,18 +36,13 @@ self.addEventListener('fetch',event=>{
  if(!navigation&&!assets.includes(req.url))return;
  const key=navigation?home:req.url;
  event.respondWith((async()=>{
-  let response;
-  try{
-   response=await fetch(req);
-   if(response.ok){
-    if(!response.redirected&&req.url===key&&response.type!=='opaque'){
-     try{await (await caches.open(cacheName)).put(key,response.clone());}catch{}
-    }
-    return response;
-   }
-   if(response.status<500)return response;
-  }catch{}
-  return await (await caches.open(cacheName)).match(key,{ignoreVary:true})||response||Response.error();
+  const cache=await caches.open(cacheName);
+  if(navigation){
+   try{await refreshShell();}catch{}
+  }
+  const cached=await cache.match(key,{ignoreVary:true});
+  if(cached)return cached;
+  return fetch(req);
  })());
 });
 self.addEventListener("push", event => {

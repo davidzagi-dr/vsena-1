@@ -431,8 +431,33 @@ async function openLocal(session,n){
 if('serviceWorker' in navigator){
  const hint=document.createElement('p');hint.className='help';syncBox.append(hint);
  hint.textContent='Pripravljam zagon brez interneta …';
- navigator.serviceWorker.register('./obvestila-sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{
-  hint.textContent='Zagon brez interneta je pripravljen za veljavno sejo. Pred zaprtjem shrani spremembe.';
+ navigator.serviceWorker.register('./obvestila-sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(reg=>{
+  hint.textContent='Zagon brez interneta je pripravljen za veljavno sejo. Posodobitve se uporabijo ob naslednjem odpiranju.';
+  const check=document.createElement('button');check.type='button';check.className='btn';
+  check.textContent='Preveri posodobitve aplikacije';syncBox.append(check);
+  const info=document.createElement('p');info.setAttribute('role','status');syncBox.append(info);
+  async function refresh(manual=false){
+   if(check.disabled||(!manual&&document.hidden))return;
+   if(!navigator.onLine){if(manual)info.textContent='Za posodobitev potrebuješ internet.';return;}
+   check.disabled=true;
+   if(manual)info.textContent='Preverjam posodobitve …';
+   try{
+    await reg.update();
+    const ok=await new Promise(resolve=>{
+     const channel=new MessageChannel();
+     const done=value=>{clearTimeout(timer);channel.port1.close();resolve(value);};
+     const timer=setTimeout(()=>done(false),12500);
+     channel.port1.onmessage=e=>done(e.data===true);
+     reg.active.postMessage('kz-refresh-shell',[channel.port2]);
+    });
+    if(!ok)throw Error();
+    info.textContent='Posodobitve preverjene ob '+new Date().toLocaleTimeString('sl-SI',{hour:'2-digit',minute:'2-digit'})+'. Pred ponovnim odprtjem shrani delo.';
+   }catch{if(manual)info.textContent='Preverjanje ni uspelo. Poskusi znova ob stabilni povezavi.';}
+   finally{check.disabled=false;}
+  }
+  check.onclick=()=>void refresh(true);
+  window.addEventListener('online',()=>void refresh());
+  setInterval(()=>void refresh(),60*60*1000);
  }).catch(()=>{hint.textContent='Priprava zagona brez interneta ni potrjena. Poskusi znova s povezavo.';});
 }
 
