@@ -430,9 +430,9 @@ const syncStatus=syncBox.querySelector('#zag-sync-status'),read=syncBox.querySel
 let busy=false, authorized=false, blocked=false, rev=null, baseline=null;
 let pushOwner=null,previousOwner=null;
 const deviceAccess=key+'_approved_session_v1';
-let localStart=false,expiryTimer;
+let localStart=false,expiryTimer,checkOffline=()=>{},approvedDigest=null;
 function forgetDevice(){
- clearTimeout(expiryTimer);localStart=false;
+ clearTimeout(expiryTimer);localStart=false;approvedDigest=null;
  try{localStorage.removeItem(deviceAccess);}catch{}
 }
 async function fingerprint(session){
@@ -442,8 +442,11 @@ async function fingerprint(session){
 async function rememberApproval(session,n){
  try{
   const digest=await fingerprint(session);
-  if(n===generation&&authorized&&pushOwner===session.user.id&&session.access_token)
+  if(n===generation&&authorized&&pushOwner===session.user.id&&session.access_token){
+   approvedDigest=digest;
    localStorage.setItem(deviceAccess,JSON.stringify({owner:pushOwner,digest,until:session.expires_at*1000}));
+   void checkOffline();
+  }
  }catch{}
 }
 async function openLocal(session,n){
@@ -456,7 +459,7 @@ async function openLocal(session,n){
   if(digest!==saved.digest||!(remaining>0)||generation!==n||navigator.onLine||recovering||authorized)return false;
   if(previousOwner&&previousOwner!==session.user.id)return false;
   previousOwner=pushOwner=session.user.id;rev=meta.rev;baseline=meta.baseline;
-  localStart=true;
+  localStart=true;approvedDigest=digest;void checkOffline();
   document.documentElement.classList.add('zag-auth-ok','kz-cloud-loaded');
   status.textContent='';note(offlineLabel());
   clearTimeout(expiryTimer);
@@ -471,8 +474,64 @@ async function openLocal(session,n){
 if('serviceWorker' in navigator){
  const hint=document.createElement('p');hint.className='help';syncBox.append(hint);
  hint.textContent='Pripravljam zagon brez interneta …';
- navigator.serviceWorker.register('./obvestila-sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(reg=>{
-  hint.textContent='Zagon brez interneta je pripravljen za veljavno sejo. Posodobitve se uporabijo ob naslednjem odpiranju.';
+ hint.id='kz-offline-ready';hint.setAttribute('role','status');
+ const prepare=document.createElement('button');prepare.type='button';prepare.className='btn';
+ prepare.textContent='Pripravi za delo brez interneta';syncBox.append(prepare);
+ let seq=0;
+ function askWorker(worker,action,ms){
+  return new Promise(resolve=>{
+   const channel=new MessageChannel();
+   const done=value=>{clearTimeout(timer);channel.port1.close();resolve(value);};
+   const timer=setTimeout(()=>done(false),ms);
+   channel.port1.onmessage=e=>done(e.data===true);
+   worker.postMessage(action,[channel.port2]);
+  });
+ }
+ async function registration(){
+  const old=await navigator.serviceWorker.getRegistration();
+  if(old?.active&&!navigator.onLine)return old;
+  try{
+   const reg=await navigator.serviceWorker.register('./obvestila-sw.js',{updateViaCache:'none'});
+   if(reg.active)return reg;
+   return await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(reject,15000))]);
+  }catch(e){if(old?.active)return old;throw e;}
+ }
+ let workerReady=registration();
+ checkOffline=async(manual=false)=>{
+  const id=++seq;
+  const show=msg=>{if(id===seq)hint.textContent=msg;};
+  try{
+   if(manual){
+    show('Preverjam datoteke in lokalne podatke …');
+    if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
+    workerReady=registration();
+   }
+   const reg=await workerReady;
+   let ok=await askWorker(reg.active,'kz-check-shell',2200);
+   if(!ok&&navigator.onLine&&id===seq){
+    show('Pripravljam datoteke za delo brez interneta …');
+    ok=await askWorker(reg.active,'kz-refresh-shell',12500);
+   }
+   if(!ok)return show('Datoteke za zagon niso potrjene. Poveži se z internetom in poskusi znova.');
+   const approval=JSON.parse(localStorage.getItem(deviceAccess));
+   if(!approval||!approvedDigest||approval.digest!==approvedDigest||approval.owner!==pushOwner||
+      !(approval.until>Date.now())||!(authorized||localStart))
+    return show('Za zagon brez interneta potrebuješ veljavno prijavo. Poveži se in preveri prijavo.');
+   const meta=JSON.parse(localStorage.getItem(metaKey));
+   if(freshDevice||damagedStorage||blocked||!Number.isSafeInteger(meta?.rev)||
+      !valid(JSON.parse(meta.baseline))||!valid(JSON.parse(localStorage.getItem(key))))
+    return show('Lokalni podatki še niso pripravljeni. Preveri sinhronizacijo.');
+   const end=new Date(approval.until).toLocaleString('sl-SI',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
+   show('Pripravljeno za delo brez interneta. Ponovni zagon z obstoječo prijavo do '+end+'. Gmail, izdaja računov in prenos sprememb zahtevajo internet.');
+  }catch{show('Priprava ni potrjena. Preveri povezavo in prostor na napravi.');}
+ };
+ prepare.onclick=async()=>{prepare.disabled=true;try{await checkOffline(true);}finally{prepare.disabled=false;}};
+ window.addEventListener('online',()=>void checkOffline());
+ navigator.serviceWorker.addEventListener('controllerchange',()=>void checkOffline());
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkOffline();});
+ setInterval(()=>{if(!document.hidden&&hint.isConnected)void checkOffline();},30000);
+ workerReady.then(reg=>{
+  void checkOffline();
   const check=document.createElement('button');check.type='button';check.className='btn';
   check.textContent='Preveri posodobitve aplikacije';syncBox.append(check);
   const info=document.createElement('p');info.setAttribute('role','status');syncBox.append(info);
@@ -483,13 +542,8 @@ if('serviceWorker' in navigator){
    if(manual)info.textContent='Preverjam posodobitve …';
    try{
     await reg.update();
-    const ok=await new Promise(resolve=>{
-     const channel=new MessageChannel();
-     const done=value=>{clearTimeout(timer);channel.port1.close();resolve(value);};
-     const timer=setTimeout(()=>done(false),12500);
-     channel.port1.onmessage=e=>done(e.data===true);
-     reg.active.postMessage('kz-refresh-shell',[channel.port2]);
-    });
+    const ok=await askWorker(reg.active,'kz-refresh-shell',12500);
+    if(ok)void checkOffline();
     if(!ok)throw Error();
     info.textContent='Posodobitve preverjene ob '+new Date().toLocaleTimeString('sl-SI',{hour:'2-digit',minute:'2-digit'})+'. Pred ponovnim odprtjem shrani delo.';
    }catch{if(manual)info.textContent='Preverjanje ni uspelo. Poskusi znova ob stabilni povezavi.';}

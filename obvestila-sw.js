@@ -20,7 +20,17 @@ function refreshShell(){
 }
 self.addEventListener('install',event=>event.waitUntil(refreshShell().then(()=>self.skipWaiting())));
 self.addEventListener('message',event=>{
- if(event.data!=='kz-refresh-shell'||!event.source?.url?.startsWith(base))return;
+ if(!event.source?.url?.startsWith(base))return;
+ if(event.data==='kz-check-shell'){
+  event.waitUntil((async()=>{
+   const cache=await caches.open(cacheName);
+   const ready=(await Promise.all(assets.map(async url=>
+    !!(await cache.match(url,{ignoreVary:true}))?.ok))).every(Boolean);
+   event.ports?.[0]?.postMessage(ready);
+  })().catch(()=>event.ports?.[0]?.postMessage(false)));
+  return;
+ }
+ if(event.data!=='kz-refresh-shell')return;
  const port=event.ports?.[0];
  event.waitUntil(refreshShell().then(()=>port?.postMessage(true),()=>port?.postMessage(false)));
 });
@@ -35,10 +45,15 @@ self.addEventListener('fetch',event=>{
  const navigation=req.mode==='navigate'&&[base,home].includes(url.origin+url.pathname);
  if(!navigation&&!assets.includes(req.url))return;
  const key=navigation?home:req.url;
+ // On a slow network use the last complete shell while the update finishes.
+ const update=navigation&&self.navigator.onLine!==false?refreshShell().catch(()=>{}):null;
+ if(update)event.waitUntil(update);
  event.respondWith((async()=>{
   const cache=await caches.open(cacheName);
-  if(navigation){
-   try{await refreshShell();}catch{}
+  if(update){
+   if(await cache.match(home,{ignoreVary:true}))
+    await Promise.race([update,new Promise(done=>setTimeout(done,1500))]);
+   else await update;
   }
   const cached=await cache.match(key,{ignoreVary:true});
   if(cached)return cached;
