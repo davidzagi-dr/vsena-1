@@ -8,7 +8,9 @@ permissions:
   contents: read
 jobs:
   ios:
-    runs-on: macos-26
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 30
     defaults:
       run:
@@ -28,7 +30,7 @@ jobs:
         run: |
           set -eo pipefail
           export BUILD_NUMBER="$GITHUB_RUN_NUMBER"
-          bash archive.sh --verify | tee archive.log | tail -35
+          bash archive.sh --verify | tee archive.log | grep -E "error:|warning:|Xcode [0-9]|ARCHIVE|Preverjen|arm64$|: OK$"
           zip -qr ../kamenZAGI-preflight.zip "out/kamenZAGI-preflight-$BUILD_NUMBER.xcarchive"
       - name: Compile simulator
         run: |
