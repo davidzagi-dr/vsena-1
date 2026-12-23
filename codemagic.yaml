@@ -1,0 +1,75 @@
+workflows:
+  iphone-check:
+    name: iPhone preverjanje brez podpisa
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Preveri arhiv za napravo
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/iphone"
+          command -v xcodegen || brew install xcodegen
+          bash build.sh
+          bash archive.sh --verify
+  iphone-upload:
+    name: iPhone podpis in prenos v App Store Connect
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: kamenZAGI
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: si.zagorc.kamenzagi.poslovanje
+    scripts:
+      - name: Preveri izbrano vejo in projekt
+        script: |
+          set -euo pipefail
+          test "$CM_BRANCH" = windows-development
+          test -z "${CM_PULL_REQUEST_NUMBER:-}"
+          cd "$CM_BUILD_DIR/iphone"
+          command -v xcodegen || brew install xcodegen
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          n = int(os.environ['BUILD_NUMBER'])
+          assert 0 < n <= 99999999
+          path = Path('project.yml')
+          old = 'CURRENT_PROJECT_VERSION: "1"'
+          source = path.read_text()
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, f'CURRENT_PROJECT_VERSION: "{n}"'))
+          PY
+          bash build.sh
+          bash archive.sh --verify
+      - name: Podpiši paket z izbranim profilom
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/iphone"
+          xcode-project use-profiles
+          xcode-project build-ipa --project KamenZAGI.xcodeproj --scheme KamenZAGI --ipa-directory "$PWD/build/ios/ipa"
+      - name: Preveri podpis in identiteto paketa pred prenosom
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/iphone"
+          files=(build/ios/ipa/*.ipa)
+          test "${#files[@]}" = 1
+          test -s "${files[0]}"
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          unzip -q "${files[0]}" -d "$tmp"
+          app="$tmp/Payload/KamenZAGI.app"
+          codesign --verify --strict --verbose=2 "$app"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = si.zagorc.kamenzagi.poslovanje
+          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "$BUILD_NUMBER"
+          security cms -D -i "$app/embedded.mobileprovision" > "$tmp/profile.plist"
+          test "$(plutil -extract Entitlements.get-task-allow raw "$tmp/profile.plist")" = false
+          if plutil -extract ProvisionedDevices xml1 -o - "$tmp/profile.plist" >/dev/null 2>&1; then exit 1; fi
+    artifacts:
+      - iphone/build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
