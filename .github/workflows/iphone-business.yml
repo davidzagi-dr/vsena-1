@@ -8,27 +8,32 @@ permissions:
   contents: read
 jobs:
   ios:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     defaults:
       run:
         working-directory: iphone
     steps:
       - uses: actions/checkout@v4
+      - name: Check Xcode and iOS SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
       - name: Generate project
         run: |
           command -v xcodegen || brew install xcodegen
           bash build.sh
-          zip -qr ../kamenZAGI-Xcode.zip App KamenZAGI.xcodeproj build.sh icon.swift project.yml
-      - name: Compile device and simulator
+          zip -qr ../kamenZAGI-Xcode.zip App KamenZAGI.xcodeproj build.sh icon.swift project.yml archive.sh NAVODILA.md
+      - name: Archive and validate unsigned iPhone app
         run: |
           set -eo pipefail
-          for target in iphoneos iphonesimulator; do
-            config=Release
-            if [[ "$target" == "iphonesimulator" ]]; then config=Debug; fi
-            xcodebuild -project KamenZAGI.xcodeproj -scheme KamenZAGI -configuration "$config" -sdk "$target" -derivedDataPath out CODE_SIGNING_ALLOWED=NO build | tail -40
-          done
-          ditto -ck --keepParent out/Build/Products/Release-iphoneos/KamenZAGI.app ../kamenZAGI-unsigned.zip
+          export BUILD_NUMBER="$GITHUB_RUN_NUMBER"
+          bash archive.sh --verify | tee archive.log | tail -35
+          zip -qr ../kamenZAGI-preflight.zip "out/kamenZAGI-preflight-$BUILD_NUMBER.xcarchive"
+      - name: Compile simulator
+        run: |
+          set -eo pipefail
+          xcodebuild -project KamenZAGI.xcodeproj -scheme KamenZAGI -configuration Debug -sdk iphonesimulator -derivedDataPath out CODE_SIGNING_ALLOWED=NO build | tail -30
       - name: Test simulator cold start and relaunch without real accounts
         run: |
           set -euo pipefail
@@ -50,5 +55,5 @@ jobs:
           name: kamenZAGI-iPhone
           path: |
             kamenZAGI-Xcode.zip
-            kamenZAGI-unsigned.zip
+            kamenZAGI-preflight.zip
           if-no-files-found: error
